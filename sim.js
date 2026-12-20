@@ -1,4 +1,3 @@
-```javascript
 // ============================================================
 // RADIO, CHARTS & 2026 BILLBOARD ENGINE
 // ============================================================
@@ -2302,4 +2301,3 @@ function startHiatus(months) {
   saveCurrentSlot(); renderAll();
   showToast('Welcome back! Comeback Era hype surge active!');
 }
-```
