@@ -662,6 +662,19 @@ function migrateState(s) {
     a.lastWeekBB200 ||= null;
     if (a.contractSplit === undefined) a.contractSplit = a.ownsMasters ? 100 : (s.industry.labelContract ? s.industry.labelContract.split : 65);
   });
+  s.industry.radioCampaigns.forEach(c => {
+    if (c.targetType !== 'album') return;
+    const album = s.catalog.albums.find(a => a.id === c.targetId);
+    const leadTrack = (s.catalog.tracks || []).find(t => t.albumId === c.targetId);
+    if (!album || !leadTrack) {
+      c.remainingWeeks = 0;
+      return;
+    }
+    c.targetType = 'track';
+    c.targetId = leadTrack.id;
+    c.parentAlbumId = album.id;
+    c.title = leadTrack.title;
+  });
   ensureFullNpcCharts(s);
   return s;
 }
@@ -710,9 +723,7 @@ function getHot100TrackMetrics(track) {
   const mvObj = state.industry.videos.find(v => v.trackId === track.id);
   const mvViews = mvObj ? (mvObj.weekViews || mvObj.dailyViews * 7) : 0;
   const radioCampaigns = (state.industry.radioCampaigns || []).filter(c =>
-    c.remainingWeeks > 0 &&
-    ((c.targetType === 'track' && c.targetId === track.id) ||
-     (c.targetType === 'album' && c.targetId === track.albumId))
+    c.remainingWeeks > 0 && c.targetType === 'track' && c.targetId === track.id
   );
   const campaignRadioAudience = radioCampaigns.reduce((sum, c) => sum + c.audience, 0);
 
@@ -2091,30 +2102,23 @@ function postSocial(platform) {
   showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `Posted on ${platform}! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
 }
 
-function startRadioCampaign(targetType, targetId, tierId) {
+function startRadioCampaign(trackId, tierId, parentAlbumId = null) {
   const tier = RADIO_TIERS.find(t => t.id === tierId);
   if (!tier) return;
 
-  let title = '';
-  if (targetType === 'track') {
-    const track = state.catalog.tracks.find(t => t.id === targetId);
-    if (!track) return;
-    title = track.title;
-  } else {
-    const album = state.catalog.albums.find(a => a.id === targetId);
-    if (!album) return;
-    title = album.title;
-  }
+  const track = state.catalog.tracks.find(t => t.id === trackId);
+  if (!track || (parentAlbumId && track.albumId !== parentAlbumId)) return;
+  const title = track.title;
 
-  if ((state.industry.radioCampaigns || []).some(c =>
-    c.targetType === targetType && c.targetId === targetId && c.remainingWeeks > 0
-  )) return showToast('This release already has an active radio campaign.');
+  if ((state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 &&
+    (c.targetId === trackId || (parentAlbumId && c.parentAlbumId === parentAlbumId))
+  )) return showToast('This track or album already has an active radio campaign.');
   if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)}.`);
 
   state.artist.cash -= tier.cost;
   state.industry.radioCampaigns ||= [];
   state.industry.radioCampaigns.push({
-    id: 'radio_' + Date.now(), targetType, targetId, title,
+    id: 'radio_' + Date.now(), targetType: 'track', targetId: trackId, parentAlbumId, title,
     tierId: tier.id, tierName: tier.name, cost: tier.cost,
     audience: tier.audience, remainingWeeks: tier.weeks, totalWeeks: tier.weeks
   });
@@ -2506,27 +2510,35 @@ function renderRadio() {
   const singles = state.catalog.tracks.filter(t => t.type === 'Single');
   const albums = state.catalog.albums;
   const campaigns = state.industry.radioCampaigns || [];
-  const activeFor = (type, id) => campaigns.find(c => c.targetType === type && c.targetId === id && c.remainingWeeks > 0);
+  const activeFor = (type, id) => campaigns.find(c => c.remainingWeeks > 0 &&
+    (type === 'album' ? c.parentAlbumId === id : c.targetType === 'track' && c.targetId === id)
+  );
 
-  const campaignCard = (type, id, title, subtitle) => {
+  const campaignCard = (type, id, title, subtitle, albumTracks = []) => {
     const active = activeFor(type, id);
+    const activeSubtitle = active && type === 'album' ? ` · Lead single: ${active.title}` : '';
     return `
       <div class="list-row">
         <div>
           <strong>${esc(title)}</strong>
-          <div class="muted" style="font-size:0.76rem;">${esc(subtitle)}${active ? ` · ${active.tierName} · ${active.remainingWeeks}/${active.totalWeeks} weeks left` : ''}</div>
+          <div class="muted" style="font-size:0.76rem;">${esc(subtitle)}${active ? `${activeSubtitle} · ${active.tierName} · ${active.remainingWeeks}/${active.totalWeeks} weeks left` : ''}</div>
         </div>
         ${active ? `
           <span class="badge badge-green">${fmtCompact(active.audience)} weekly audience</span>
         ` : `
-          <div class="pill-tabs">
+          <div>
+            ${type === 'album' ? `<select id="radioLead_${id}" aria-label="Lead single for ${esc(title)}" style="margin-bottom:8px;" ${albumTracks.length ? '' : 'disabled'}>
+              ${albumTracks.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
+            </select>` : ''}
+            <div class="pill-tabs">
             ${RADIO_TIERS.map(tier => `
               <button class="btn btn-sm ${tier.id === 'top40' ? '' : 'btn-ghost'}"
-                onclick="startRadioCampaign('${type}','${id}','${tier.id}')"
-                ${state.artist.cash < tier.cost ? 'disabled' : ''}>
+                onclick="${type === 'album' ? `startRadioCampaign(document.getElementById('radioLead_${id}').value,'${tier.id}','${id}')` : `startRadioCampaign('${id}','${tier.id}')`}"
+                ${state.artist.cash < tier.cost || (type === 'album' && !albumTracks.length) ? 'disabled' : ''}>
                 ${esc(tier.name)} · ${fmtMoney(tier.cost)}
               </button>
             `).join('')}
+            </div>
           </div>
         `}
       </div>
@@ -2555,7 +2567,10 @@ function renderRadio() {
       <div class="card">
         <div class="card-hd"><h3>Albums</h3><span class="badge">${albums.length} released</span></div>
         <div class="list-stack" style="max-height:420px; overflow-y:auto;">
-          ${albums.length ? albums.map(a => campaignCard('album', a.id, a.title, `Album · ${a.trackCount} tracks · ${fmtCompact(a.totalUnits)} total units`)).join('') : '<p class="muted">Release an album from the Studio first.</p>'}
+          ${albums.length ? albums.map(a => {
+            const albumTracks = state.catalog.tracks.filter(t => t.albumId === a.id);
+            return campaignCard('album', a.id, a.title, `Album · ${a.trackCount} tracks · ${fmtCompact(a.totalUnits)} total units`, albumTracks);
+          }).join('') : '<p class="muted">Release an album from the Studio first.</p>'}
         </div>
       </div>
     </div>
@@ -2566,7 +2581,7 @@ function renderRadio() {
         <div class="list-stack">
           ${campaigns.map(c => `
             <div class="list-row">
-              <div><span class="badge ${c.targetType === 'track' ? 'badge-blue' : 'badge-accent'}">${c.targetType === 'track' ? 'SINGLE' : 'ALBUM'}</span> <strong style="margin-left:6px;">${esc(c.title)}</strong><div class="muted" style="font-size:0.76rem;margin-top:3px;">${esc(c.tierName)} · ${fmtCompact(c.audience)} weekly audience</div></div>
+              <div><span class="badge ${c.parentAlbumId ? 'badge-accent' : 'badge-blue'}">${c.parentAlbumId ? 'ALBUM LEAD' : 'SINGLE'}</span> <strong style="margin-left:6px;">${esc(c.title)}</strong><div class="muted" style="font-size:0.76rem;margin-top:3px;">${esc(c.tierName)} · ${fmtCompact(c.audience)} weekly audience</div></div>
               <strong class="mono">${c.remainingWeeks} weeks left</strong>
             </div>
           `).join('')}
