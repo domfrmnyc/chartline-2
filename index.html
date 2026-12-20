@@ -491,6 +491,7 @@ const MV_TIERS = [
   { id: 'studio', name: 'High-Concept Studio MV', cost: 65000, energy: 24, boost: 95, hype: 22 },
   { id: 'cinema', name: 'Blockbuster Cinema MV', cost: 200000, energy: 32, boost: 150, hype: 32 }
 ];
+const OWN_LABEL_STREAM_BONUS = 75;
 
 const TOUR_TIERS = [
   { id: 'club', name: 'Club Run', cost: 15000, cap: 900, price: 38, minPop: 5, showsMin: 6, showsMax: 12, merchPerTicket: 12 },
@@ -565,6 +566,26 @@ const LABELS = [
   { id: 'columbia', name: 'Columbia Records', group: 'Big 3 · SME', tier: 'Big 3 Major', streamBonus: 72, advance: 2000000, split: 60, minListeners: 7000000, minPop: 56, minFans: 500000, albumsReq: 3, singlesReq: 4, mvReq: 2 },
   { id: 'atlantic', name: 'Atlantic Records', group: 'Big 3 · WMG', tier: 'Big 3 Major', streamBonus: 64, advance: 1500000, split: 62, minListeners: 5000000, minPop: 50, minFans: 350000, albumsReq: 2, singlesReq: 3, mvReq: 2 },
   { id: 'hybe', name: 'HYBE Labels', group: 'K-Pop Major', tier: 'K-Pop Major', streamBonus: 78, advance: 2100000, split: 58, minListeners: 7500000, minPop: 55, minFans: 550000, albumsReq: 3, singlesReq: 4, mvReq: 2 }
+];
+
+const IMPRINT_PARTNERS = [
+  { id: 'cash-money', name: 'Cash Money Records', group: 'Universal Music Group', tier: 'Major Label', streamBonus: 75 },
+  ...LABELS.filter(label => label.tier !== 'Indie')
+];
+
+const CEO_LABEL_ARTISTS = [
+  { id: 'billie-eilish', name: 'Billie Eilish', genre: 'Pop', fee: 650000, daily: 620000 },
+  { id: 'kendrick-lamar', name: 'Kendrick Lamar', genre: 'Hip-Hop/Rap', fee: 900000, daily: 780000 },
+  { id: 'sza', name: 'SZA', genre: 'R&B', fee: 420000, daily: 500000 },
+  { id: 'bad-bunny', name: 'Bad Bunny', genre: 'Latin', fee: 1200000, daily: 900000 },
+  { id: 'olivia-rodrigo', name: 'Olivia Rodrigo', genre: 'Pop', fee: 540000, daily: 600000 },
+  { id: 'the-weeknd', name: 'The Weeknd', genre: 'R&B', fee: 1400000, daily: 1000000 },
+  { id: 'doja-cat', name: 'Doja Cat', genre: 'Pop', fee: 380000, daily: 450000 },
+  { id: 'sabrina-carpenter', name: 'Sabrina Carpenter', genre: 'Pop', fee: 400000, daily: 430000 },
+  { id: 'tyler-the-creator', name: 'Tyler, The Creator', genre: 'Hip-Hop/Rap', fee: 500000, daily: 500000 },
+  { id: 'dua-lipa', name: 'Dua Lipa', genre: 'Pop', fee: 600000, daily: 600000 },
+  { id: 'travis-scott', name: 'Travis Scott', genre: 'Hip-Hop/Rap', fee: 900000, daily: 750000 },
+  { id: 'post-malone', name: 'Post Malone', genre: 'Pop', fee: 700000, daily: 700000 }
 ];
 
 const NPC_SEED_TRACKS = [
@@ -668,6 +689,41 @@ function getNextManagementMonthKey(date = state.meta.date) {
   return getManagementMonthKey(nextMonth.toISOString());
 }
 
+function getLabelContractEndDate(startDate, years) {
+  const endDate = new Date(startDate);
+  endDate.setFullYear(endDate.getFullYear() + years);
+  return endDate.toISOString();
+}
+
+function getRosterPromoNextDate(startDate, cadence) {
+  const nextDate = new Date(startDate);
+  if (cadence === 'monthly') {
+    const day = nextDate.getUTCDate();
+    nextDate.setUTCDate(1);
+    nextDate.setUTCMonth(nextDate.getUTCMonth() + 1);
+    const lastDay = new Date(Date.UTC(nextDate.getUTCFullYear(), nextDate.getUTCMonth() + 1, 0)).getUTCDate();
+    nextDate.setUTCDate(Math.min(day, lastDay));
+  } else {
+    nextDate.setUTCDate(nextDate.getUTCDate() + 7);
+  }
+  return nextDate.toISOString();
+}
+
+function getRosterPromoMultiplier(artist) {
+  if (!artist.promoActive || artist.promoBudget <= 0) return 1;
+  const budgetThreshold = artist.promoCadence === 'monthly' ? 100000 : 25000;
+  return clamp(1 + artist.promoBudget / budgetThreshold, 1, 2.5);
+}
+
+function getRosterReleaseBoost(artist, date) {
+  const boost = (artist.releases || []).reduce((total, release) => {
+    const daysOld = Math.max(0, Math.floor((new Date(date) - new Date(release.releaseDate)) / 86400000));
+    const launchBoost = release.format === 'Album' ? 0.5 : 0.25;
+    return total + launchBoost * Math.pow(0.94, daysOld);
+  }, 0);
+  return Math.min(2.5, boost);
+}
+
 function resetManagementMonth(management, monthKey) {
   management.monthKey = monthKey;
   management.radioPitches = 0;
@@ -678,6 +734,33 @@ function resetManagementMonth(management, monthKey) {
 
 function migrateState(s) {
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
+  if (s.industry.labelContract) {
+    const contract = s.industry.labelContract;
+    contract.years ||= 3;
+    contract.signedDate ||= s.meta.date;
+    contract.endDate ||= getLabelContractEndDate(contract.signedDate, contract.years);
+    contract.albumsDone ||= 0;
+    contract.singlesDone ||= 0;
+    contract.mvsDone ||= 0;
+  }
+  if (s.industry.ownedLabel) {
+    const ownedLabel = s.industry.ownedLabel;
+    ownedLabel.roster ||= [];
+    ownedLabel.partnerLabelId ??= null;
+    ownedLabel.roster.forEach((artist, index) => {
+      artist.artistId ||= `legacy-${index}-${artist.name}`;
+      artist.releases ||= [];
+      artist.labelSplit ??= 45;
+      artist.artistSplit ??= 100 - artist.labelSplit;
+      artist.totalArtistEarnings ||= 0;
+      artist.promoBudget ||= 0;
+      artist.promoCadence ||= 'weekly';
+      artist.promoActive ??= artist.promoBudget > 0;
+      if (artist.promoActive && !artist.promoNextPaymentDate) {
+        artist.promoNextPaymentDate = getRosterPromoNextDate(s.meta.date, artist.promoCadence);
+      }
+    });
+  }
   s.industry.radioCampaigns ||= [];
   s.catalog.preSaves ||= [];
   s.catalog.preSaves.forEach(ps => {
@@ -1383,6 +1466,11 @@ function stepOneDay() {
   state.meta.date = d.toISOString();
 
   let dayRevTotal = 0;
+  const contract = state.industry.labelContract;
+  if (contract && contract.endDate && new Date(state.meta.date) >= new Date(contract.endDate)) {
+    state.industry.labelContract = null;
+    addCareerLog(`Contract Expired: ${contract.name}`, `Your ${contract.years}-year deal has ended. You are independent again.`);
+  }
   const management = state.industry.management;
   const monthKey = getManagementMonthKey();
   if (management.monthKey !== monthKey) {
@@ -1456,7 +1544,7 @@ function stepOneDay() {
 
   state.catalog.tracks.forEach(trk => {
     const isOwnLbl = ownLblName && trk.releasedUnder === ownLblName;
-    const trkBoost = isOwnLbl ? 1.30 : (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name ? (1 + state.industry.labelContract.streamBonus / 100) : 1);
+    const trkBoost = isOwnLbl ? (1 + OWN_LABEL_STREAM_BONUS / 100) : (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name ? (1 + state.industry.labelContract.streamBonus / 100) : 1);
     const trkCut = trk.mastersSold ? 0.15 : (trk.ownsMasters || isOwnLbl) ? 1.0 : ((trk.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
 
     const daysOld = Math.max(0, Math.round((d - new Date(trk.releaseDate)) / 86400000));
@@ -1513,12 +1601,30 @@ function stepOneDay() {
 
   if (state.industry.ownedLabel) {
     const lbl = state.industry.ownedLabel;
+    const parentLabel = IMPRINT_PARTNERS.find(label => label.id === lbl.partnerLabelId);
+    const parentStreamMultiplier = parentLabel ? 1 + parentLabel.streamBonus / 100 : 1;
     let lblRev = 0;
     lbl.roster.forEach(act => {
       const mktMult = 1 + (lbl.marketingBudget / 50000) * 0.4 + (lbl.playlistBudget / 50000) * 0.5;
-      const streams = Math.round(act.baseDailyStreams * mktMult * rand(0.85, 1.15));
+      let promoExpense = 0;
+      if (act.promoActive && act.promoBudget > 0 && act.promoNextPaymentDate && new Date(act.promoNextPaymentDate) <= d) {
+        if (state.artist.cash + dayRevTotal + lblRev >= act.promoBudget) {
+          promoExpense = act.promoBudget;
+          act.promoNextPaymentDate = getRosterPromoNextDate(act.promoNextPaymentDate, act.promoCadence);
+        } else {
+          act.promoActive = false;
+          addCareerLog(`${act.name} Promo Paused`, `The label could not cover the ${fmtMoney(act.promoBudget)} ${act.promoCadence} promotion budget.`);
+        }
+      }
+      const promoMultiplier = getRosterPromoMultiplier(act);
+      const releaseMultiplier = 1 + getRosterReleaseBoost(act, d);
+      const streams = Math.round(act.baseDailyStreams * mktMult * parentStreamMultiplier * promoMultiplier * releaseMultiplier * rand(0.85, 1.15));
       act.totalStreams += streams;
-      lblRev += streams * 0.0038 * 0.45;
+      const grossRev = streams * 0.0038;
+      const artistShare = act.artistSplit ?? 55;
+      const labelShare = act.labelSplit ?? (100 - artistShare);
+      act.totalArtistEarnings = (act.totalArtistEarnings || 0) + grossRev * artistShare / 100;
+      lblRev += grossRev * labelShare / 100 - promoExpense;
     });
     const net = lblRev - (lbl.marketingBudget + lbl.playlistBudget) / 7;
     lbl.totalProfit += net;
@@ -2026,7 +2132,7 @@ function openReleaseModal(preSelectedId) {
   const dateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
   let imprintOpts = '';
-  if (o) imprintOpts += `<option value="own:${esc(o.name)}">👑 ${esc(o.name)} (Own Label · 100% Masters + 30% Boost)</option>`;
+  if (o) imprintOpts += `<option value="own:${esc(o.name)}">👑 ${esc(o.name)} (Own Label · 100% Masters +${OWN_LABEL_STREAM_BONUS}% Boost)</option>`;
   if (c) imprintOpts += `<option value="contract:${esc(c.name)}">🏛️ ${esc(c.name)} (Label Owns Masters · +${c.streamBonus}% Boost)</option>`;
   if (!c) imprintOpts += `<option value="indie">🎵 Independent (Own 100% Masters)</option>`;
 
@@ -2285,9 +2391,7 @@ function shootMV(trackId, tierId) {
   trk.hasMV = true;
   trk.mvBoost += tier.boost;
   trk.visBoost += Math.round(tier.boost * 0.45);
-  if (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name) {
-    state.industry.labelContract.mvsDone += 1;
-  }
+  if (state.industry.labelContract) state.industry.labelContract.mvsDone += 1;
 
   const debutViews = Math.round((12000 + state.artist.fans * 1.5 + state.artist.popularity * 3000) * (tier.boost / 40) * rand(0.9, 1.25));
   state.industry.videos.unshift({
@@ -2612,14 +2716,52 @@ function signLabel(labelId) {
   if (state.artist.monthlyListeners < l.minListeners || state.artist.popularity < l.minPop || state.artist.fans < l.minFans) {
     return showToast('Requirements not met yet.');
   }
+  openModal(`
+    <h2 style="margin-bottom:6px;">Negotiate with ${esc(l.name)}</h2>
+    <p class="muted" style="font-size:0.84rem; margin-bottom:16px;">Set your contract length and album commitment. The label's advance, split, stream boost, singles, and music-video terms are shown below.</p>
+    <div class="grid-2" style="gap:12px; margin-bottom:16px;">
+      <div><label for="labelContractYears">Contract length (years)</label><input id="labelContractYears" type="number" min="1" max="10" step="1" value="3" /></div>
+      <div><label for="labelContractAlbums">Albums required under the label</label><input id="labelContractAlbums" type="number" min="0" max="10" step="1" value="${l.albumsReq}" /></div>
+    </div>
+    <div class="card" style="padding:12px; margin-bottom:16px;">
+      <div class="list-stack">
+        <div class="list-row"><span>Advance</span><strong class="mono">${fmtMoney(l.advance)}</strong></div>
+        <div class="list-row"><span>Artist split</span><strong class="mono">${l.split}%</strong></div>
+        <div class="list-row"><span>Stream boost</span><strong class="mono">+${l.streamBonus}%</strong></div>
+        <div class="list-row"><span>Other commitments</span><strong class="mono">${l.singlesReq} singles · ${l.mvReq} music videos</strong></div>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="acceptLabelOffer('${l.id}')">Accept Contract →</button>
+    </div>
+  `);
+}
+
+function acceptLabelOffer(labelId) {
+  if (state.industry.labelContract) return showToast('Terminate your current deal first.');
+  const l = LABELS.find(x => x.id === labelId);
+  if (!l) return;
+  if (state.artist.monthlyListeners < l.minListeners || state.artist.popularity < l.minPop || state.artist.fans < l.minFans) {
+    closeModal();
+    return showToast('Requirements not met yet.');
+  }
+  const years = Number(document.getElementById('labelContractYears').value);
+  const albumsReq = Number(document.getElementById('labelContractAlbums').value);
+  if (!Number.isInteger(years) || years < 1 || years > 10) return showToast('Choose a contract length from 1 to 10 years.');
+  if (!Number.isInteger(albumsReq) || albumsReq < 0 || albumsReq > 10) return showToast('Choose an album commitment from 0 to 10 albums.');
+
+  const signedDate = state.meta.date;
   state.artist.cash += l.advance;
   state.industry.labelContract = {
     id: l.id, name: l.name, group: l.group, tier: l.tier,
     streamBonus: l.streamBonus, split: l.split, freedom: 82,
-    albumsReq: l.albumsReq, albumsDone: 0, singlesReq: l.singlesReq, singlesDone: 0, mvsReq: l.mvReq, mvsDone: 0,
+    years, signedDate, endDate: getLabelContractEndDate(signedDate, years),
+    albumsReq, albumsDone: 0, singlesReq: l.singlesReq, singlesDone: 0, mvsReq: l.mvReq, mvsDone: 0,
     terminationFee: Math.round(l.advance * 0.55)
   };
-  addCareerLog(`Signed to ${l.name}`, `Received ${fmtMoney(l.advance)} advance (${l.split}% artist split, +${l.streamBonus}% streams).`);
+  addCareerLog(`Signed to ${l.name}`, `Received ${fmtMoney(l.advance)} advance for a ${years}-year deal requiring ${albumsReq} album(s) (${l.split}% artist split, +${l.streamBonus}% streams).`);
+  closeModal();
   saveCurrentSlot(); renderAll();
   showToast(`Signed with ${l.name}! +${fmtMoney(l.advance)} advance!`);
 }
@@ -2751,26 +2893,155 @@ function foundCeoLabel() {
   if (!name) return showToast('Enter a label name.');
   if (state.artist.cash < 500000) return showToast('Need $500,000 capital.');
   state.artist.cash -= 500000;
-  state.industry.ownedLabel = { name, marketingBudget: 15000, playlistBudget: 10000, totalProfit: 0, roster: [] };
+  state.industry.ownedLabel = { name, marketingBudget: 15000, playlistBudget: 10000, totalProfit: 0, partnerLabelId: null, roster: [] };
   addCareerLog(`Founded ${name}`, 'Launched your own record label!');
   saveCurrentSlot(); renderAll();
   showToast(`🏢 ${name} launched!`);
 }
 
-function signNpcToLabel(idx) {
-  const prospects = [
-    { name: 'Kira Sol', genre: 'Pop', fee: 120000, daily: 48000 },
-    { name: 'Drixx', genre: 'Hip-Hop/Rap', fee: 180000, daily: 66000 },
-    { name: 'Velvet Moon', genre: 'R&B', fee: 95000, daily: 35000 },
-    { name: 'Hana Kim', genre: 'K-Pop', fee: 260000, daily: 92000 }
-  ];
-  const p = prospects[idx];
-  if (!p || state.industry.ownedLabel.roster.some(r => r.name === p.name)) return;
+function openLabelPartnershipModal() {
+  const ownedLabel = state.industry.ownedLabel;
+  if (!ownedLabel) return showToast('Found your own label first.');
+  const partnerOptions = IMPRINT_PARTNERS;
+  openModal(`
+    <h2 style="margin-bottom:6px;">Choose a Parent Label</h2>
+    <p class="muted" style="font-size:0.84rem; margin-bottom:14px;">Partner your label as an imprint. The parent's stream boost applies to every artist on your roster.</p>
+    <div style="margin-bottom:16px;">
+      <label for="labelPartnerChoice">Parent label</label>
+      <select id="labelPartnerChoice">
+        <option value="">No parent label</option>
+        ${partnerOptions.map(label => `<option value="${label.id}" ${ownedLabel.partnerLabelId === label.id ? 'selected' : ''}>${esc(label.name)} · ${label.tier} · +${label.streamBonus}% streams</option>`).join('')}
+      </select>
+    </div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="saveLabelPartnership()">Save Partnership →</button>
+    </div>
+  `);
+}
+
+function saveLabelPartnership() {
+  const ownedLabel = state.industry.ownedLabel;
+  if (!ownedLabel) return showToast('Found your own label first.');
+  const partnerId = document.getElementById('labelPartnerChoice').value || null;
+  const partner = IMPRINT_PARTNERS.find(label => label.id === partnerId);
+  if (partnerId && !partner) return showToast('Choose a valid parent label.');
+  ownedLabel.partnerLabelId = partnerId;
+  addCareerLog(partner ? `Partnered with ${partner.name}` : 'Ended Parent Label Partnership',
+    partner ? `${ownedLabel.name} is now an imprint of ${partner.name}; roster streams receive +${partner.streamBonus}%.` : `${ownedLabel.name} is operating independently again.`);
+  closeModal(); saveCurrentSlot(); renderAll();
+  showToast(partner ? `${ownedLabel.name} is now an imprint of ${partner.name}!` : 'Parent label partnership ended.');
+}
+
+function negotiateRosterArtist(idx) {
+  const p = CEO_LABEL_ARTISTS[idx];
+  const ownedLabel = state.industry.ownedLabel;
+  if (!p || !ownedLabel) return;
+  if (ownedLabel.roster.some(r => r.artistId === p.id || r.name === p.name)) return;
   if (state.artist.cash < p.fee) return showToast(`Need ${fmtMoney(p.fee)}.`);
-  state.artist.cash -= p.fee;
-  state.industry.ownedLabel.roster.push({ name: p.name, genre: p.genre, baseDailyStreams: p.daily, totalStreams: 0 });
+  openModal(`
+    <h2 style="margin-bottom:6px;">Negotiate with ${esc(p.name)}</h2>
+    <p class="muted" style="font-size:0.84rem; margin-bottom:16px;">Signing fee: <strong>${fmtMoney(p.fee)}</strong>. Set the contract split. Label and artist shares must total 100%.</p>
+    <div class="grid-2" style="gap:12px; margin-bottom:16px;">
+      <div><label for="artistLabelSplit">Label share (%)</label><input id="artistLabelSplit" type="number" min="0" max="100" step="1" value="45" /></div>
+      <div><label for="artistArtistSplit">Artist share (%)</label><input id="artistArtistSplit" type="number" min="0" max="100" step="1" value="55" /></div>
+    </div>
+    <div class="grid-2" style="gap:12px; margin-bottom:12px;">
+      <div><label for="artistPromoBudget">Promotion budget ($)</label><input id="artistPromoBudget" type="number" min="0" max="5000000" step="5000" value="0" /></div>
+      <div><label for="artistPromoCadence">Promo schedule</label><select id="artistPromoCadence"><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
+    </div>
+    <p class="muted" style="font-size:0.76rem; margin-bottom:16px;">A promo budget is charged when the deal is signed and repeats on the selected schedule. You can change or stop it later.</p>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="acceptRosterArtist('${p.id}')">Offer Contract →</button>
+    </div>
+  `);
+}
+
+function acceptRosterArtist(artistId) {
+  const ownedLabel = state.industry.ownedLabel;
+  const prospect = CEO_LABEL_ARTISTS.find(artist => artist.id === artistId);
+  if (!ownedLabel || !prospect) return;
+  if (ownedLabel.roster.some(artist => artist.artistId === prospect.id || artist.name === prospect.name)) {
+    return showToast(`${prospect.name} is already signed to your label.`);
+  }
+  const labelSplit = Number(document.getElementById('artistLabelSplit').value);
+  const artistSplit = Number(document.getElementById('artistArtistSplit').value);
+  const promoBudget = Number(document.getElementById('artistPromoBudget').value);
+  const promoCadence = document.getElementById('artistPromoCadence').value;
+  if (!Number.isInteger(labelSplit) || !Number.isInteger(artistSplit) || labelSplit < 0 || artistSplit < 0 || labelSplit > 100 || artistSplit > 100 || labelSplit + artistSplit !== 100) {
+    return showToast('The label and artist shares must be whole percentages totaling 100%.');
+  }
+  if (!Number.isFinite(promoBudget) || promoBudget < 0 || promoBudget > 5000000) return showToast('Set a promo budget from $0 to $5,000,000.');
+  if (!['weekly', 'monthly'].includes(promoCadence)) return showToast('Choose weekly or monthly promotions.');
+  const totalCost = prospect.fee + promoBudget;
+  if (state.artist.cash < totalCost) return showToast(`Need ${fmtMoney(totalCost)} for the signing fee and first promo payment.`);
+
+  state.artist.cash -= totalCost;
+  const signedArtist = {
+    artistId: prospect.id, name: prospect.name, genre: prospect.genre,
+    baseDailyStreams: prospect.daily, totalStreams: 0, totalArtistEarnings: 0,
+    labelSplit, artistSplit, releases: [],
+    promoBudget, promoCadence, promoActive: promoBudget > 0,
+    promoNextPaymentDate: promoBudget > 0 ? getRosterPromoNextDate(state.meta.date, promoCadence) : null
+  };
+  ownedLabel.roster.push(signedArtist);
+  addCareerLog(`Signed ${prospect.name}`, `Paid ${fmtMoney(prospect.fee)}; negotiated a ${labelSplit}% label / ${artistSplit}% artist split${promoBudget ? ` and ${fmtMoney(promoBudget)} ${promoCadence} promotion` : ''}.`);
+  closeModal();
   saveCurrentSlot(); renderAll();
-  showToast(`Signed ${p.name}!`);
+  showToast(`Signed ${prospect.name}!`);
+}
+
+function updateRosterPromo(idx) {
+  const ownedLabel = state.industry.ownedLabel;
+  const artist = ownedLabel?.roster[idx];
+  if (!artist) return;
+  const promoBudget = Number(document.getElementById(`rosterPromoBudget_${idx}`).value);
+  const promoCadence = document.getElementById(`rosterPromoCadence_${idx}`).value;
+  if (!Number.isFinite(promoBudget) || promoBudget < 0 || promoBudget > 5000000) return showToast('Set a promo budget from $0 to $5,000,000.');
+  if (!['weekly', 'monthly'].includes(promoCadence)) return showToast('Choose weekly or monthly promotions.');
+  if (state.artist.cash < promoBudget) return showToast(`Need ${fmtMoney(promoBudget)} for the first promo payment.`);
+
+  state.artist.cash -= promoBudget;
+  artist.promoBudget = promoBudget;
+  artist.promoCadence = promoCadence;
+  artist.promoActive = promoBudget > 0;
+  artist.promoNextPaymentDate = promoBudget > 0 ? getRosterPromoNextDate(state.meta.date, promoCadence) : null;
+  ownedLabel.totalProfit -= promoBudget;
+  state.meta.lastDayRev = (state.meta.lastDayRev || 0) - promoBudget;
+  if (weekAcc) weekAcc.labelNet -= promoBudget;
+  addCareerLog(`${artist.name} Promotion Updated`, promoBudget ? `Paid ${fmtMoney(promoBudget)} for the first ${promoCadence} promo; future payments will repeat on schedule.` : 'Stopped all scheduled promotions.');
+  saveCurrentSlot(); renderAll();
+  showToast(promoBudget ? `${artist.name}'s ${promoCadence} promotion is live.` : `${artist.name}'s promotion has stopped.`);
+}
+
+function openRosterReleaseModal(idx, format) {
+  const artist = state.industry.ownedLabel?.roster[idx];
+  if (!artist || !['Single', 'Album'].includes(format)) return;
+  openModal(`
+    <h2 style="margin-bottom:6px;">Release a ${format} for ${esc(artist.name)}</h2>
+    <p class="muted" style="font-size:0.84rem; margin-bottom:14px;">The release boosts ${esc(artist.name)}'s streams, with albums making a larger initial impact.</p>
+    <div style="margin-bottom:16px;"><label for="rosterReleaseTitle">Release title</label><input id="rosterReleaseTitle" maxlength="80" placeholder="${format === 'Album' ? 'Album title' : 'Single title'}" /></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="releaseRosterProject(${idx}, '${format}')">Release ${format} →</button>
+    </div>
+  `);
+}
+
+function releaseRosterProject(idx, format) {
+  const ownedLabel = state.industry.ownedLabel;
+  const artist = ownedLabel?.roster[idx];
+  const title = document.getElementById('rosterReleaseTitle').value.trim();
+  if (!artist || !['Single', 'Album'].includes(format)) return;
+  if (!title) return showToast('Enter a release title.');
+  artist.releases ||= [];
+  artist.releases.unshift({
+    id: `roster_release_${Date.now()}`, title, format, releaseDate: state.meta.date, totalStreams: 0
+  });
+  addCareerLog(`${artist.name} Released ${format}: ${title}`, `Released under ${ownedLabel.name}.`);
+  closeModal(); saveCurrentSlot(); renderAll();
+  showToast(`${artist.name} released "${title}"!`);
 }
 
 function setCeoBudget(field, val) {
@@ -3869,7 +4140,7 @@ function renderSingleApp(id) {
     const c = state.industry.labelContract;
     const items = [...state.catalog.albums.map(a => ({ ...a, kind: 'album' })), ...state.catalog.tracks.filter(t => t.type === 'Single').map(t => ({ ...t, kind: 'track' }))];
     inner = `
-      ${c ? `<div class="card" style="margin-bottom:16px; border-color:var(--accent);"><div class="card-hd"><div><span class="badge badge-accent">ACTIVE CONTRACT · ${c.tier}</span><h3 style="margin-top:6px;">${esc(c.name)} (${esc(c.group)})</h3></div><button class="btn btn-danger btn-sm" onclick="terminateLabel()">Terminate (${fmtMoney(c.terminationFee)})</button></div><div class="grid-3" style="margin-bottom:12px;"><div class="list-row"><span>Split</span><strong class="mono">${c.split}%</strong></div><div class="list-row"><span>Stream Boost</span><strong class="mono" style="color:var(--green);">+${c.streamBonus}%</strong></div><div class="list-row"><span>Freedom</span><strong class="mono">${c.freedom}%</strong></div></div><div class="grid-3"><div class="list-row"><span>Albums</span><strong class="mono">${c.albumsDone}/${c.albumsReq}</strong></div><div class="list-row"><span>Singles</span><strong class="mono">${c.singlesDone}/${c.singlesReq}</strong></div><div class="list-row"><span>MVs</span><strong class="mono">${c.mvsDone}/${c.mvsReq}</strong></div></div></div>` : ''}
+      ${c ? `<div class="card" style="margin-bottom:16px; border-color:var(--accent);"><div class="card-hd"><div><span class="badge badge-accent">ACTIVE CONTRACT · ${c.tier}</span><h3 style="margin-top:6px;">${esc(c.name)} (${esc(c.group)})</h3><div class="muted" style="font-size:0.78rem; margin-top:4px;">${c.years || 3}-year deal · expires ${fmtDateStr(c.endDate)}</div></div><button class="btn btn-danger btn-sm" onclick="terminateLabel()">Terminate (${fmtMoney(c.terminationFee)})</button></div><div class="grid-3" style="margin-bottom:12px;"><div class="list-row"><span>Split</span><strong class="mono">${c.split}%</strong></div><div class="list-row"><span>Stream Boost</span><strong class="mono" style="color:var(--green);">+${c.streamBonus}%</strong></div><div class="list-row"><span>Freedom</span><strong class="mono">${c.freedom}%</strong></div></div><div class="grid-3"><div class="list-row"><span>Albums</span><strong class="mono">${c.albumsDone}/${c.albumsReq}</strong></div><div class="list-row"><span>Singles</span><strong class="mono">${c.singlesDone}/${c.singlesReq}</strong></div><div class="list-row"><span>MVs</span><strong class="mono">${c.mvsDone}/${c.mvsReq}</strong></div></div></div>` : ''}
 
       <div class="card" style="margin-bottom:16px;">
         <div class="card-hd"><h3>Masters & Catalog Rights (${items.length})</h3><span class="muted">Buy back label-owned masters or sell your catalog</span></div>
@@ -3892,12 +4163,30 @@ function renderSingleApp(id) {
     `;
   } else if (id === 'ceo_label') {
     const o = state.industry.ownedLabel;
+    const parentLabel = o ? IMPRINT_PARTNERS.find(label => label.id === o.partnerLabelId) : null;
     const ownReleases = o ? [...state.catalog.albums, ...state.catalog.tracks.filter(t => t.type === 'Single')].filter(x => x.releasedUnder === o.name) : [];
-    inner = !o ? `<div class="card"><h2>Found Your Own Record Label</h2><p class="muted" style="margin:6px 0 16px;">Release your own music with 100% master ownership (+30% boost), sign rising artists, and collect label royalties. Requires $500,000.</p><div style="display:flex; gap:10px; max-width:460px;"><input id="ceoLblName" placeholder="e.g., Moonlight Records" /><button class="btn" onclick="foundCeoLabel()">Found ($500K)</button></div></div>` : `
+    inner = !o ? `<div class="card"><h2>Found Your Own Record Label</h2><p class="muted" style="margin:6px 0 16px;">Release your own music with 100% master ownership (+${OWN_LABEL_STREAM_BONUS}% stream boost), sign rising artists, and collect label royalties. Requires $500,000.</p><div style="display:flex; gap:10px; max-width:460px;"><input id="ceoLblName" placeholder="e.g., Moonlight Records" /><button class="btn" onclick="foundCeoLabel()">Found ($500K)</button></div></div>` : `
       <div class="grid-3" style="margin-bottom:16px;"><div class="kpi"><div class="lbl">Label Name</div><div class="val">${esc(o.name)}</div></div><div class="kpi"><div class="lbl">Signed Artists</div><div class="val mono">${o.roster.length}</div></div><div class="kpi"><div class="lbl">Net Profit</div><div class="val mono" style="color:var(--green);">${fmtMoney(o.totalProfit)}</div></div></div>
       <div class="grid-2" style="margin-bottom:16px;">
         <div class="card"><div class="card-hd"><h3>Weekly Budgets</h3></div><div style="margin-bottom:12px;"><label>Marketing ($/wk)</label><input type="number" step="5000" value="${o.marketingBudget}" onchange="setCeoBudget('marketingBudget', this.value)" /></div><div><label>Playlist Pitch ($/wk)</label><input type="number" step="5000" value="${o.playlistBudget}" onchange="setCeoBudget('playlistBudget', this.value)" /></div></div>
-        <div class="card"><div class="card-hd"><h3>Sign Artists</h3></div><div class="list-stack">${[['Kira Sol','Pop',120000],['Drixx','Hip-Hop',180000],['Velvet Moon','R&B',95000],['Hana Kim','K-Pop',260000]].map((p, idx) => { const signed = o.roster.some(r => r.name === p[0]); return `<div class="list-row"><div><strong>${p[0]}</strong> <span class="muted">(${p[1]})</span></div><button class="btn btn-sm" ${signed?'disabled':''} onclick="signNpcToLabel(${idx})">${signed ? 'Signed' : `Sign (${fmtMoney(p[2])})`}</button></div>`; }).join('')}</div></div>
+        <div class="card"><div class="card-hd"><h3>Parent Label / Imprint</h3><span class="badge ${parentLabel ? 'badge-green' : ''}">${parentLabel ? 'Partnered' : 'Independent'}</span></div><p class="muted" style="font-size:0.8rem; margin-bottom:12px;">${parentLabel ? `${esc(o.name)} operates under ${esc(parentLabel.name)}. Roster streams get +${parentLabel.streamBonus}%.` : 'Partner with a major label to run your label as an imprint and boost your roster.'}</p><button class="btn btn-sm" onclick="openLabelPartnershipModal()">${parentLabel ? 'Change Parent Label' : 'Partner with a Major Label'}</button></div>
+      </div>
+      <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Artists Available to Sign (${CEO_LABEL_ARTISTS.length})</h3><span class="muted">Negotiate each artist's split and promotion budget</span></div><div class="list-stack">${CEO_LABEL_ARTISTS.map((artist, idx) => { const signed = o.roster.some(r => r.artistId === artist.id || r.name === artist.name); return `<div class="list-row" style="gap:12px; flex-wrap:wrap;"><div><strong>${esc(artist.name)}</strong> <span class="muted">(${esc(artist.genre)})</span><div class="muted" style="font-size:0.75rem;">Signing fee ${fmtMoney(artist.fee)} · ${fmtCompact(artist.daily)} base streams/day</div></div><button class="btn btn-sm" ${signed ? 'disabled' : ''} onclick="negotiateRosterArtist(${idx})">${signed ? 'Signed' : `Negotiate (${fmtMoney(artist.fee)})`}</button></div>`; }).join('')}</div></div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><h3>Signed Roster (${o.roster.length})</h3><span class="muted">Release singles and albums, manage promo schedules, and track streams</span></div>
+        <div class="list-stack">${o.roster.length === 0 ? `<p class="muted">Sign an artist above to start building your label roster.</p>` : o.roster.map((artist, idx) => `
+          <div class="card" style="padding:14px; background:var(--surface);">
+            <div class="card-hd"><div><h3>${esc(artist.name)}</h3><div class="muted" style="font-size:0.76rem;">${esc(artist.genre)} · ${fmtCompact(artist.totalStreams)} streams · ${fmtMoney(artist.totalArtistEarnings || 0)} artist earnings</div></div><span class="badge">${artist.labelSplit ?? 45}% label / ${artist.artistSplit ?? 55}% artist</span></div>
+            <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin:12px 0;">
+              <div style="width:160px;"><label for="rosterPromoBudget_${idx}">Promo budget ($)</label><input id="rosterPromoBudget_${idx}" type="number" min="0" max="5000000" step="5000" value="${artist.promoBudget || 0}" /></div>
+              <div style="width:150px;"><label for="rosterPromoCadence_${idx}">Schedule</label><select id="rosterPromoCadence_${idx}"><option value="weekly" ${artist.promoCadence !== 'monthly' ? 'selected' : ''}>Weekly</option><option value="monthly" ${artist.promoCadence === 'monthly' ? 'selected' : ''}>Monthly</option></select></div>
+              <button class="btn btn-ghost btn-sm" onclick="updateRosterPromo(${idx})">${artist.promoActive ? 'Update / Stop Promo' : 'Start Promo'}</button>
+              ${artist.promoActive ? `<span class="muted" style="font-size:0.75rem;">Active · ${fmtMoney(artist.promoBudget)} ${artist.promoCadence}</span>` : ''}
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"><button class="btn btn-sm" onclick="openRosterReleaseModal(${idx}, 'Single')">Release Single</button><button class="btn btn-ghost btn-sm" onclick="openRosterReleaseModal(${idx}, 'Album')">Release Album</button></div>
+            <div class="list-stack">${artist.releases?.length ? artist.releases.map(release => `<div class="list-row" style="padding:8px 10px;"><div><strong>${esc(release.title)}</strong> <span class="badge">${release.format}</span></div><span class="muted mono" style="font-size:0.75rem;">${fmtDateStr(release.releaseDate)}</span></div>`).join('') : `<p class="muted" style="font-size:0.78rem;">No releases yet.</p>`}</div>
+          </div>
+        `).join('')}</div>
       </div>
       <div class="card">
         <div class="card-hd"><h3>Your Releases Under ${esc(o.name)} (${ownReleases.length})</h3><span class="badge badge-green">100% Masters Owned</span></div>
