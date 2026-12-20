@@ -2916,7 +2916,273 @@ function renderProfile() {
     </div>
   `;
 }
+// ============================================================
+// TOURING OVERHAUL (SINGLE DROP-IN PATCH)
+// ============================================================
+(() => {
+  const _origStepOneDay = stepOneDay;
+  const _origRenderSingleApp = renderSingleApp;
 
+  startTourPresale = function(tierId) {
+    if (state.industry.activeTour) return showToast('You already have an active tour or pre-sale running!');
+    const tier = TOUR_TIERS.find(t => t.id === tierId);
+    if (!tier) return;
+    if (state.artist.popularity < tier.minPop) return showToast(`Requires Popularity ${tier.minPop}/100.`);
+    if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)} production setup fee.`);
+
+    const tourName = (document.getElementById('tourNameInput')?.value || '').trim() || `${state.meta.eraName} Tour`;
+    const rawShows = parseInt(document.getElementById('tourShowsInput')?.value, 10) || tier.showsMin;
+    const shows = clamp(rawShows, tier.showsMin, tier.showsMax);
+
+    state.artist.cash -= tier.cost;
+    state.industry.activeTour = {
+      id: 'tour_' + Date.now(), name: tourName, tierId: tier.id, tierName: tier.name,
+      stage: 'presale', presaleDaysLeft: 7,
+      totalShows: shows, showsCompleted: 0,
+      ticketPrice: tier.price, capacityPerShow: tier.cap, merchPerTicket: tier.merchPerTicket,
+      ticketsSoldPresale: 0, totalTicketsSold: 0,
+      ticketRev: 0, merchRev: 0, grossRevenue: 0,
+      socialBoost: 15, lastShowGross: 0, canceled: false
+    };
+    state.artist.hype = clamp(state.artist.hype + 14, 0, 100);
+    addCareerLog(`Pre-Sale Started: ${tourName}`, `${shows}-date ${tier.name} opened for Ticketmaster Pre-Sale!`);
+    pushFeed('@Ticketmaster', 'Ticketmaster', `🎟️ PRESALE LIVE: Register now for ${state.artist.name}'s "${tourName}" (${shows} dates)!`, Math.round(state.artist.fans * 0.18) + 300);
+    saveCurrentSlot(); renderAll();
+    showToast(`🎟️ "${tourName}" Pre-Sale is LIVE!${rawShows !== shows ? ` (adjusted to ${shows} shows)` : ''}`);
+  };
+
+  kickoffTourNow = function() {
+    const t = state.industry.activeTour;
+    if (!t || t.stage !== 'presale') return;
+    t.stage = 'active';
+    t.presaleDaysLeft = 0;
+    addCareerLog(`Tour Kickoff: ${t.name}`, `Opened General Sale with ${fmtInt(t.ticketsSoldPresale)} pre-sale tickets sold!`);
+    saveCurrentSlot(); renderAll();
+    showToast(`🎤 ${t.name} General Sale & Tour Kickoff is LIVE!`);
+  };
+
+  window.cancelTour = function() {
+    const t = state.industry.activeTour;
+    if (!t) return;
+    if (!confirm(`Cancel "${t.name}"? Already earned revenue stays, but remaining shows will be canceled.`)) return;
+    state.industry.pastTours.unshift({ ...t, canceled: true, finishedDate: state.meta.date });
+    state.industry.activeTour = null;
+    addCareerLog(`Tour Canceled: ${t.name}`, `Canceled after ${t.showsCompleted}/${t.totalShows} shows (${fmtMoney(t.grossRevenue)} gross).`);
+    pushFeed('@TouringData', 'Touring Data', `⚠️ TOUR UPDATE: ${state.artist.name} canceled the remaining dates of "${t.name}".`, Math.round(state.artist.fans * 0.08) + 200);
+    saveCurrentSlot(); renderAll();
+    showToast(`Canceled "${t.name}".`);
+  };
+
+  function runTourPresaleDay(tour, recap) {
+    const totalCap = tour.totalShows * tour.capacityPerShow;
+    const remaining = Math.max(0, totalCap - tour.ticketsSoldPresale);
+    const demandBoost = 1 + (tour.socialBoost || 0) / 50 + (state.artist.hype / 100);
+    const dailyTix = Math.min(remaining, Math.round((state.artist.fans * 0.06 + state.artist.popularity * 120) * demandBoost * rand(0.7, 1.3)));
+    if (dailyTix > 0) {
+      const rev = Math.round(dailyTix * tour.ticketPrice);
+      tour.ticketsSoldPresale += dailyTix;
+      tour.totalTicketsSold += dailyTix;
+      tour.ticketRev = (tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0))) + rev;
+      tour.grossRevenue += rev;
+      state.artist.cash += rev;
+      state.meta.lastDayRev += rev;
+      if (recap) {
+        recap.ticketsSold += dailyTix;
+        recap.tourRev += rev;
+        recap.totalEarned += rev;
+        recap.tourName = tour.name;
+      } else if (weekAcc) {
+        weekAcc.ticketsSold += dailyTix;
+        weekAcc.tourRev += rev;
+      }
+    }
+    tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.85);
+    tour.presaleDaysLeft -= 1;
+
+    const soldOut = tour.ticketsSoldPresale >= totalCap;
+    if (soldOut || tour.presaleDaysLeft <= 0) {
+      tour.stage = 'active';
+      tour.presaleDaysLeft = 0;
+      const pct = Math.round((tour.ticketsSoldPresale / Math.max(1, totalCap)) * 100);
+      const tag = soldOut ? '🔥 SOLD OUT:' : pct >= 50 ? '🎟️ STRONG PRE-SALE:' : '🎟️ PRE-SALE WRAPPED:';
+      addCareerLog(`Tour Kickoff: ${tour.name}`, `Pre-sale closed at ${pct}% capacity (${fmtInt(tour.ticketsSoldPresale)} tickets sold)!`);
+      pushFeed('@Ticketmaster', 'Ticketmaster', `${tag} ${state.artist.name}'s "${tour.name}" wrapped Pre-Sale with ${fmtCompact(tour.ticketsSoldPresale)} tickets (${pct}% cap)!`, Math.round(tour.ticketsSoldPresale * 0.25) + 400);
+    }
+  }
+
+  function runTourShowWeek(tour, recap) {
+    const showsThisWeek = Math.min(2, tour.totalShows - tour.showsCompleted);
+    if (showsThisWeek <= 0) return;
+
+    const totalCap = tour.totalShows * tour.capacityPerShow;
+    const basePre = Math.floor(tour.ticketsSoldPresale / tour.totalShows);
+    const remPre = tour.ticketsSoldPresale % tour.totalShows;
+    const fillRate = clamp(0.45 + (state.artist.popularity / 130) + (state.artist.hype / 220) + (tour.socialBoost || 0) / 80, 0.35, 1.0);
+    let wTix = 0, wTicketRev = 0, wMerchRev = 0;
+
+    for (let s = 0; s < showsThisWeek; s++) {
+      const preForShow = basePre + ((tour.showsCompleted + s) < remPre ? 1 : 0);
+      const capLeft = Math.max(0, tour.capacityPerShow - preForShow);
+      const remTotal = Math.max(0, totalCap - (tour.totalTicketsSold + wTix));
+      const genTix = Math.min(capLeft, remTotal, Math.round(capLeft * fillRate * rand(0.88, 1.0)));
+      const showTix = preForShow + genTix;
+      wTix += genTix;
+      wTicketRev += genTix * tour.ticketPrice;
+      wMerchRev += showTix * tour.merchPerTicket;
+    }
+
+    const wGross = Math.round(wTicketRev + wMerchRev);
+    tour.showsCompleted += showsThisWeek;
+    tour.totalTicketsSold = Math.min(totalCap, tour.totalTicketsSold + wTix);
+    tour.ticketRev = (tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0))) + Math.round(wTicketRev);
+    tour.merchRev = (tour.merchRev || 0) + Math.round(wMerchRev);
+    tour.grossRevenue += wGross;
+    tour.lastShowGross = wGross;
+    tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.72);
+    state.artist.cash += wGross;
+    state.meta.lastDayRev += wGross;
+
+    recap.tourRev += wGross;
+    recap.totalEarned += wGross;
+    recap.ticketsSold += wTix;
+    recap.showsPlayed += showsThisWeek;
+    recap.tourName = tour.name;
+
+    Object.keys(state.artist.regions).forEach(r => {
+      state.artist.regions[r] = clamp(state.artist.regions[r] + 2, 1, 100);
+    });
+
+    if (tour.showsCompleted >= tour.totalShows) {
+      const pct = Math.round((tour.totalTicketsSold / Math.max(1, totalCap)) * 100);
+      addCareerLog(`Tour Wrapped: ${tour.name}`, `${tour.totalShows} shows · ${pct}% cap · ${fmtMoney(tour.grossRevenue)} Boxscore!`);
+      pushFeed('@TouringData', 'Touring Data', `🎤 BOXSCORE WRAP: ${state.artist.name}'s "${tour.name}" finishes with ${fmtMoney(tour.grossRevenue)} gross (${pct}% sold) across ${tour.totalShows} shows!`, Math.round(tour.totalTicketsSold * 0.15) + 800);
+      state.industry.pastTours.unshift({ ...tour, finishedDate: state.meta.date });
+      state.industry.activeTour = null;
+    }
+  }
+
+  stepOneDay = function() {
+    const realTour = state.industry.activeTour;
+    let recap = null;
+    // Swap in a no-op stub so old touring blocks skip while keeping the +22% stream boost
+    state.industry.activeTour = (realTour && realTour.stage === 'active')
+      ? { stage: 'active', totalShows: 0, showsCompleted: 0 }
+      : null;
+    try {
+      recap = _origStepOneDay();
+    } finally {
+      state.industry.activeTour = realTour;
+    }
+    if (realTour) {
+      if (realTour.stage === 'presale') runTourPresaleDay(realTour, recap);
+      if (recap && realTour.stage === 'active') runTourShowWeek(realTour, recap);
+      if (recap) state.industry.lastWeeklyRecap = recap;
+    }
+    return recap;
+  };
+
+  renderSingleApp = function(id) {
+    if (id !== 'touring') return _origRenderSingleApp(id);
+    const app = APPS_LIST.find(a => a.id === 'touring');
+    const tour = state.industry.activeTour;
+    let inner = '';
+
+    if (tour) {
+      const totalCap = tour.totalShows * tour.capacityPerShow;
+      const pct = Math.min(100, Math.round((tour.totalTicketsSold / Math.max(1, totalCap)) * 100));
+      const isSoldOut = tour.totalTicketsSold >= totalCap;
+      const tktRev = tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0));
+      const mchRev = tour.merchRev || 0;
+      const badge = isSoldOut
+        ? `<span class="badge badge-green">SOLD OUT · 100%</span>`
+        : `<span class="badge badge-blue">${tour.stage === 'presale' ? 'PRE-SALE ACTIVE' : 'ON TOUR NOW'}</span>`;
+
+      inner = `
+        <div class="card" style="border-color:#026cdf; background:linear-gradient(120deg, #0b1629, var(--surface)); margin-bottom:16px;">
+          <div class="card-hd">
+            <div>
+              ${badge}
+              <h2 style="margin-top:6px;">${esc(tour.name)}</h2>
+              <div class="muted" style="font-size:0.82rem;">${esc(tour.tierName)} · ${tour.totalShows} Dates · ${fmtMoney(tour.ticketPrice)} avg ticket · +$${tour.merchPerTicket}/head merch</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${tour.stage === 'presale' ? `<button class="btn btn-sm" style="background:#026cdf; color:#fff;" onclick="kickoffTourNow()">Kick Off General Sale →</button>` : ''}
+              <button class="btn btn-danger btn-sm" onclick="cancelTour()">Cancel Tour</button>
+            </div>
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
+              <span class="muted">CAPACITY FILLED</span>
+              <strong class="mono">${fmtInt(tour.totalTicketsSold)} / ${fmtInt(totalCap)} (${pct}%)</strong>
+            </div>
+            <div class="bar-bg" style="height:8px;"><div class="bar-fill" style="width:${pct}%; background:${isSoldOut ? 'var(--green)' : '#026cdf'};"></div></div>
+          </div>
+
+          <div class="grid-4" style="margin-bottom:12px;">
+            <div class="kpi"><div class="lbl">Gross Boxscore</div><div class="val mono" style="color:var(--green);">${fmtMoney(tour.grossRevenue)}</div><div class="sub mono">Last week: ${fmtMoney(tour.lastShowGross || 0)}</div></div>
+            <div class="kpi"><div class="lbl">Tickets vs Merch</div><div class="val mono" style="font-size:1.05rem;">${fmtCompact(tktRev)} / ${fmtCompact(mchRev)}</div><div class="sub">Ticket / Merch split</div></div>
+            <div class="kpi"><div class="lbl">Shows Completed</div><div class="val mono">${tour.showsCompleted} / ${tour.totalShows}</div></div>
+            <div class="kpi"><div class="lbl">${tour.stage === 'presale' ? 'Pre-Sale Left' : 'Promo Heat'}</div><div class="val mono">${tour.stage === 'presale' ? tour.presaleDaysLeft + ' days' : Math.round(tour.socialBoost || 0) + '%'}</div><div class="sub">${tour.stage === 'presale' ? 'Auto-starts at 0d / sold out' : '+22% stream boost active'}</div></div>
+          </div>
+          <p class="muted" style="font-size:0.82rem;">${tour.stage === 'presale' ? '💡 Post on <strong>TikTok, Instagram, or X</strong> while Pre-Sale is live to spike ticket demand!' : '🎤 Active tour boosts catalog streams (+22%) and regional popularity every week. Post on socials to keep promo heat high.'}</p>
+        </div>
+      `;
+    } else {
+      inner = `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-hd"><h3>Book a Tour & Launch Ticketmaster Pre-Sale</h3><span class="muted">Interacts with Socials, Popularity & Streams</span></div>
+          <div class="grid-2" style="gap:12px; margin-bottom:16px;">
+            <div><label>Tour Name</label><input id="tourNameInput" value="${esc(state.meta.eraName)} World Tour" /></div>
+            <div><label>Number of Shows (auto-clamped to tier range)</label><input id="tourShowsInput" type="number" min="6" max="24" value="10" /></div>
+          </div>
+          <div class="grid-2">
+            ${TOUR_TIERS.map(t => {
+              const popOk = state.artist.popularity >= t.minPop;
+              const cashOk = state.artist.cash >= t.cost;
+              const label = !popOk ? `Locked (Need Pop ${t.minPop})` : !cashOk ? `Need ${fmtMoney(t.cost)}` : 'Start Ticket Pre-Sale →';
+              return `
+                <div class="list-row" style="flex-direction:column; align-items:flex-start;">
+                  <div style="display:flex; width:100%; justify-content:space-between;">
+                    <strong>${t.name}</strong>
+                    <span class="mono" style="color:${cashOk ? 'var(--accent)' : 'var(--red)'};">${fmtMoney(t.cost)}</span>
+                  </div>
+                  <div class="muted mono" style="font-size:0.75rem;">Cap: ${fmtInt(t.cap)}/show · $${t.price} ticket · ${t.showsMin}–${t.showsMax} shows · Min Pop ${t.minPop}</div>
+                  <button class="btn btn-sm" style="width:100%; background:#026cdf; color:#fff;" ${(!popOk || !cashOk) ? 'disabled' : ''} onclick="startTourPresale('${t.id}')">${label}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    inner += `
+      <div class="card">
+        <div class="card-hd"><h3>Past Tours Boxscore (${state.industry.pastTours.length})</h3></div>
+        <div class="list-stack">
+          ${state.industry.pastTours.length === 0 ? `<p class="muted">No completed tours yet.</p>` : state.industry.pastTours.map(pt => {
+            const pCap = (pt.totalShows || 1) * (pt.capacityPerShow || 1);
+            const pPct = Math.min(100, Math.round(((pt.totalTicketsSold || 0) / pCap) * 100));
+            return `
+              <div class="list-row">
+                <div>
+                  <strong>${esc(pt.name)}</strong>
+                  <span class="badge">${pt.tierName}</span>
+                  ${pt.canceled ? `<span class="badge badge-red">Canceled</span>` : pPct >= 98 ? `<span class="badge badge-green">Sold Out</span>` : ''}
+                  <div class="muted" style="font-size:0.75rem;">${pt.showsCompleted ?? pt.totalShows}/${pt.totalShows} shows · ${fmtInt(pt.totalTicketsSold)} tickets (${pPct}%)</div>
+                </div>
+                <strong class="mono" style="color:var(--green);">${fmtMoney(pt.grossRevenue)}</strong>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    return `<div style="display:flex; align-items:center; gap:12px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null; renderAll();">← Apps</button><h2>${app.icon} ${app.name}</h2></div>${inner}`;
+  };
+})();
 renderLauncher();
 </script>
 </body>
