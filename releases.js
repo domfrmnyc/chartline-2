@@ -1,6 +1,382 @@
 // ============================================================
-// 12-FORMAT RELEASE STUDIO + OSCAR/EMMY SOUNDTRACK INTEGRATION
+// 12-FORMAT RELEASE STUDIO + OSCAR/EMMY + AUTO-PITCH MANAGER
+// + FULL 100/200 BILLBOARD CHARTS + WIKIPEDIA APP
+// Drop-in replacement for releases.js (no other edits needed)
 // ============================================================
+
+// 1. WIKIPEDIA CSS
+(function injectWikiStyles() {
+  if (document.getElementById('chartline-wiki-css')) return;
+  const s = document.createElement('style');
+  s.id = 'chartline-wiki-css';
+  s.textContent = `
+    .wiki-shell{background:#fff;color:#202122;border-radius:12px;overflow:hidden;border:1px solid #d4d7df;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Plus Jakarta Sans',sans-serif;line-height:1.58}
+    .wiki-masthead{padding:16px 24px 10px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:1px solid #f1f3f5}
+    .wiki-brand{display:flex;align-items:center;gap:12px}
+    .wiki-globe{width:42px;height:42px;border-radius:99px;border:1px solid #c8ccd1;background:#f8f9fa;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+    .wiki-wordmark{font-family:Georgia,'Linux Libertine','Times New Roman',serif;font-size:1.45rem;font-weight:700;letter-spacing:.04em;color:#000;line-height:1.05}
+    .wiki-tagline{font-size:.76rem;color:#54595d;margin-top:2px}
+    .wiki-search-wrap{position:relative;width:min(310px,100%)}
+    .wiki-search-wrap input{width:100%;background:#fff;color:#202122;border:1px solid #a2a9b1;border-radius:6px;padding:8px 12px 8px 34px;font-size:.86rem}
+    .wiki-search-wrap input:focus{border-color:#3366cc}
+    .wiki-search-icon{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#54595d;font-size:.85rem;pointer-events:none}
+    .wiki-pills-bar{display:flex;gap:8px;overflow-x:auto;padding:10px 24px;border-bottom:1px solid #eaecf0}
+    .wiki-pill{white-space:nowrap;background:#f8f9fa;color:#202122;border:1px solid #c8ccd1;border-radius:6px;padding:6px 12px;font-size:.8rem;font-weight:600;cursor:pointer;flex-shrink:0}
+    .wiki-pill:hover{background:#eaecf0}
+    .wiki-pill.active{background:#eaf3ff;color:#1d4ed8;border-color:#3366cc;font-weight:700}
+    .wiki-navtabs{display:flex;justify-content:space-between;align-items:center;padding:0 24px;border-bottom:1px solid #a2a9b1;flex-wrap:wrap;gap:8px}
+    .wiki-navgroup{display:flex;gap:4px}
+    .wiki-tab{background:transparent;border:none;border-bottom:2px solid transparent;color:#3366cc;font-size:.84rem;font-weight:500;padding:10px 10px 8px;cursor:pointer;margin-bottom:-1px}
+    .wiki-tab:hover{border-bottom-color:#a2a9b1}
+    .wiki-tab.active{color:#000;font-weight:700;border-bottom-color:#3366cc}
+    .wiki-page{padding:22px 26px 32px;color:#202122}
+    .wiki-title{font-family:Georgia,'Linux Libertine','Times New Roman',serif;font-size:2.1rem;font-weight:400;color:#000;border-bottom:1px solid #a2a9b1;padding-bottom:6px;margin-bottom:4px}
+    .wiki-subline{font-size:.78rem;color:#54595d;margin-bottom:16px}
+    .wiki-grid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:26px;align-items:start}
+    @media(max-width:900px){.wiki-grid{grid-template-columns:1fr}.wiki-infobox{order:-1;max-width:340px}}
+    .wiki-link{color:#3366cc;cursor:pointer}
+    .wiki-link:hover{text-decoration:underline}
+    .wiki-toc{display:inline-block;min-width:220px;max-width:320px;background:#f8f9fa;border:1px solid #a2a9b1;padding:12px 16px;margin:14px 0 20px;font-size:.86rem}
+    .wiki-toc-title{font-weight:700;color:#202122;margin-bottom:6px}
+    .wiki-toc a{display:block;color:#3366cc;text-decoration:none;padding:2px 0;font-size:.84rem}
+    .wiki-toc a:hover{text-decoration:underline}
+    .wiki-h2{font-family:Georgia,'Linux Libertine','Times New Roman',serif;font-size:1.42rem;font-weight:400;color:#000;border-bottom:1px solid #a2a9b1;padding-bottom:4px;margin:22px 0 10px}
+    .wiki-list{margin:6px 0 12px 20px;display:flex;flex-direction:column;gap:5px;font-size:.9rem}
+    .wiki-infobox{background:#f8f9fa;border:1px solid #a2a9b1;padding:6px;font-size:.81rem;color:#202122}
+    .wiki-ib-head{background:#dadaf5;color:#000;font-weight:700;font-size:.98rem;text-align:center;padding:6px 8px;margin-bottom:8px}
+    .wiki-ib-photo{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 10px 10px}
+    .wiki-ib-img{width:150px;height:150px;border-radius:10px;overflow:hidden;border:1px solid #c8ccd1;background:linear-gradient(135deg,#2b2d42,#4a4e69);color:#fff;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:3rem;font-weight:700}
+    .wiki-ib-img img{width:100%;height:100%;object-fit:cover}
+    .wiki-ib-cap{font-size:.73rem;color:#54595d;text-align:center}
+    .wiki-ib-sec{background:#eaecf0;color:#202122;font-weight:700;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;text-align:center;padding:4px 6px;margin:4px 0 6px}
+    .wiki-ib-table{width:100%;border-collapse:collapse;font-size:.8rem}
+    .wiki-ib-table th{position:static;background:transparent;color:#202122;text-transform:none;letter-spacing:0;font-size:.8rem;font-weight:700;padding:5px 6px;border-bottom:1px solid #eaecf0;vertical-align:top;width:38%}
+    .wiki-ib-table td{padding:5px 6px;border-bottom:1px solid #eaecf0;color:#202122;vertical-align:top}
+    .wiki-table-wrap{overflow-x:auto;margin-top:8px}
+    .wiki-table{width:100%;border-collapse:collapse;font-size:.84rem;border:1px solid #a2a9b1;background:#fff}
+    .wiki-table th{position:static;background:#eaecf0;color:#202122;border:1px solid #a2a9b1;text-transform:none;letter-spacing:0;font-size:.8rem;font-weight:700;padding:7px 9px}
+    .wiki-table td{border:1px solid #a2a9b1;padding:7px 9px;color:#202122;vertical-align:top}
+    .wiki-table tr:nth-child(even) td{background:#fbfcfd}
+    .wiki-edit-box input,.wiki-edit-box textarea{background:#fff;color:#202122;border:1px solid #a2a9b1;border-radius:4px}
+    .wiki-edit-box label{color:#202122}
+  `;
+  document.head.appendChild(s);
+})();
+
+// 2. ADD WIKIPEDIA TO APPS_LIST
+if (typeof APPS_LIST !== 'undefined' && !APPS_LIST.some(a => a.id === 'wikipedia')) {
+  const fIdx = APPS_LIST.findIndex(a => a.id === 'forbes');
+  const wikiApp = { id: 'wikipedia', name: 'Wikipedia', cat: 'Career', icon: '🌐', bg: '#f8f9fa', fg: '#111827' };
+  if (fIdx >= 0) APPS_LIST.splice(fIdx + 1, 0, wikiApp);
+  else APPS_LIST.push(wikiApp);
+}
+
+// 3. FULL 100 / 200 / 200 / 100 BILLBOARD CHART POPULATION
+const NPC_EXTRA_ARTISTS = [
+  'Ariana Grande','Tate McRae','Bruno Mars','Gracie Abrams','Charli XCX','Justin Bieber',
+  'Lana Del Rey','Doja Cat','Future','Metro Boomin','Playboi Carti','21 Savage',
+  'J. Cole','Tyler, The Creator','Frank Ocean','Daniel Caesar','Summer Walker','Brent Faiyaz',
+  'Kehlani','H.E.R.','Khalid','Rihanna','Selena Gomez','Katy Perry',
+  'Nicki Minaj','Megan Thee Stallion','Ice Spice','Latto','GloRilla','Doechii',
+  'Karol G','Peso Pluma','Feid','Rauw Alejandro','J Balvin','Shakira',
+  'Rosalía','Jung Kook','Jimin','V','BLACKPINK','NewJeans',
+  'Stray Kids','TWICE','aespa','LE SSERAFIM','SEVENTEEN','Zach Bryan',
+  'Luke Combs','Chris Stapleton','Noah Kahan','Kacey Musgraves','Jelly Roll','Lainey Wilson',
+  'Coldplay','Imagine Dragons','Arctic Monkeys','The 1975','Tame Impala','Glass Animals',
+  'Halsey','Shawn Mendes','Camila Cabello','Zayn','Troye Sivan','Raye',
+  'Central Cee','Dave','Burna Boy','Rema','Ayra Starr','Wizkid',
+  'Fred again..','Calvin Harris','David Guetta','Disclosure','Kaytranada','Peggy Gou',
+  'Clairo','beabadoobee','Mitski','Phoebe Bridgers','Boygenius','Dominic Fike',
+  'Steve Lacy','PinkPantheress','Kali Uchis','Conan Gray','Omar Apollo','Reneé Rapp',
+  'Somi','NIKI','Joji','Keshi','Laufey','Djo',
+  'Sombr','Alex Warren','Myles Smith','Shaboozey','Tems','Victoria Monét'
+];
+const NPC_GEN_A = ['Velvet','Neon','Midnight','Golden','Silver','Electric','Crimson','Crystal','Paper','Wild','Broken','Lucid','Static','Magnetic','Silent','Ocean','Starlight','Sunset','After','Glass','Amber','Shadow','Sugar','Hollow','Cosmic','Runaway','Chrome','Scarlet','Honey','Plastic','Satin','Endless'];
+const NPC_GEN_B = ['Horizon','Heartbeat','Hours','Crown','Echoes','Fever','Mirage','Drive','Skyline','Roses','Ghosts','Rhythm','Confessions','Paradise','Lights','Letters','Dreams','Dancer','Promises','Boulevard','Waves','Memories','Room','Anthem','Motion','Lullaby','Summer','Reverie','Drama','Vibe','Tonight','Static'];
+const NPC_GEN_SUF = ['',' (Vol. II)',' Sessions',' Nights',' Diaries',' Forever',' Deluxe',' Stories'];
+
+function makeProceduralNpcTrack(idx, artistName, pts) {
+  const title = `${NPC_GEN_A[(idx * 7) % NPC_GEN_A.length]} ${NPC_GEN_B[(idx * 11 + Math.floor(idx / 5)) % NPC_GEN_B.length]}`;
+  const streams = Math.round(pts * 1400 * rand(0.92, 1.08));
+  return {
+    id: 'npc_g_' + idx + '_' + Math.random().toString(16).slice(2, 5),
+    title, artist: artistName, pts: Math.round(pts), trend: rand(0.94, 1.05),
+    lastWeek: null, peak: 100, gLastWeek: null, gPeak: 200, woc: Math.floor(rand(1, 22)),
+    streams, ytdStreams: streams * Math.floor(rand(1, 6)),
+    sales: Math.round(pts * 0.22), radio: Math.round(pts * 0.18), mv: Math.round(pts * 0.12),
+    isHoliday: false, coverColor: COVER_COLORS[idx % COVER_COLORS.length]
+  };
+}
+
+function makeProceduralNpcAlbum(idx, artistName, units) {
+  const base = `${NPC_GEN_A[(idx * 5 + 3) % NPC_GEN_A.length]} ${NPC_GEN_B[(idx * 13 + 2) % NPC_GEN_B.length]}`;
+  const suf = idx % 4 === 0 ? NPC_GEN_SUF[idx % NPC_GEN_SUF.length] : '';
+  return {
+    id: 'npca_g_' + idx + '_' + Math.random().toString(16).slice(2, 5),
+    title: base + suf, artist: artistName, units: Math.round(units),
+    lastWeek: null, peak: 200, woc: Math.floor(rand(1, 28)),
+    coverColor: COVER_COLORS[(idx + 2) % COVER_COLORS.length]
+  };
+}
+
+ensureFullNpcCharts = function(s) {
+  s.industry.npcTracks ||= [];
+  s.industry.npcAlbums ||= [];
+  if (s.industry.npcRosterVersion !== 3) {
+    const keepT = s.industry.npcTracks.filter(t => t.rosterArtistId);
+    const keepA = s.industry.npcAlbums.filter(a => a.rosterArtistId);
+    const seededT = NPC_SEED_TRACKS.map((t, i) => {
+      const streams = t[2] * 1400;
+      return {
+        id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
+        lastWeek: i + 1, peak: i + 1, gLastWeek: i + 1, gPeak: i + 1,
+        woc: Math.floor(rand(2, 16)), streams, ytdStreams: streams,
+        sales: Math.round(t[2] * 0.2), radio: Math.round(t[2] * 0.18), mv: Math.round(t[2] * 0.12),
+        isHoliday: t[0].includes('Christmas'), coverColor: COVER_COLORS[i % COVER_COLORS.length]
+      };
+    });
+    const seededA = NPC_SEED_ALBUMS.map((a, i) => ({
+      id: 'npca_' + i, title: a[0], artist: a[1], units: a[2],
+      lastWeek: i + 1, peak: i + 1, woc: Math.floor(rand(2, 12)),
+      coverColor: COVER_COLORS[i % COVER_COLORS.length]
+    }));
+    s.industry.npcTracks = [...keepT, ...seededT];
+    s.industry.npcAlbums = [...keepA, ...seededA];
+    s.industry.npcRosterVersion = 3;
+    s.industry.hot100 = []; s.industry.bb200 = []; s.industry.global200 = []; s.industry.artist100 = [];
+  }
+
+  const seenArtists = new Set(s.industry.npcTracks.map(t => t.artist));
+  let genT = s.industry.npcTracks.length;
+  NPC_EXTRA_ARTISTS.forEach((artist, i) => {
+    if (!seenArtists.has(artist)) {
+      const pts = Math.max(48, Math.round(1450 * Math.pow(0.972, i) * rand(0.85, 1.15)));
+      s.industry.npcTracks.push(makeProceduralNpcTrack(genT++, artist, pts));
+      seenArtists.add(artist);
+    }
+  });
+  while (s.industry.npcTracks.length < 225) {
+    const k = s.industry.npcTracks.length;
+    const pts = Math.max(35, Math.round(620 * Math.pow(0.985, k - 35) * rand(0.82, 1.18)));
+    s.industry.npcTracks.push(makeProceduralNpcTrack(genT++, NPC_EXTRA_ARTISTS[k % NPC_EXTRA_ARTISTS.length], pts));
+  }
+  let genA = s.industry.npcAlbums.length;
+  while (s.industry.npcAlbums.length < 215) {
+    const k = s.industry.npcAlbums.length;
+    const units = Math.max(1550, Math.round(24000 * Math.pow(0.9855, k - 20) * rand(0.86, 1.14)));
+    s.industry.npcAlbums.push(makeProceduralNpcAlbum(genA++, NPC_EXTRA_ARTISTS[k % NPC_EXTRA_ARTISTS.length], units));
+  }
+};
+
+spawnDynamicNpcReleases = function(d) {
+  const month = d.getMonth();
+  state.industry.npcTracks.forEach(n => {
+    if (n.isHoliday) {
+      if (month === 11) n.pts = Math.max(2400, Math.round(n.pts * 1.65));
+      else if (month === 0 && n.pts > 100) n.pts = Math.round(n.pts * 0.25);
+    }
+  });
+  if (state.meta.week % 2 === 0) {
+    const title = NPC_SPAWN_TRACK_TITLES[Math.floor(Math.random() * NPC_SPAWN_TRACK_TITLES.length)] + (Math.random() > 0.7 ? ' (Remix)' : '');
+    const artist = NPC_SPAWN_ARTISTS[Math.floor(Math.random() * NPC_SPAWN_ARTISTS.length)];
+    const debutPts = Math.round(rand(850, 3900));
+    state.industry.npcTracks.push({
+      id: uid('npc_'), title, artist, pts: debutPts, trend: rand(0.92, 1.04),
+      lastWeek: null, peak: 100, gLastWeek: null, gPeak: 200, woc: 1,
+      streams: debutPts * 1350, ytdStreams: debutPts * 1350,
+      sales: Math.round(debutPts * 0.22), radio: Math.round(debutPts * 0.16), mv: Math.round(debutPts * 0.15),
+      coverColor: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)]
+    });
+    const nonRoster = state.industry.npcTracks.filter(n => !n.rosterArtistId && !n.isHoliday);
+    if (nonRoster.length > 235) {
+      const dropId = nonRoster.sort((a, b) => a.pts - b.pts)[0].id;
+      state.industry.npcTracks = state.industry.npcTracks.filter(n => n.id !== dropId);
+    }
+  }
+  if (state.meta.week % 3 === 0) {
+    const idx = state.industry.npcAlbums.length + state.meta.week;
+    state.industry.npcAlbums.push(makeProceduralNpcAlbum(idx, NPC_EXTRA_ARTISTS[idx % NPC_EXTRA_ARTISTS.length], Math.round(rand(4500, 95000))));
+    const nonRosterAlbs = state.industry.npcAlbums.filter(a => !a.rosterArtistId);
+    if (nonRosterAlbs.length > 225) {
+      const dropAlbId = nonRosterAlbs.sort((a, b) => a.units - b.units)[0].id;
+      state.industry.npcAlbums = state.industry.npcAlbums.filter(a => a.id !== dropAlbId);
+    }
+  }
+};
+
+// 4. MIGRATION & FULL-CHART REBUILD ON LOAD
+const _origMigrateState = migrateState;
+migrateState = function(s) {
+  s = _origMigrateState(s);
+  s.meta.startYear ||= new Date(s.meta.date).getFullYear();
+  s.meta.wikiAge ??= 24;
+  s.meta.wikiOccupations ??= 'Singer, songwriter';
+  s.meta.wikiBio ??= '';
+  s.industry.management.autoPitchEnabled ??= true;
+  s.industry.management.autoPitchedLog ||= [];
+  ensureFullNpcCharts(s);
+  return s;
+};
+
+const _origLoadSlot = loadSlot;
+loadSlot = function(idx) {
+  _origLoadSlot(idx);
+  if (state && (state.industry.hot100.length < 100 || state.industry.bb200.length < 200 || state.industry.global200.length < 200 || state.industry.artist100.length < 100)) {
+    ensureFullNpcCharts(state);
+    computeAllCharts(true);
+    saveCurrentSlot();
+    renderAll();
+  }
+};
+
+// 5. AUTOMATIC MANAGER RADIO PITCHING
+function toggleManagerAutoPitch() {
+  state.industry.management.autoPitchEnabled = state.industry.management.autoPitchEnabled === false;
+  saveCurrentSlot(); renderAll();
+  showToast(`Manager auto-pitching ${state.industry.management.autoPitchEnabled ? 'enabled' : 'paused'}.`);
+}
+
+startRadioCampaign = function(trackId, tierId, parentAlbumId = null, formatId = null, managerPitch = false, isAuto = false) {
+  const tier = RADIO_TIERS.find(t => t.id === tierId);
+  if (!tier) return false;
+  const track = state.catalog.tracks.find(t => t.id === trackId);
+  if (!track || (parentAlbumId && track.albumId !== parentAlbumId)) return false;
+  const format = RADIO_FORMATS.find(f => f.id === formatId);
+  if (!format) { if (!isAuto) showToast('Choose a radio format.'); return false; }
+  const management = state.industry.management;
+  const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
+  const usesManagerPitch = managerPitch || !!manager;
+
+  if (usesManagerPitch) {
+    if (!manager) { if (!isAuto) showToast('Hire a manager to pitch songs to radio.'); return false; }
+    if (management.radioPitches >= manager.radioPitches) { if (!isAuto) showToast('You have used this month’s radio pitches.'); return false; }
+    if (management.pitchedTrackIds.includes(trackId)) { if (!isAuto) showToast('You already pitched this song this month.'); return false; }
+  }
+  if ((state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 && (c.targetId === trackId || (parentAlbumId && c.parentAlbumId === parentAlbumId)))) {
+    if (!isAuto) showToast('This track or album already has an active radio campaign.');
+    return false;
+  }
+  if (state.artist.cash < tier.cost) { if (!isAuto) showToast(`Need ${fmtMoney(tier.cost)}.`); return false; }
+
+  state.artist.cash -= tier.cost;
+  track.isFocusSingle = true;
+  state.industry.radioCampaigns ||= [];
+  state.industry.radioCampaigns.push({
+    id: uid('radio_'), targetType: 'track', targetId: trackId, parentAlbumId, title: track.title,
+    tierId: tier.id, tierName: tier.name, formatId: format.id, formatName: format.name,
+    formatFit: getRadioFormatFit(track.genre || state.artist.genre, format.id),
+    labelMultiplier: getRadioLabelMultiplier(), maxAudience: tier.maxAudience,
+    audience: 0, spins: 0, phase: 'Scheduled', weeksActive: 0,
+    cost: tier.cost, remainingWeeks: tier.weeks + 3, totalWeeks: tier.weeks, radioModelVersion: 2
+  });
+  if (usesManagerPitch) {
+    management.radioPitches += 1;
+    management.pitchedTrackIds.push(trackId);
+  }
+  state.artist.hype = clamp(state.artist.hype + Math.round(tier.maxAudience / 180000), 0, 100);
+  if (!isAuto) {
+    addCareerLog(`Radio: ${track.title}`, `${tier.name} on ${format.name} radio started for ${tier.weeks} weeks.`);
+    saveCurrentSlot(); renderAll();
+    showToast(`${tier.name} on ${format.name} radio started for "${track.title}".`);
+  }
+  return true;
+};
+
+function runManagerAutoPitch(silent = true) {
+  const m = state.industry.management;
+  const manager = MANAGER_TIERS.find(t => t.id === m.managerId);
+  if (!manager || m.autoPitchEnabled === false) return 0;
+  let remaining = manager.radioPitches - m.radioPitches;
+  if (remaining <= 0) { if (!silent) showToast('All monthly manager radio pitches already used.'); return 0; }
+
+  const tiersByMgr = { elite:['top40','national','regional'], major:['top40','national','regional'], rising:['national','regional'], starter:['regional'] };
+  const tierOrder = tiersByMgr[manager.id] || ['regional'];
+  const active = (state.industry.radioCampaigns || []).filter(c => c.remainingWeeks > 0);
+  const hasT = id => active.some(c => c.targetType === 'track' && c.targetId === id);
+  const hasA = id => active.some(c => c.parentAlbumId === id);
+
+  const cands = [];
+  state.catalog.tracks
+    .filter(t => (t.type === 'Single' || t.isFocusSingle) && !m.pitchedTrackIds.includes(t.id) && !hasT(t.id))
+    .sort((a, b) => (b.releaseWeek - a.releaseWeek) || (b.quality - a.quality))
+    .forEach(t => cands.push({ track: t, parentAlbumId: t.albumId && !hasA(t.albumId) ? t.albumId : null }));
+
+  state.catalog.albums.filter(a => !hasA(a.id)).sort((a, b) => b.releaseWeek - a.releaseWeek).forEach(alb => {
+    const best = state.catalog.tracks
+      .filter(t => t.albumId === alb.id && !m.pitchedTrackIds.includes(t.id) && !hasT(t.id))
+      .sort((a, b) => (b.isFocusSingle ? 1 : 0) - (a.isFocusSingle ? 1 : 0) || b.quality - a.quality)[0];
+    if (best && !cands.some(c => c.track.id === best.id)) cands.push({ track: best, parentAlbumId: alb.id });
+  });
+
+  if (!cands.length) { if (!silent) showToast('No eligible unpitched songs or albums right now.'); return 0; }
+
+  let pitched = 0;
+  m.autoPitchedLog ||= [];
+  for (const { track, parentAlbumId } of cands) {
+    if (remaining <= 0) break;
+    if (parentAlbumId && (state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 && c.parentAlbumId === parentAlbumId)) continue;
+    const tid = tierOrder.find(id => {
+      const obj = RADIO_TIERS.find(r => r.id === id);
+      const buf = id === 'top40' ? 1.8 : id === 'national' ? 1.4 : 1.1;
+      return obj && state.artist.cash >= Math.round(obj.cost * buf);
+    });
+    if (!tid) continue;
+    const fid = getRecommendedRadioFormat(track.genre || state.artist.genre);
+    if (startRadioCampaign(track.id, tid, parentAlbumId, fid, true, true)) {
+      pitched += 1; remaining -= 1;
+      const tObj = RADIO_TIERS.find(r => r.id === tid);
+      m.autoPitchedLog.unshift({ trackTitle: track.title, tierName: tObj.name, formatName: RADIO_FORMATS.find(f => f.id === fid)?.name || fid, date: state.meta.date });
+      m.autoPitchedLog = m.autoPitchedLog.slice(0, 20);
+      addCareerLog(`Manager Auto-Pitch: ${track.title}`, `${manager.name} automatically pitched "${track.title}" to ${tObj.name} radio.`);
+    }
+  }
+  if (pitched > 0 && !silent) { saveCurrentSlot(); renderAll(); showToast(`🤝 ${manager.name} auto-pitched ${pitched} release(s) to radio!`); }
+  else if (!pitched && !silent) showToast('Need more cash reserve for manager auto-pitching.');
+  return pitched;
+}
+
+const _origHireManager = hireManager;
+hireManager = function(managerId) {
+  const before = state.industry.management.managerId;
+  _origHireManager(managerId);
+  if (!before && state.industry.management.managerId === managerId) {
+    const n = runManagerAutoPitch(true);
+    if (n > 0) { saveCurrentSlot(); renderAll(); showToast(`🤝 Manager auto-pitched ${n} song(s) to radio!`); }
+  }
+};
+
+const _origPublishProject = publishProject;
+publishProject = function(args) {
+  _origPublishProject(args);
+  const n = runManagerAutoPitch(true);
+  if (n > 0) showToast(`🤝 Manager auto-pitched ${n} new release(s) to radio!`);
+};
+
+const _origStepOneDay = stepOneDay;
+stepOneDay = function() {
+  const prevMonth = state.industry.management.monthKey;
+  const res = _origStepOneDay();
+  if (state.industry.management.monthKey !== prevMonth && state.industry.management.managerId) {
+    runManagerAutoPitch(true);
+  }
+  return res;
+};
+
+const _origCloseTrackingWeek = closeTrackingWeek;
+closeTrackingWeek = function(d, allowTourShows = true) {
+  runManagerAutoPitch(true);
+  return _origCloseTrackingWeek(d, allowTourShows);
+};
+
+const _origExecuteDeluxe = executeDeluxe;
+executeDeluxe = function(albumId) {
+  _origExecuteDeluxe(albumId);
+  const alb = state.catalog.albums.find(a => a.id === albumId);
+  if (alb) state.catalog.tracks.filter(t => t.albumId === alb.id).forEach(t => { t.albumTitle = alb.title; });
+  saveCurrentSlot();
+};
+
+// 6. 12-FORMAT RELEASE STUDIO + OSCAR/EMMY INTEGRATION
 const RELEASE_FORMATS = [
   { id: 'single',      cat: 'main',    icon: '🎵', name: 'Single',          desc: '1 standalone track for Hot 100' },
   { id: 'ep',          cat: 'main',    icon: '💿', name: 'EP',              desc: 'Short project (2–6 tracks)' },
@@ -17,21 +393,9 @@ const RELEASE_FORMATS = [
 ];
 
 let relUI = {
-  cat: 'all',
-  format: 'single',
-  singleSub: 'standalone',
-  title: '',
-  era: '',
-  coverUrl: '',
-  spLink: '',
-  imprint: '',
-  mode: 'now',
-  relDate: '',
-  selectedIds: [],
-  targetAlbumId: '',
-  tourId: '',
-  collabId: 'sabrina',
-  remixIds: ['sabrina']
+  cat: 'all', format: 'single', singleSub: 'standalone', title: '', era: '', coverUrl: '', spLink: '',
+  imprint: '', mode: 'now', relDate: '', selectedIds: [], targetAlbumId: '', tourId: '',
+  collabId: 'sabrina', remixIds: ['sabrina']
 };
 
 const _origCloseModal = closeModal;
@@ -51,9 +415,7 @@ function getAnniversaryEligibleAlbums() {
 }
 
 function getFormatAvailability(fmtId) {
-  const uLen = state.catalog.unreleased.length;
-  const tLen = state.catalog.tracks.length;
-  const aLen = state.catalog.albums.length;
+  const uLen = state.catalog.unreleased.length, tLen = state.catalog.tracks.length, aLen = state.catalog.albums.length;
   if (fmtId === 'single') return (uLen >= 1 || state.catalog.tracks.some(t => t.albumId && !t.promotedAsSingle)) ? { ok: true } : { ok: false, reason: 'Record a track or drop an album first' };
   if (fmtId === 'ep') return uLen >= 2 ? { ok: true } : { ok: false, reason: 'Need 2+ vault tracks' };
   if (fmtId === 'album') return uLen >= 7 ? { ok: true } : { ok: false, reason: 'Need 7+ vault tracks' };
@@ -70,38 +432,26 @@ function getFormatAvailability(fmtId) {
 }
 
 function getDefaultImprintValue() {
-  const c = state.industry.labelContract;
-  const o = state.industry.ownedLabel;
+  const c = state.industry.labelContract, o = state.industry.ownedLabel;
   if (o) return `own:${o.name}`;
   if (c) return `contract:${c.name}`;
   return 'indie';
 }
 
 openReleaseModal = function(preSelectedId) {
-  if (state.catalog.unreleased.length === 0 && state.catalog.tracks.length === 0) {
-    return showToast('Record at least 1 track in the Studio first!');
-  }
-  const gameDate = new Date(state.meta.date);
-  const suggested = new Date(gameDate);
-  suggested.setDate(suggested.getDate() + 7);
-  const fmtDateInput = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
+  if (!state.catalog.unreleased.length && !state.catalog.tracks.length) return showToast('Record at least 1 track in the Studio first!');
+  const suggested = new Date(state.meta.date); suggested.setDate(suggested.getDate() + 7);
+  const fmtD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   relUI = {
     cat: 'all',
     format: state.catalog.unreleased.length > 0 ? 'single' : (state.catalog.tracks.some(t => t.albumId && !t.promotedAsSingle) ? 'single' : 'compilation'),
     singleSub: state.catalog.unreleased.length > 0 ? 'standalone' : 'album_cut',
-    title: '',
-    era: state.meta.eraName || 'New Era',
-    coverUrl: '',
-    spLink: '',
-    imprint: getDefaultImprintValue(),
-    mode: 'now',
-    relDate: fmtDateInput(suggested),
+    title: '', era: state.meta.eraName || 'New Era', coverUrl: '', spLink: '',
+    imprint: getDefaultImprintValue(), mode: 'now', relDate: fmtD(suggested),
     selectedIds: preSelectedId ? [preSelectedId] : [],
     targetAlbumId: state.catalog.albums[0]?.id || '',
     tourId: state.industry.pastTours[0]?.id || '',
-    collabId: FEATURE_ARTISTS[1].id,
-    remixIds: [FEATURE_ARTISTS[1].id]
+    collabId: FEATURE_ARTISTS[1].id, remixIds: [FEATURE_ARTISTS[1].id]
   };
   if (!getFormatAvailability(relUI.format).ok) {
     const firstOk = RELEASE_FORMATS.find(f => getFormatAvailability(f.id).ok);
@@ -112,38 +462,28 @@ openReleaseModal = function(preSelectedId) {
 
 function setRelFormat(fmtId) {
   if (!getFormatAvailability(fmtId).ok) return;
-  relUI.format = fmtId;
-  relUI.selectedIds = [];
+  relUI.format = fmtId; relUI.selectedIds = [];
   if (fmtId === 'deluxe') relUI.targetAlbumId = state.catalog.albums.find(a => !a.deluxeAdded)?.id || '';
   if (fmtId === 'anniversary') relUI.targetAlbumId = getAnniversaryEligibleAlbums()[0]?.id || '';
   if (fmtId === 'vault' || fmtId === 'remix') relUI.targetAlbumId = state.catalog.albums[0]?.id || '';
-  if (fmtId === 'live') {
-    relUI.tourId = state.industry.pastTours[0]?.id || '';
-    const tName = state.industry.pastTours[0]?.name || 'World Tour';
-    if (!relUI.title) relUI.title = `Live from ${tName}`;
-  }
+  if (fmtId === 'live') { relUI.tourId = state.industry.pastTours[0]?.id || ''; if (!relUI.title) relUI.title = `Live from ${state.industry.pastTours[0]?.name || 'World Tour'}`; }
   if (fmtId === 'compilation' && !relUI.title) relUI.title = `${state.artist.name}: Greatest Hits`;
   renderReleaseStudioModal();
 }
 
 function toggleRelTrackId(id) {
-  const idx = relUI.selectedIds.indexOf(id);
-  if (relUI.format === 'single') {
-    relUI.selectedIds = [id];
-  } else {
-    if (idx >= 0) relUI.selectedIds.splice(idx, 1);
-    else relUI.selectedIds.push(id);
+  if (relUI.format === 'single') relUI.selectedIds = [id];
+  else {
+    const idx = relUI.selectedIds.indexOf(id);
+    if (idx >= 0) relUI.selectedIds.splice(idx, 1); else relUI.selectedIds.push(id);
   }
   renderReleaseStudioModal();
 }
 
 function toggleRemixArtistId(id) {
   const idx = relUI.remixIds.indexOf(id);
-  if (idx >= 0) {
-    if (relUI.remixIds.length > 1) relUI.remixIds.splice(idx, 1);
-  } else if (relUI.remixIds.length < 4) {
-    relUI.remixIds.push(id);
-  }
+  if (idx >= 0) { if (relUI.remixIds.length > 1) relUI.remixIds.splice(idx, 1); }
+  else if (relUI.remixIds.length < 4) relUI.remixIds.push(id);
   renderReleaseStudioModal();
 }
 
@@ -159,14 +499,9 @@ async function importSpotifyToReleaseModal() {
 }
 
 function renderReleaseStudioModal() {
-  const mb = document.getElementById('modalBody');
-  mb.classList.add('modal-lg');
-
-  const c = state.industry.labelContract;
-  const o = state.industry.ownedLabel;
-  const sat = getSaturationMultiplier();
-  const minD = new Date(state.meta.date);
-  minD.setDate(minD.getDate() + 1);
+  const mb = document.getElementById('modalBody'); mb.classList.add('modal-lg');
+  const c = state.industry.labelContract, o = state.industry.ownedLabel, sat = getSaturationMultiplier();
+  const minD = new Date(state.meta.date); minD.setDate(minD.getDate() + 1);
   const minDateStr = `${minD.getFullYear()}-${String(minD.getMonth() + 1).padStart(2, '0')}-${String(minD.getDate()).padStart(2, '0')}`;
 
   let imprintOpts = '';
@@ -175,218 +510,77 @@ function renderReleaseStudioModal() {
   if (!c) imprintOpts += `<option value="indie" ${relUI.imprint === 'indie' ? 'selected' : ''}>🎵 Independent (Own 100% Masters)</option>`;
 
   const visibleFormats = relUI.cat === 'all' ? RELEASE_FORMATS : RELEASE_FORMATS.filter(f => f.cat === relUI.cat);
-  const fmt = relUI.format;
-  const stars = FEATURE_ARTISTS.filter(f => f.id !== 'none');
-
+  const fmt = relUI.format, stars = FEATURE_ARTISTS.filter(f => f.id !== 'none');
   let detailsHtml = '';
 
   if (fmt === 'single') {
     const albumCuts = state.catalog.tracks.filter(t => t.albumId && !t.promotedAsSingle);
     const showList = relUI.singleSub === 'standalone' ? state.catalog.unreleased : albumCuts;
-    detailsHtml = `
-      <div class="rel-subbox">
-        <label>Single Type</label>
-        <div class="rel-subgrid" style="margin-bottom:12px;">
-          <button type="button" class="rel-card ${relUI.singleSub === 'standalone' ? 'selected' : ''}" onclick="relUI.singleSub='standalone'; relUI.selectedIds=[]; renderReleaseStudioModal();">
-            <strong>Standalone Single</strong>
-            <span class="muted" style="font-size:0.74rem;">Standalone vault track</span>
-          </button>
-          <button type="button" class="rel-card ${relUI.singleSub === 'album_cut' ? 'selected' : ''}" ${albumCuts.length === 0 ? 'disabled' : ''} onclick="relUI.singleSub='album_cut'; relUI.selectedIds=[]; renderReleaseStudioModal();">
-            <strong>Single from Album / EP</strong>
-            <span class="muted" style="font-size:0.74rem;">${albumCuts.length ? 'Promote released track' : 'Release an album first'}</span>
-          </button>
-        </div>
-        ${relUI.singleSub === 'standalone' && sat.pct > 0 ? `<div class="warn-banner" style="margin-bottom:10px;">⚠️ Single Saturation: -${sat.pct}% debut stream penalty on standalone singles right now.</div>` : ''}
-        <div class="rel-subgrid" style="margin-bottom:10px;">
-          <div><label>Era Name</label><input value="${esc(relUI.era)}" oninput="relUI.era=this.value" /></div>
-          ${relUI.singleSub === 'standalone' ? `
-            <div><label>Release Mode</label><select onchange="relUI.mode=this.value; renderReleaseStudioModal();"><option value="now" ${relUI.mode==='now'?'selected':''}>Drop Immediately</option><option value="presave" ${relUI.mode==='presave'?'selected':''}>Schedule Pre-Save</option></select></div>
-          ` : `<div><label>Single Push Effect</label><div class="list-row" style="padding:9px 12px;"><span class="muted" style="font-size:0.78rem;">+35% Week-1 Boost & Hot 100 Focus</span></div></div>`}
-        </div>
-        ${relUI.singleSub === 'standalone' && relUI.mode === 'presave' ? `<div style="margin-bottom:10px;"><label>Scheduled Release Date</label><input type="date" min="${minDateStr}" value="${esc(relUI.relDate)}" onchange="relUI.relDate=this.value" /></div>` : ''}
-        <label>${relUI.singleSub === 'standalone' ? 'Pick 1 Track from Vault' : 'Pick 1 Released Album Track to Promote as Single'}</label>
-        <div class="list-stack" style="max-height:170px; overflow-y:auto;">
-          ${showList.length === 0 ? `<p class="muted" style="font-size:0.82rem;">No eligible tracks available.</p>` : showList.map(t => `
-            <div class="list-row" style="cursor:pointer; ${relUI.selectedIds.includes(t.id) ? 'border-color:var(--accent); background:var(--accent-soft);' : ''}" onclick="toggleRelTrackId('${t.id}')">
-              <div><strong>${esc(t.title)}</strong> <span class="muted" style="font-size:0.76rem;">${t.albumTitle ? `from ${esc(t.albumTitle)}` : esc(t.genre)}</span></div>
-              <span class="badge badge-green">Q: ${t.quality}</span>
-            </div>
-          `).join('')}
-        </div>
+    detailsHtml = `<div class="rel-subbox"><label>Single Type</label>
+      <div class="rel-subgrid" style="margin-bottom:12px;">
+        <button type="button" class="rel-card ${relUI.singleSub === 'standalone' ? 'selected' : ''}" onclick="relUI.singleSub='standalone';relUI.selectedIds=[];renderReleaseStudioModal();"><strong>Standalone Single</strong><span class="muted" style="font-size:.74rem;">Standalone vault track</span></button>
+        <button type="button" class="rel-card ${relUI.singleSub === 'album_cut' ? 'selected' : ''}" ${!albumCuts.length ? 'disabled' : ''} onclick="relUI.singleSub='album_cut';relUI.selectedIds=[];renderReleaseStudioModal();"><strong>Single from Album / EP</strong><span class="muted" style="font-size:.74rem;">${albumCuts.length ? 'Promote released track' : 'Release an album first'}</span></button>
       </div>
-    `;
-  } else if (['ep', 'album', 'mixtape', 'collab', 'soundtrack'].includes(fmt)) {
-    const minReq = fmt === 'album' ? 7 : fmt === 'mixtape' ? 4 : 2;
-    const maxReq = fmt === 'ep' ? 6 : 20;
-    const collabStar = stars.find(s => s.id === relUI.collabId) || stars[0];
-    detailsHtml = `
-      <div class="rel-subbox">
-        <div class="rel-subgrid" style="margin-bottom:10px;">
-          <div><label>${RELEASE_FORMATS.find(f => f.id === fmt).name} Title</label><input value="${esc(relUI.title)}" oninput="relUI.title=this.value" placeholder="Enter project title..." /></div>
-          <div><label>Era Name</label><input value="${esc(relUI.era)}" oninput="relUI.era=this.value" /></div>
-        </div>
-        ${fmt === 'collab' ? `
-          <div style="margin-bottom:10px;">
-            <label>Co-Headliner Star</label>
-            <select onchange="relUI.collabId=this.value; renderReleaseStudioModal();">
-              ${stars.map(s => `<option value="${s.id}" ${relUI.collabId===s.id?'selected':''}>${esc(s.name)} (${s.genre}) · Fee ${fmtMoney(s.fee * 2)} · +${fmtCompact(s.boost * 1800)} fans</option>`).join('')}
-            </select>
-          </div>
-        ` : ''}
-        ${fmt === 'soundtrack' ? `<div class="list-row" style="margin-bottom:10px; border-color:rgba(230,184,92,0.35);"><span>🎞️ Includes Film Sync Payout (+${fmtMoney(75000 + state.artist.popularity * 2500)}) & unlocks <strong>Oscar / Emmy</strong> submissions!</span></div>` : ''}
-        <div class="rel-subgrid" style="margin-bottom:10px;">
-          <div><label>Release Mode</label><select onchange="relUI.mode=this.value; renderReleaseStudioModal();"><option value="now" ${relUI.mode==='now'?'selected':''}>Drop Immediately</option><option value="presave" ${relUI.mode==='presave'?'selected':''}>Schedule Pre-Save</option></select></div>
-          ${relUI.mode === 'presave' ? `<div><label>Scheduled Date</label><input type="date" min="${minDateStr}" value="${esc(relUI.relDate)}" onchange="relUI.relDate=this.value" /></div>` : `<div><label>Selected Tracks</label><div class="list-row" style="padding:9px 12px;"><strong class="mono">${relUI.selectedIds.length}</strong> <span class="muted">(Need ${minReq}${maxReq < 20 ? '–' + maxReq : '+'})</span></div></div>`}
-        </div>
-        <label>Select Tracks from Vault (First picked = Lead Single)</label>
-        <div class="list-stack" style="max-height:170px; overflow-y:auto;">
-          ${state.catalog.unreleased.map(u => `
-            <div class="list-row" style="cursor:pointer; ${relUI.selectedIds.includes(u.id) ? 'border-color:var(--accent); background:var(--accent-soft);' : ''}" onclick="toggleRelTrackId('${u.id}')">
-              <div><strong>${esc(u.title)}</strong>${u.featuredArtist ? ` <span class="badge badge-blue">feat. ${esc(u.featuredArtist)}</span>` : ''} <span class="muted">(${esc(u.genre)})</span></div>
-              <span class="badge badge-green">Q: ${u.quality}</span>
-            </div>
-          `).join('')}
-        </div>
+      ${relUI.singleSub === 'standalone' && sat.pct > 0 ? `<div class="warn-banner" style="margin-bottom:10px;">⚠️ Single Saturation: -${sat.pct}% debut stream penalty right now.</div>` : ''}
+      <div class="rel-subgrid" style="margin-bottom:10px;">
+        <div><label>Era Name</label><input value="${esc(relUI.era)}" oninput="relUI.era=this.value" /></div>
+        ${relUI.singleSub === 'standalone' ? `<div><label>Release Mode</label><select onchange="relUI.mode=this.value;renderReleaseStudioModal();"><option value="now" ${relUI.mode==='now'?'selected':''}>Drop Immediately</option><option value="presave" ${relUI.mode==='presave'?'selected':''}>Schedule Pre-Save</option></select></div>` : `<div><label>Single Push Effect</label><div class="list-row" style="padding:9px 12px;"><span class="muted" style="font-size:.78rem;">+35% Week-1 Boost & Hot 100 Focus</span></div></div>`}
       </div>
-    `;
-  } else if (['deluxe', 'anniversary', 'vault'].includes(fmt)) {
-    const albPool = fmt === 'deluxe'
-      ? state.catalog.albums.filter(a => !a.deluxeAdded)
-      : fmt === 'anniversary'
-        ? getAnniversaryEligibleAlbums()
-        : state.catalog.albums;
+      ${relUI.singleSub === 'standalone' && relUI.mode === 'presave' ? `<div style="margin-bottom:10px;"><label>Scheduled Release Date</label><input type="date" min="${minDateStr}" value="${esc(relUI.relDate)}" onchange="relUI.relDate=this.value" /></div>` : ''}
+      <label>${relUI.singleSub === 'standalone' ? 'Pick 1 Track from Vault' : 'Pick 1 Released Album Track to Promote'}</label>
+      <div class="list-stack" style="max-height:170px;overflow-y:auto;">${showList.length ? showList.map(t => `<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(t.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${t.id}')"><div><strong>${esc(t.title)}</strong> <span class="muted" style="font-size:.76rem;">${t.albumTitle ? `from ${esc(t.albumTitle)}` : esc(t.genre)}</span></div><span class="badge badge-green">Q: ${t.quality}</span></div>`).join('') : '<p class="muted" style="font-size:.82rem;">No eligible tracks.</p>'}</div>
+    </div>`;
+  } else if (['ep','album','mixtape','collab','soundtrack'].includes(fmt)) {
+    const minReq = fmt === 'album' ? 7 : fmt === 'mixtape' ? 4 : 2, maxReq = fmt === 'ep' ? 6 : 20;
+    detailsHtml = `<div class="rel-subbox">
+      <div class="rel-subgrid" style="margin-bottom:10px;"><div><label>${RELEASE_FORMATS.find(f=>f.id===fmt).name} Title</label><input value="${esc(relUI.title)}" oninput="relUI.title=this.value" placeholder="Enter project title..." /></div><div><label>Era Name</label><input value="${esc(relUI.era)}" oninput="relUI.era=this.value" /></div></div>
+      ${fmt === 'collab' ? `<div style="margin-bottom:10px;"><label>Co-Headliner Star</label><select onchange="relUI.collabId=this.value;renderReleaseStudioModal();">${stars.map(s=>`<option value="${s.id}" ${relUI.collabId===s.id?'selected':''}>${esc(s.name)} (${s.genre}) · Fee ${fmtMoney(s.fee*2)} · +${fmtCompact(s.boost*1800)} fans</option>`).join('')}</select></div>` : ''}
+      ${fmt === 'soundtrack' ? `<div class="list-row" style="margin-bottom:10px;border-color:rgba(230,184,92,.35);"><span>🎞️ Includes Film Sync Payout (+${fmtMoney(75000+state.artist.popularity*2500)}) & unlocks <strong>Oscar / Emmy</strong> submissions!</span></div>` : ''}
+      <div class="rel-subgrid" style="margin-bottom:10px;"><div><label>Release Mode</label><select onchange="relUI.mode=this.value;renderReleaseStudioModal();"><option value="now" ${relUI.mode==='now'?'selected':''}>Drop Immediately</option><option value="presave" ${relUI.mode==='presave'?'selected':''}>Schedule Pre-Save</option></select></div>${relUI.mode==='presave'?`<div><label>Scheduled Date</label><input type="date" min="${minDateStr}" value="${esc(relUI.relDate)}" onchange="relUI.relDate=this.value" /></div>`:`<div><label>Selected Tracks</label><div class="list-row" style="padding:9px 12px;"><strong class="mono">${relUI.selectedIds.length}</strong> <span class="muted">(Need ${minReq}${maxReq<20?'–'+maxReq:'+'})</span></div></div>`}</div>
+      <label>Select Tracks from Vault (First picked = Lead Single)</label>
+      <div class="list-stack" style="max-height:170px;overflow-y:auto;">${state.catalog.unreleased.map(u=>`<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(u.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${u.id}')"><div><strong>${esc(u.title)}</strong>${u.featuredArtist?` <span class="badge badge-blue">feat. ${esc(u.featuredArtist)}</span>`:''} <span class="muted">(${esc(u.genre)})</span></div><span class="badge badge-green">Q: ${u.quality}</span></div>`).join('')}</div>
+    </div>`;
+  } else if (['deluxe','anniversary','vault'].includes(fmt)) {
+    const albPool = fmt === 'deluxe' ? state.catalog.albums.filter(a => !a.deluxeAdded) : fmt === 'anniversary' ? getAnniversaryEligibleAlbums() : state.catalog.albums;
     const minVault = fmt === 'anniversary' ? 0 : fmt === 'vault' ? 1 : 2;
-    detailsHtml = `
-      <div class="rel-subbox">
-        ${fmt === 'vault' ? `<div class="list-row" style="margin-bottom:10px; border-color:rgba(16,185,129,0.45);"><span>👑 <strong>From The Vault (${esc(state.artist.name)}'s Version):</strong> Re-records the album so YOU own <strong>100% of the masters</strong>!</span></div>` : ''}
-        <div style="margin-bottom:10px;">
-          <label>Select Target Album</label>
-          <select onchange="relUI.targetAlbumId=this.value;">
-            ${albPool.map(a => `<option value="${a.id}" ${relUI.targetAlbumId===a.id?'selected':''}>${esc(a.title)} (${new Date(a.releaseDate).getFullYear()} · ${a.ownsMasters ? 'Owned' : 'Label Masters'})</option>`).join('')}
-          </select>
-        </div>
-        <label>Select Vault Bonus Tracks (Picked: ${relUI.selectedIds.length} · Min ${minVault}, Max 6)</label>
-        <div class="list-stack" style="max-height:165px; overflow-y:auto;">
-          ${state.catalog.unreleased.length === 0 ? `<p class="muted" style="font-size:0.8rem;">No vault tracks — anniversary reissue will spotlight existing tracks.</p>` : state.catalog.unreleased.map(u => `
-            <div class="list-row" style="cursor:pointer; ${relUI.selectedIds.includes(u.id) ? 'border-color:var(--accent); background:var(--accent-soft);' : ''}" onclick="toggleRelTrackId('${u.id}')">
-              <div><strong>${esc(u.title)}</strong> <span class="muted">(${esc(u.genre)})</span></div>
-              <span class="badge badge-green">Q: ${u.quality}</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
+    detailsHtml = `<div class="rel-subbox">
+      ${fmt === 'vault' ? `<div class="list-row" style="margin-bottom:10px;border-color:rgba(16,185,129,.45);"><span>👑 <strong>From The Vault (${esc(state.artist.name)}'s Version):</strong> Re-records album so YOU own <strong>100% of masters</strong>!</span></div>` : ''}
+      <div style="margin-bottom:10px;"><label>Select Target Album</label><select onchange="relUI.targetAlbumId=this.value;">${albPool.map(a=>`<option value="${a.id}" ${relUI.targetAlbumId===a.id?'selected':''}>${esc(a.title)} (${new Date(a.releaseDate).getFullYear()} · ${a.ownsMasters?'Owned':'Label Masters'})</option>`).join('')}</select></div>
+      <label>Select Vault Bonus Tracks (Picked: ${relUI.selectedIds.length} · Min ${minVault}, Max 6)</label>
+      <div class="list-stack" style="max-height:165px;overflow-y:auto;">${state.catalog.unreleased.length ? state.catalog.unreleased.map(u=>`<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(u.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${u.id}')"><div><strong>${esc(u.title)}</strong> <span class="muted">(${esc(u.genre)})</span></div><span class="badge badge-green">Q: ${u.quality}</span></div>`).join('') : '<p class="muted" style="font-size:.8rem;">No vault tracks — anniversary reissue spotlights existing tracks.</p>'}</div>
+    </div>`;
   } else if (fmt === 'live') {
-    detailsHtml = `
-      <div class="rel-subbox">
-        <div class="rel-subgrid" style="margin-bottom:10px;">
-          <div><label>Tour Recording Source</label><select onchange="relUI.tourId=this.value; const t=state.industry.pastTours.find(x=>x.id===this.value); if(t) relUI.title='Live from '+t.name; renderReleaseStudioModal();">${state.industry.pastTours.map(t => `<option value="${t.id}" ${relUI.tourId===t.id?'selected':''}>${esc(t.name)} (${t.totalShows} shows)</option>`).join('')}</select></div>
-          <div><label>Live Album Title</label><input value="${esc(relUI.title)}" oninput="relUI.title=this.value" placeholder="Live from Tour" /></div>
-        </div>
-        <label>Select Setlist Songs from Catalog (5–15 tracks · Picked: ${relUI.selectedIds.length})</label>
-        <div class="list-stack" style="max-height:165px; overflow-y:auto;">
-          ${state.catalog.tracks.map(t => `
-            <div class="list-row" style="cursor:pointer; ${relUI.selectedIds.includes(t.id) ? 'border-color:var(--accent); background:var(--accent-soft);' : ''}" onclick="toggleRelTrackId('${t.id}')">
-              <div><strong>${esc(t.title)}</strong></div>
-              <span class="mono muted" style="font-size:0.75rem;">${fmtCompact(t.totalStreams)} streams</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
+    detailsHtml = `<div class="rel-subbox">
+      <div class="rel-subgrid" style="margin-bottom:10px;"><div><label>Tour Recording Source</label><select onchange="relUI.tourId=this.value;const t=state.industry.pastTours.find(x=>x.id===this.value);if(t)relUI.title='Live from '+t.name;renderReleaseStudioModal();">${state.industry.pastTours.map(t=>`<option value="${t.id}" ${relUI.tourId===t.id?'selected':''}>${esc(t.name)} (${t.totalShows} shows)</option>`).join('')}</select></div><div><label>Live Album Title</label><input value="${esc(relUI.title)}" oninput="relUI.title=this.value" placeholder="Live from Tour" /></div></div>
+      <label>Select Setlist Songs (5–15 tracks · Picked: ${relUI.selectedIds.length})</label>
+      <div class="list-stack" style="max-height:165px;overflow-y:auto;">${state.catalog.tracks.map(t=>`<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(t.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${t.id}')"><div><strong>${esc(t.title)}</strong></div><span class="mono muted" style="font-size:.75rem;">${fmtCompact(t.totalStreams)} streams</span></div>`).join('')}</div>
+    </div>`;
   } else if (fmt === 'remix') {
     const feeTotal = relUI.remixIds.reduce((s, rid) => s + Math.round((stars.find(x => x.id === rid)?.fee || 40000) * 0.5), 0);
-    detailsHtml = `
-      <div class="rel-subbox">
-        <div style="margin-bottom:10px;">
-          <label>Album to Remix</label>
-          <select onchange="relUI.targetAlbumId=this.value;">${state.catalog.albums.map(a => `<option value="${a.id}" ${relUI.targetAlbumId===a.id?'selected':''}>${esc(a.title)} (${a.trackCount} tracks)</option>`).join('')}</select>
-        </div>
-        <label>Choose Custom NPC Remix Features (1–4 · Fee: ${fmtMoney(feeTotal)})</label>
-        <div class="opt-grid">
-          ${stars.map(s => `
-            <button type="button" class="opt-card ${relUI.remixIds.includes(s.id) ? 'selected' : ''}" onclick="toggleRemixArtistId('${s.id}')">
-              <strong>${esc(s.name)}</strong>
-              <div class="muted" style="font-size:0.72rem;">${s.genre} · ${fmtMoney(Math.round(s.fee * 0.5))}</div>
-            </button>
-          `).join('')}
-        </div>
-      </div>
-    `;
+    detailsHtml = `<div class="rel-subbox">
+      <div style="margin-bottom:10px;"><label>Album to Remix</label><select onchange="relUI.targetAlbumId=this.value;">${state.catalog.albums.map(a=>`<option value="${a.id}" ${relUI.targetAlbumId===a.id?'selected':''}>${esc(a.title)} (${a.trackCount} tracks)</option>`).join('')}</select></div>
+      <label>Choose Custom NPC Remix Features (1–4 · Fee: ${fmtMoney(feeTotal)})</label>
+      <div class="opt-grid">${stars.map(s=>`<button type="button" class="opt-card ${relUI.remixIds.includes(s.id)?'selected':''}" onclick="toggleRemixArtistId('${s.id}')"><strong>${esc(s.name)}</strong><div class="muted" style="font-size:.72rem;">${s.genre} · ${fmtMoney(Math.round(s.fee*0.5))}</div></button>`).join('')}</div>
+    </div>`;
   } else if (fmt === 'compilation') {
-    detailsHtml = `
-      <div class="rel-subbox">
-        <div style="margin-bottom:10px;"><label>Compilation / Greatest Hits Title</label><input value="${esc(relUI.title)}" oninput="relUI.title=this.value" placeholder="Greatest Hits" /></div>
-        <label>Select Released Hits (6–18 tracks · Picked: ${relUI.selectedIds.length})</label>
-        <div class="list-stack" style="max-height:170px; overflow-y:auto;">
-          ${state.catalog.tracks.map(t => `
-            <div class="list-row" style="cursor:pointer; ${relUI.selectedIds.includes(t.id) ? 'border-color:var(--accent); background:var(--accent-soft);' : ''}" onclick="toggleRelTrackId('${t.id}')">
-              <div><strong>${esc(t.title)}</strong> <span class="muted">${t.peakHot100 ? `(PK #${t.peakHot100})` : ''}</span></div>
-              <span class="mono muted" style="font-size:0.75rem;">${fmtCompact(t.totalStreams)} streams</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
+    detailsHtml = `<div class="rel-subbox">
+      <div style="margin-bottom:10px;"><label>Compilation / Greatest Hits Title</label><input value="${esc(relUI.title)}" oninput="relUI.title=this.value" placeholder="Greatest Hits" /></div>
+      <label>Select Released Hits (6–18 tracks · Picked: ${relUI.selectedIds.length})</label>
+      <div class="list-stack" style="max-height:170px;overflow-y:auto;">${state.catalog.tracks.map(t=>`<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(t.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${t.id}')"><div><strong>${esc(t.title)}</strong> <span class="muted">${t.peakHot100?`(PK #${t.peakHot100})`:''}</span></div><span class="mono muted" style="font-size:.75rem;">${fmtCompact(t.totalStreams)} streams</span></div>`).join('')}</div>
+    </div>`;
   }
 
-  const showImprintAndCover = !['deluxe', 'anniversary'].includes(fmt);
-
+  const showImprintAndCover = !['deluxe','anniversary'].includes(fmt);
   openModal(`
-    <div class="rel-header">
-      <div>
-        <h2>Launch New Release</h2>
-        <div class="muted" style="font-size:0.84rem; margin-top:2px;">Choose from 12 official music industry release formats</div>
-      </div>
-      <button type="button" class="rel-close" onclick="closeModal()">✕</button>
+    <div class="rel-header"><div><h2>Launch New Release</h2><div class="muted" style="font-size:.84rem;margin-top:2px;">Choose from 12 official music industry release formats</div></div><button type="button" class="rel-close" onclick="closeModal()">✕</button></div>
+    <div class="rel-filter-bar"><span class="muted" style="font-size:.84rem;font-weight:600;">Release Format (12 formats)</span>
+      <div class="rel-cat-pills">${[['all','All'],['main','Main'],['special','Special Editions'],['extra','Extra Projects']].map(([cid,cnm])=>`<button type="button" class="rel-cat-btn ${relUI.cat===cid?'active':''}" onclick="relUI.cat='${cid}';renderReleaseStudioModal();">${cnm}</button>`).join('')}</div>
     </div>
-
-    <div class="rel-filter-bar">
-      <span class="muted" style="font-size:0.84rem; font-weight:600;">Release Format (12 formats)</span>
-      <div class="rel-cat-pills">
-        ${[['all','All'],['main','Main'],['special','Special Editions'],['extra','Extra Projects']].map(([cid, cnm]) =>
-          `<button type="button" class="rel-cat-btn ${relUI.cat === cid ? 'active' : ''}" onclick="relUI.cat='${cid}'; renderReleaseStudioModal();">${cnm}</button>`
-        ).join('')}
-      </div>
-    </div>
-
-    <div class="rel-grid">
-      ${visibleFormats.map(f => {
-        const av = getFormatAvailability(f.id);
-        const sel = relUI.format === f.id;
-        return `
-          <button type="button" class="rel-card ${sel ? 'selected' : ''}" ${!av.ok ? 'disabled' : ''} onclick="setRelFormat('${f.id}')">
-            ${sel ? `<span class="rel-check">✓</span>` : ''}
-            <div class="rel-icon">${f.icon}</div>
-            <div>
-              <div style="font-weight:700; font-size:0.9rem;">${f.name}</div>
-              <div class="muted" style="font-size:0.74rem; margin-top:2px;">${av.ok ? f.desc : av.reason}</div>
-            </div>
-          </button>
-        `;
-      }).join('')}
-    </div>
-
+    <div class="rel-grid">${visibleFormats.map(f=>{const av=getFormatAvailability(f.id),sel=relUI.format===f.id;return `<button type="button" class="rel-card ${sel?'selected':''}" ${!av.ok?'disabled':''} onclick="setRelFormat('${f.id}')">${sel?'<span class="rel-check">✓</span>':''}<div class="rel-icon">${f.icon}</div><div><div style="font-weight:700;font-size:.9rem;">${f.name}</div><div class="muted" style="font-size:.74rem;margin-top:2px;">${av.ok?f.desc:av.reason}</div></div></button>`;}).join('')}</div>
     ${detailsHtml}
-
-    ${showImprintAndCover ? `
-      <div class="rel-subgrid" style="margin-bottom:12px;">
-        ${fmt !== 'vault' ? `<div><label>Release Under</label><select onchange="relUI.imprint=this.value">${imprintOpts}</select></div>` : `<div><label>Masters</label><div class="list-row" style="padding:9px 12px;"><strong style="color:var(--green);">100% Owned by You</strong></div></div>`}
-        <div><label>Cover Art URL (Optional)</label><input value="${esc(relUI.coverUrl)}" oninput="relUI.coverUrl=this.value" placeholder="https://..." /></div>
-      </div>
-      <div style="margin-bottom:16px;">
-        <label>Import Cover / Title From Spotify Link (Optional)</label>
-        <div style="display:flex; gap:8px;">
-          <input value="${esc(relUI.spLink)}" oninput="relUI.spLink=this.value" placeholder="https://open.spotify.com/album/... or /track/..." />
-          <button type="button" class="btn btn-ghost btn-sm" onclick="importSpotifyToReleaseModal()">Import</button>
-        </div>
-      </div>
-    ` : ''}
-
-    <div style="display:flex; gap:10px; justify-content:flex-end;">
-      <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-      <button type="button" class="btn" onclick="executeRelease()">Launch ${esc(RELEASE_FORMATS.find(f => f.id === fmt).name)} →</button>
-    </div>
+    ${showImprintAndCover ? `<div class="rel-subgrid" style="margin-bottom:12px;">${fmt!=='vault'?`<div><label>Release Under</label><select onchange="relUI.imprint=this.value">${imprintOpts}</select></div>`:`<div><label>Masters</label><div class="list-row" style="padding:9px 12px;"><strong style="color:var(--green);">100% Owned by You</strong></div></div>`}<div><label>Cover Art URL (Optional)</label><input value="${esc(relUI.coverUrl)}" oninput="relUI.coverUrl=this.value" placeholder="https://..." /></div></div>
+    <div style="margin-bottom:16px;"><label>Import Cover / Title From Spotify Link (Optional)</label><div style="display:flex;gap:8px;"><input value="${esc(relUI.spLink)}" oninput="relUI.spLink=this.value" placeholder="https://open.spotify.com/album/... or /track/..." /><button type="button" class="btn btn-ghost btn-sm" onclick="importSpotifyToReleaseModal()">Import</button></div></div>` : ''}
+    <div style="display:flex;gap:10px;justify-content:flex-end;"><button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button><button type="button" class="btn" onclick="executeRelease()">Launch ${esc(RELEASE_FORMATS.find(f=>f.id===fmt).name)} →</button></div>
   `);
 }
 
@@ -394,9 +588,7 @@ executeRelease = function() {
   const fmt = relUI.format;
   const imprintRaw = relUI.imprint || getDefaultImprintValue();
   const ownsMasters = fmt === 'vault' ? true : !imprintRaw.startsWith('contract:');
-  const releasedUnder = fmt === 'vault'
-    ? (state.industry.ownedLabel ? state.industry.ownedLabel.name : 'Independent')
-    : (imprintRaw === 'indie' ? 'Independent' : imprintRaw.split(':').slice(1).join(':'));
+  const releasedUnder = fmt === 'vault' ? (state.industry.ownedLabel ? state.industry.ownedLabel.name : 'Independent') : (imprintRaw === 'indie' ? 'Independent' : imprintRaw.split(':').slice(1).join(':'));
   const eraName = relUI.era.trim() || state.meta.eraName;
   const coverUrl = relUI.coverUrl.trim();
   const stars = FEATURE_ARTISTS.filter(f => f.id !== 'none');
@@ -405,23 +597,19 @@ executeRelease = function() {
     if (relUI.selectedIds.length !== 1) return showToast('Select 1 released album track to promote.');
     const trk = state.catalog.tracks.find(t => t.id === relUI.selectedIds[0]);
     if (!trk) return;
-    trk.isFocusSingle = true;
-    trk.promotedAsSingle = true;
-    trk.type = 'Single';
-    trk.satMult = 1;
-    trk.visBoost += 38;
-    trk.firstWeekStreamBoost = Math.max(trk.firstWeekStreamBoost || 0, 0.35);
-    trk.firstWeekSalesBoost = Math.max(trk.firstWeekSalesBoost || 0, 0.25);
+    trk.isFocusSingle = true; trk.promotedAsSingle = true; trk.type = 'Single'; trk.satMult = 1;
+    trk.visBoost += 38; trk.firstWeekStreamBoost = Math.max(trk.firstWeekStreamBoost || 0, 0.35); trk.firstWeekSalesBoost = Math.max(trk.firstWeekSalesBoost || 0, 0.25);
     if (coverUrl) trk.coverUrl = coverUrl;
     if (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name) state.industry.labelContract.singlesDone += 1;
     state.artist.hype = clamp(state.artist.hype + 10, 0, 100);
-    addCareerLog(`New Single: ${trk.title}`, `Promoted "${trk.title}" from ${esc(trk.albumTitle || 'Album')} as an official single!`);
+    addCareerLog(`New Single: ${trk.title}`, `Promoted "${trk.title}" from ${trk.albumTitle || 'Album'} as an official single!`);
     pushFeed('@PopBase', 'Pop Base', `🚨 NEW SINGLE: ${state.artist.name} selects "${trk.title}" as the next official single from ${trk.albumTitle || 'their album'}!`, Math.round(state.artist.fans * 0.14) + 240);
+    runManagerAutoPitch(true);
     closeModal(); saveCurrentSlot(); renderAll();
     return showToast(`🎵 "${trk.title}" promoted as an official Single!`);
   }
 
-  if (['single', 'ep', 'album', 'mixtape', 'collab', 'soundtrack'].includes(fmt)) {
+  if (['single','ep','album','mixtape','collab','soundtrack'].includes(fmt)) {
     const picked = state.catalog.unreleased.filter(u => relUI.selectedIds.includes(u.id));
     if (fmt === 'single' && picked.length !== 1) return showToast('Select 1 track from Vault.');
     if (fmt === 'ep' && (picked.length < 2 || picked.length > 6)) return showToast('EP requires 2 to 6 tracks.');
@@ -437,19 +625,12 @@ executeRelease = function() {
       if (state.artist.cash < fee) return showToast(`Need ${fmtMoney(fee)} for ${collabStar.name} collab.`);
       state.artist.cash -= fee;
     }
-
     if (relUI.mode === 'presave') {
       const minD = new Date(state.meta.date); minD.setDate(minD.getDate() + 1);
       const minStr = `${minD.getFullYear()}-${String(minD.getMonth()+1).padStart(2,'0')}-${String(minD.getDate()).padStart(2,'0')}`;
       if (!relUI.relDate || relUI.relDate < minStr) return showToast('Choose a future release date.');
       state.catalog.unreleased = state.catalog.unreleased.filter(u => !relUI.selectedIds.includes(u.id));
-      state.catalog.preSaves.push({
-        id: uid('ps_'), format: fmt === 'single' ? 'Single' : 'Album',
-        title: fmt === 'single' ? picked[0].title : relUI.title.trim(),
-        eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked, ownsMasters, releasedUnder,
-        releaseDate: new Date(`${relUI.relDate}T12:00:00`).toISOString(),
-        count: Math.round(state.artist.fans * 0.08 + 500), launchBoost: 0, promos: {}, editorialPitched: false
-      });
+      state.catalog.preSaves.push({ id: uid('ps_'), format: fmt === 'single' ? 'Single' : 'Album', title: fmt === 'single' ? picked[0].title : relUI.title.trim(), eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked, ownsMasters, releasedUnder, releaseDate: new Date(`${relUI.relDate}T12:00:00`).toISOString(), count: Math.round(state.artist.fans * 0.08 + 500), launchBoost: 0, promos: {}, editorialPitched: false });
       closeModal(); saveCurrentSlot(); renderAll();
       return showToast(`Pre-Save scheduled for ${fmtDateStr(relUI.relDate)}!`);
     }
@@ -457,20 +638,13 @@ executeRelease = function() {
     state.catalog.unreleased = state.catalog.unreleased.filter(u => !relUI.selectedIds.includes(u.id));
     state.meta.eraName = eraName;
     const projTitle = fmt === 'single' ? picked[0].title : (collabStar ? `${relUI.title.trim()} (with ${collabStar.name})` : relUI.title.trim());
-
     if (collabStar) {
       picked.forEach(t => { t.featuredArtist = collabStar.name; t.featureSplit = collabStar.split; t.featureBoost = collabStar.boost; t.featureRegion = collabStar.region; });
       state.artist.fans += Math.round(collabStar.boost * 1800);
       state.artist.monthlyListeners += collabStar.boost * 12000;
       state.artist.hype = clamp(state.artist.hype + 18, 0, 100);
     }
-
-    publishProject({
-      format: fmt === 'single' ? 'Single' : 'Album',
-      title: projTitle, eraName, coverUrl: coverUrl || picked[0].coverUrl || '',
-      tracks: picked, ownsMasters, releasedUnder
-    });
-
+    publishProject({ format: fmt === 'single' ? 'Single' : 'Album', title: projTitle, eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked, ownsMasters, releasedUnder });
     const latestAlb = state.catalog.albums[0];
     if (latestAlb && fmt !== 'single') {
       latestAlb.format = RELEASE_FORMATS.find(f => f.id === fmt).name;
@@ -485,8 +659,7 @@ executeRelease = function() {
         addCareerLog(`Film Sync Deal: ${projTitle}`, `Earned ${fmtMoney(syncFee)} studio licensing fee & unlocked Oscar/Emmy eligibility!`);
       }
     }
-    closeModal(); saveCurrentSlot(); renderAll();
-    return;
+    closeModal(); saveCurrentSlot(); renderAll(); return;
   }
 
   if (fmt === 'deluxe' || fmt === 'anniversary') {
@@ -495,20 +668,18 @@ executeRelease = function() {
     const picked = state.catalog.unreleased.filter(u => relUI.selectedIds.includes(u.id));
     if (fmt === 'deluxe' && (picked.length < 2 || picked.length > 6)) return showToast('Pick 2 to 6 vault tracks for Deluxe.');
     if (fmt === 'anniversary' && picked.length > 4) return showToast('Pick up to 4 vault tracks.');
-
     state.catalog.unreleased = state.catalog.unreleased.filter(u => !relUI.selectedIds.includes(u.id));
     if (fmt === 'deluxe') { alb.deluxeAdded = true; alb.title = `${alb.title} (Deluxe)`; }
     else { alb.anniversaryAdded = true; alb.title = `${alb.title} (Anniversary Edition)`; }
     alb.trackCount += picked.length;
-
     const boostAmt = fmt === 'anniversary' ? 28 : 16;
     state.catalog.tracks.filter(t => t.albumId === alb.id).forEach(t => {
+      t.albumTitle = alb.title;
       t.visBoost += boostAmt;
       t.firstWeekStreamBoost = Math.max(t.firstWeekStreamBoost || 0, fmt === 'anniversary' ? 0.4 : 0.2);
     });
-
     if (picked.length) {
-      const bonus = picked.map((t, idx) => ({
+      state.catalog.tracks.unshift(...picked.map((t, idx) => ({
         id: t.id, title: t.title, type: 'Album Track', albumId: alb.id, albumTitle: alb.title,
         eraName: alb.eraName, coverUrl: alb.coverUrl, coverColor: alb.coverColor,
         quality: t.quality, genre: t.genre, duration: t.duration || 195,
@@ -519,18 +690,16 @@ executeRelease = function() {
         radioBurnout: 0, saves: 0, shazams: 0, playlistReach: 0,
         todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
         weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
-        platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0, tidal: 0, deezer: 0, soundcloud: 0 },
+        platforms: { spotify:0, youtube:0, apple:0, asia:0, tidal:0, deezer:0, soundcloud:0 },
         distributionWeeks: 0, woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
         peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
         visBoost: idx === 0 ? 32 : 16, firstWeekStreamBoost: 0.28, firstWeekSalesBoost: 0.22,
         mvBoost: 0, hasMV: false, liked: false, satMult: 0.95
-      }));
-      state.catalog.tracks.unshift(...bonus);
+      })));
     }
     state.artist.hype = clamp(state.artist.hype + 14, 0, 100);
     addCareerLog(`${fmt === 'deluxe' ? 'Deluxe' : 'Anniversary'} Reissue: ${alb.title}`, `Boosted catalog & added ${picked.length} vault track(s).`);
-    closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`✨ Released ${alb.title}!`);
+    closeModal(); saveCurrentSlot(); renderAll(); return showToast(`✨ Released ${alb.title}!`);
   }
 
   if (fmt === 'vault') {
@@ -538,21 +707,11 @@ executeRelease = function() {
     const picked = state.catalog.unreleased.filter(u => relUI.selectedIds.includes(u.id));
     if (!orig || picked.length < 1 || picked.length > 5) return showToast('Select an album and 1–5 vault tracks.');
     state.catalog.unreleased = state.catalog.unreleased.filter(u => !relUI.selectedIds.includes(u.id));
-    const origTracks = state.catalog.tracks.filter(t => t.albumId === orig.id).slice(0, 10).map(t => ({
-      id: uid('tv_'), title: `${t.title} (${state.artist.name}'s Version)`, genre: t.genre, theme: t.theme,
-      duration: t.duration, quality: clamp(t.quality + 4, 40, 100), producer: 'Re-Recorded',
-      coverUrl: coverUrl || orig.coverUrl, coverColor: orig.coverColor
-    }));
-    const vaultTracks = picked.map(u => ({ ...u, title: `${u.title} (From The Vault)` }));
-    publishProject({
-      format: 'Album', title: `${orig.title} (${state.artist.name}'s Version)`, eraName: orig.eraName,
-      coverUrl: coverUrl || orig.coverUrl || '', tracks: [...vaultTracks, ...origTracks],
-      ownsMasters: true, releasedUnder, preSaveBonus: 30, preSaveLaunchBoost: 0.35
-    });
+    const origTracks = state.catalog.tracks.filter(t => t.albumId === orig.id).slice(0, 10).map(t => ({ id: uid('tv_'), title: `${t.title} (${state.artist.name}'s Version)`, genre: t.genre, theme: t.theme, duration: t.duration, quality: clamp(t.quality + 4, 40, 100), producer: 'Re-Recorded', coverUrl: coverUrl || orig.coverUrl, coverColor: orig.coverColor }));
+    publishProject({ format: 'Album', title: `${orig.title} (${state.artist.name}'s Version)`, eraName: orig.eraName, coverUrl: coverUrl || orig.coverUrl || '', tracks: [...picked.map(u => ({ ...u, title: `${u.title} (From The Vault)` })), ...origTracks], ownsMasters: true, releasedUnder, preSaveBonus: 30, preSaveLaunchBoost: 0.35 });
     if (state.catalog.albums[0]) state.catalog.albums[0].format = 'From The Vault';
     state.artist.prestige = clamp(state.artist.prestige + 5, 0, 100);
-    closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`📚 Dropped ${orig.title} (${state.artist.name}'s Version) — 100% Masters Owned!`);
+    closeModal(); saveCurrentSlot(); renderAll(); return showToast(`📚 Dropped ${orig.title} (${state.artist.name}'s Version)!`);
   }
 
   if (fmt === 'live') {
@@ -560,49 +719,36 @@ executeRelease = function() {
     const picked = state.catalog.tracks.filter(t => relUI.selectedIds.includes(t.id));
     if (!tour || picked.length < 5 || picked.length > 15) return showToast('Select a past tour and 5–15 setlist tracks.');
     const liveTitle = relUI.title.trim() || `Live from ${tour.name}`;
-    const liveTracks = picked.map(t => ({
-      id: uid('lv_'), title: `${t.title} (Live)`, genre: t.genre, theme: 'Live', duration: t.duration,
-      quality: clamp(t.quality - 2, 45, 98), coverUrl: coverUrl || t.coverUrl, coverColor: t.coverColor
-    }));
-    publishProject({ format: 'Album', title: liveTitle, eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: liveTracks, ownsMasters, releasedUnder });
+    publishProject({ format: 'Album', title: liveTitle, eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked.map(t => ({ id: uid('lv_'), title: `${t.title} (Live)`, genre: t.genre, theme: 'Live', duration: t.duration, quality: clamp(t.quality - 2, 45, 98), coverUrl: coverUrl || t.coverUrl, coverColor: t.coverColor })), ownsMasters, releasedUnder });
     if (state.catalog.albums[0]) state.catalog.albums[0].format = 'Live Album';
-    closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`📡 Dropped ${liveTitle}!`);
+    closeModal(); saveCurrentSlot(); renderAll(); return showToast(`📡 Dropped ${liveTitle}!`);
   }
 
   if (fmt === 'remix') {
     const orig = state.catalog.albums.find(a => a.id === relUI.targetAlbumId);
-    if (!orig || relUI.remixIds.length === 0) return showToast('Select an album and 1–4 remixers.');
+    if (!orig || !relUI.remixIds.length) return showToast('Select an album and 1–4 remixers.');
     const feeTotal = relUI.remixIds.reduce((s, rid) => s + Math.round((stars.find(x => x.id === rid)?.fee || 40000) * 0.5), 0);
     if (state.artist.cash < feeTotal) return showToast(`Need ${fmtMoney(feeTotal)} remix feature fees.`);
     state.artist.cash -= feeTotal;
-    const baseTracks = state.catalog.tracks.filter(t => t.albumId === orig.id).slice(0, 8);
-    const remixTracks = baseTracks.map((t, i) => {
+    const remixTracks = state.catalog.tracks.filter(t => t.albumId === orig.id).slice(0, 8).map((t, i) => {
       const star = stars.find(x => x.id === relUI.remixIds[i % relUI.remixIds.length]);
-      return {
-        id: uid('rx_'), title: `${t.title} (${star.name} Remix)`, genre: t.genre, theme: 'Remix',
-        duration: t.duration, quality: clamp(t.quality + 2, 40, 100),
-        featuredArtist: star.name, featureSplit: Math.round(star.split * 0.6), featureBoost: star.boost, featureRegion: star.region,
-        coverUrl: coverUrl || orig.coverUrl, coverColor: orig.coverColor
-      };
+      return { id: uid('rx_'), title: `${t.title} (${star.name} Remix)`, genre: t.genre, theme: 'Remix', duration: t.duration, quality: clamp(t.quality + 2, 40, 100), featuredArtist: star.name, featureSplit: Math.round(star.split * 0.6), featureBoost: star.boost, featureRegion: star.region, coverUrl: coverUrl || orig.coverUrl, coverColor: orig.coverColor };
     });
     publishProject({ format: 'Album', title: `${orig.title} (The Remixes)`, eraName: orig.eraName, coverUrl: coverUrl || orig.coverUrl || '', tracks: remixTracks, ownsMasters, releasedUnder, preSaveBonus: 18 });
     if (state.catalog.albums[0]) state.catalog.albums[0].format = 'Remix Album';
-    closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`🔁 Released ${orig.title} (The Remixes)!`);
+    closeModal(); saveCurrentSlot(); renderAll(); return showToast(`🔁 Released ${orig.title} (The Remixes)!`);
   }
 
   if (fmt === 'compilation') {
     const picked = state.catalog.tracks.filter(t => relUI.selectedIds.includes(t.id));
     if (picked.length < 6 || picked.length > 18) return showToast('Select 6 to 18 released hits.');
     const compTitle = relUI.title.trim() || `${state.artist.name}: Greatest Hits`;
-    const albId = uid('alb_');
-    const avgQ = Math.round(picked.reduce((s, t) => s + t.quality, 0) / picked.length);
     state.catalog.albums.unshift({
-      id: albId, title: compTitle, format: 'Compilation', eraName: 'Greatest Hits',
+      id: uid('alb_'), title: compTitle, format: 'Compilation', eraName: 'Greatest Hits',
       coverUrl: coverUrl || picked[0].coverUrl || '', coverColor: picked[0].coverColor,
       releaseDate: state.meta.date, releaseWeek: state.meta.week,
-      quality: avgQ, trackCount: picked.length, ownsMasters: true, releasedUnder, contractSplit: 100, mastersSold: false,
+      quality: Math.round(picked.reduce((s, t) => s + t.quality, 0) / picked.length),
+      trackCount: picked.length, ownsMasters: true, releasedUnder, contractSplit: 100, mastersSold: false,
       weekStreams: Math.round(picked.reduce((s, t) => s + (t.lastClosedWeekStreams || 50000), 0) * 0.25),
       totalStreams: 0, weekUnits: Math.round(state.artist.fans * 0.002 + 8000), totalUnits: 0, totalRev: 0,
       weekPhysicalSales: 0, totalPhysicalSales: 0, deluxeAdded: false, cohesionScore: 90,
@@ -610,12 +756,11 @@ executeRelease = function() {
     });
     picked.forEach(t => { t.visBoost += 14; });
     addCareerLog(`Compilation Released: ${compTitle}`, `Greatest Hits featuring ${picked.length} iconic tracks.`);
-    closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`💽 Dropped ${compTitle}!`);
+    closeModal(); saveCurrentSlot(); renderAll(); return showToast(`💽 Dropped ${compTitle}!`);
   }
 };
 
-// Extend Award Submissions & Home Calendar with Oscar & Emmy for Soundtracks
+// 7. OSCAR/EMMY AWARDS & CLEAN renderHome (FIX #5)
 const _origSubmitForAward = submitForAward;
 submitForAward = function(awardId) {
   if (awardId !== 'oscar' && awardId !== 'emmy') return _origSubmitForAward(awardId);
@@ -638,15 +783,188 @@ submitForAward = function(awardId) {
 
 const _origRenderHome = renderHome;
 renderHome = function() {
-  let html = _origRenderHome();
+  const html = _origRenderHome();
   const hasOst = state.catalog.albums.some(a => a.format === 'Soundtrack' || a.oscarEmmyEligible);
   const extraAwards = [['oscar', 'Academy Awards (Oscars)'], ['emmy', 'Emmy Awards']].map(([id, nm]) => {
     const done = !!state.industry.submittedAwards[id + '_' + state.meta.year];
-    return `<div class="list-row">
-      <div><strong>${nm}</strong><div class="muted" style="font-size:0.74rem;">${done ? 'Cycle Resolved' : hasOst ? 'Eligible (Soundtrack)' : 'Needs Soundtrack OST'}</div></div>
-      <button class="btn btn-sm ${done ? 'btn-ghost' : ''}" ${done || !hasOst ? 'disabled' : ''} onclick="submitForAward('${id}')">${done ? 'Done' : hasOst ? 'Submit' : 'Locked'}</button>
-    </div>`;
+    return `<div class="list-row"><div><strong>${nm}</strong><div class="muted" style="font-size:0.74rem;">${done ? 'Cycle Resolved' : hasOst ? 'Eligible (Soundtrack)' : 'Needs Soundtrack OST'}</div></div><button class="btn btn-sm ${done ? 'btn-ghost' : ''}" ${done || !hasOst ? 'disabled' : ''} onclick="submitForAward('${id}')">${done ? 'Done' : hasOst ? 'Submit' : 'Locked'}</button></div>`;
   }).join('');
-  return html.replace('Billboard Music Awards</strong><div class="muted" style="font-size:0.74rem;">', 'Billboard Music Awards</strong><div class="muted" style="font-size:0.74rem;">')
-    .replace(/(submitForAward\('bbma'\).*?<\/div>)/s, `$1${extraAwards}`);
+  return html.replace(/(submitForAward\('bbma'\).*?<\/div>)/s, `$1${extraAwards}`);
+};
+
+// 8. WIKIPEDIA APP + ENHANCED MANAGEMENT UI
+let wikiSelectedArtist = '__player__';
+let wikiSubTab = 'article';
+const WIKI_FEATURED = ['Taylor Swift','Sabrina Carpenter','Billie Eilish','Ariana Grande','Lady Gaga','Bruno Mars','Chappell Roan','Dua Lipa','Olivia Rodrigo','Tate McRae','Kendrick Lamar','SZA','The Weeknd','Bad Bunny','Drake','Travis Scott','Morgan Wallen','Beyoncé','Rihanna','Nicki Minaj'];
+
+function getWikiRiaa(units) {
+  if (units >= 10000000) return 'Diamond';
+  const p = Math.floor(units / 1000000);
+  if (p >= 2) return `${p}x Multi-Platinum`;
+  if (p === 1) return 'Platinum';
+  return units >= 500000 ? 'Gold' : '—';
+}
+
+function getWikiArtists() {
+  const list = [...WIKI_FEATURED];
+  (state.industry.npcTracks || []).forEach(t => { if (!list.includes(t.artist)) list.push(t.artist); });
+  return list.filter(n => n.toLowerCase() !== state.artist.name.toLowerCase());
+}
+
+function filterWikiPills(q) {
+  const s = String(q || '').trim().toLowerCase();
+  document.querySelectorAll('#wikiPillsBar .wiki-pill').forEach(btn => {
+    btn.style.display = (!s || (btn.dataset.name || '').toLowerCase().includes(s)) ? 'inline-flex' : 'none';
+  });
+}
+
+function handleWikiSearchKey(ev) {
+  if (ev.key !== 'Enter') return;
+  const q = ev.target.value.trim().toLowerCase();
+  if (!q) return;
+  if (state.artist.name.toLowerCase().includes(q)) { wikiSelectedArtist = '__player__'; wikiSubTab = 'article'; return renderAll(); }
+  const hit = getWikiArtists().find(n => n.toLowerCase().includes(q));
+  if (hit) { wikiSelectedArtist = hit; wikiSubTab = 'article'; renderAll(); }
+  else showToast(`No Wikipedia article found for "${ev.target.value}".`);
+}
+
+function saveWikiEdit() {
+  state.meta.wikiBio = (document.getElementById('wikiEditBio')?.value || '').trim();
+  state.meta.wikiOccupations = (document.getElementById('wikiEditOcc')?.value || '').trim() || 'Singer, songwriter';
+  state.meta.wikiAge = clamp(parseInt(document.getElementById('wikiEditAge')?.value, 10) || 24, 14, 99);
+  wikiSubTab = 'article';
+  addCareerLog('Wikipedia Updated', `Edited ${state.artist.name}'s Wikipedia biography.`);
+  saveCurrentSlot(); renderAll(); showToast('Wikipedia article saved!');
+}
+
+function renderWikipediaApp() {
+  const isPlayer = wikiSelectedArtist === '__player__' || wikiSelectedArtist === state.artist.name;
+  let data;
+  if (isPlayer) {
+    const a = state.artist, startYear = state.meta.startYear || state.meta.year;
+    const topRegion = Object.entries(a.regions).sort((x, y) => y[1] - x[1])[0]?.[0] || 'North America';
+    const eraMap = {};
+    state.catalog.albums.forEach(al => { const k = al.eraName || 'Debut Era'; eraMap[k] ||= { era: k, year: new Date(al.releaseDate).getFullYear(), count: 0, streams: 0 }; eraMap[k].count++; eraMap[k].streams += al.totalStreams || 0; });
+    state.catalog.tracks.filter(t => !t.albumId).forEach(t => { const k = t.eraName || 'Debut Era'; eraMap[k] ||= { era: k, year: new Date(t.releaseDate).getFullYear(), count: 0, streams: 0 }; eraMap[k].count++; eraMap[k].streams += t.totalStreams || 0; });
+    const tours = [...(state.industry.activeTour ? [state.industry.activeTour] : []), ...state.industry.pastTours];
+    data = {
+      isPlayer: true, name: a.name, age: state.meta.wikiAge || 24, photoUrl: a.photoUrl || '',
+      origin: topRegion, genre: a.genre, occupations: state.meta.wikiOccupations || 'Singer, songwriter',
+      startYear, label: state.industry.labelContract ? state.industry.labelContract.name : (state.industry.ownedLabel ? state.industry.ownedLabel.name : 'Independent'),
+      fandom: a.fandom, listeners: a.monthlyListeners, fans: a.fans, netWorth: getPlayerForbesBreakdown().total,
+      hot1s: state.catalog.tracks.filter(t => t.peakHot100 === 1).length,
+      bb1s: state.catalog.albums.filter(al => al.peakBB200 === 1).length,
+      bio: state.meta.wikiBio || `${a.name} launched their music career in ${startYear} (${topRegion}). Holding an industry reputation of ${a.reputation}/100 and prestige of ${a.prestige}/100, they established a signature footprint in ${a.genre}.`,
+      eras: Object.values(eraMap).sort((x, y) => y.streams - x.streams),
+      disco: [
+        ...state.catalog.albums.map(al => ({ year: new Date(al.releaseDate).getFullYear(), title: al.title, italic: true, format: al.format || 'Album', peak: al.peakBB200 ? `#${al.peakBB200}` : '—', riaa: getWikiRiaa(al.totalUnits || Math.floor((al.totalStreams || 0) / 1200)), streams: al.totalStreams || 0 })),
+        ...state.catalog.tracks.filter(t => t.type === 'Single' || t.promotedAsSingle || (t.totalStreams || 0) >= 100000).map(t => ({ year: new Date(t.releaseDate).getFullYear(), title: t.featuredArtist ? `${t.title} (feat. ${t.featuredArtist})` : t.title, italic: false, format: 'Single', peak: t.peakHot100 ? `#${t.peakHot100}` : '—', riaa: getWikiRiaa(getTrackRiaaUnits(t)), streams: t.totalStreams || 0 }))
+      ].sort((x, y) => y.streams - x.streams),
+      film: [
+        ...state.industry.videos.map(v => ({ title: v.title, year: state.meta.year, detail: `Music Video (${v.tier}) · ${fmtCompact(v.totalViews)} views` })),
+        ...state.catalog.albums.filter(al => al.format === 'Soundtrack' || al.oscarEmmyEligible).map(al => ({ title: al.title, year: new Date(al.releaseDate).getFullYear(), detail: `Soundtrack (${fmtCompact(al.totalStreams || 0)} streams)` }))
+      ],
+      tours, tourGross: tours.reduce((s, t) => s + (t.grossRevenue || 0), 0), awards: state.industry.awardsWon || []
+    };
+  } else {
+    const nm = wikiSelectedArtist;
+    const trks = state.industry.npcTracks.filter(t => t.artist === nm);
+    const albs = state.industry.npcAlbums.filter(al => al.artist === nm);
+    const fb = FORBES_CELEBRITIES.find(c => c.name === nm);
+    const mEst = Math.max(12000000, Math.round(trks.reduce((s, t) => s + (t.streams || 0), 0) * 3.8 + (fb ? fb.netWorth * 0.03 : 0)));
+    const disco = [
+      ...albs.map(al => ({ year: state.meta.year - 1, title: al.title, italic: true, format: 'Album', peak: al.peak ? `#${al.peak}` : '—', riaa: getWikiRiaa((al.units || 0) * 18), streams: (al.units || 0) * 1800 })),
+      ...trks.map(t => ({ year: state.meta.year, title: t.title, italic: false, format: 'Single', peak: t.peak ? `#${t.peak}` : '—', riaa: getWikiRiaa(Math.floor((t.ytdStreams || t.streams || 0) / 150)), streams: t.ytdStreams || t.streams || 0 }))
+    ].sort((x, y) => y.streams - x.streams);
+    data = {
+      isPlayer: false, name: nm, age: 26, photoUrl: '', origin: 'United States', genre: 'Pop', occupations: 'Singer, songwriter',
+      startYear: Math.max(2006, state.meta.year - 9), label: fb ? (fb.role.split('·')[1]?.trim() || 'Major Label') : 'Major Label',
+      fandom: `${nm.split(' ')[0]} Fans`, listeners: mEst, fans: Math.round(mEst * 0.32), netWorth: fb ? fb.netWorth : Math.round(mEst * 2.1),
+      hot1s: trks.filter(t => t.peak === 1).length, bb1s: albs.filter(al => al.peak === 1).length,
+      bio: `${nm} is a globally charting recording artist featured on the Billboard Hot 100 and Billboard 200 in ${state.meta.year}.${fb ? ` Listed on Forbes (${fb.role}).` : ''}`,
+      eras: [{ era: `${state.meta.year} Era`, year: state.meta.year, count: disco.length, streams: disco.reduce((s, d) => s + d.streams, 0) }],
+      disco, film: [], tours: [], tourGross: 0, awards: []
+    };
+  }
+
+  const pills = getWikiArtists().slice(0, 28);
+  const dateDisp = new Date(state.meta.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  let body = '';
+  if (wikiSubTab === 'article') {
+    body = `<div class="wiki-grid"><div>
+      <p style="font-size:.92rem;margin-bottom:6px;"><strong>${esc(data.name)}</strong> (${data.age} years old) is a solo recording artist known for <span class="wiki-link">${esc(data.genre)}</span> based in <strong>${esc(data.origin)}</strong>, active since <strong>${data.startYear}</strong>. Currently signed to ${esc(data.label)}. Their official fanbase, known as <em>${esc(data.fandom)}</em>, counts <strong>${fmtCompact(data.fans)}</strong> fans and <strong>${fmtCompact(data.listeners)}</strong> monthly listeners, earning <strong>${data.hot1s}</strong> Hot 100 #1(s) and <strong>${data.bb1s}</strong> Billboard 200 #1(s).</p>
+      <div class="wiki-toc"><div class="wiki-toc-title">📖 Contents</div><a href="#wk-bio">1. Biography</a><a href="#wk-eras">2. Career and Eras</a><a href="#wk-disco">3. Discography</a><a href="#wk-film">4. Filmography and Soundtracks</a><a href="#wk-tours">5. Tours</a><a href="#wk-awards">6. Awards and Nominations</a></div>
+      <h2 id="wk-bio" class="wiki-h2">1. Biography</h2><p style="font-size:.92rem;">${esc(data.bio)}</p>
+      <h2 id="wk-eras" class="wiki-h2">2. Career and Eras</h2>${data.eras.length ? `<ul class="wiki-list">${data.eras.map(e=>`<li><strong>${esc(e.era)}</strong> (${e.year}): ${e.count} release(s), ${fmtCompact(e.streams)} streams.</li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No released eras documented yet.</p>'}
+      <h2 id="wk-disco" class="wiki-h2">3. Discography</h2>${data.disco.length ? `<div class="wiki-table-wrap"><table class="wiki-table"><thead><tr><th>Year</th><th>Title</th><th>Format</th><th>Peak</th><th>RIAA</th><th>Streams</th></tr></thead><tbody>${data.disco.slice(0,40).map(d=>`<tr><td>${d.year}</td><td>${d.italic?`<em>${esc(d.title)}</em>`:`"${esc(d.title)}"`}</td><td>${esc(d.format)}</td><td>${esc(d.peak)}</td><td>${esc(d.riaa)}</td><td class="mono">${fmtCompact(d.streams)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="font-size:.88rem;color:#54595d;">No discography entries yet.</p>'}
+      <h2 id="wk-film" class="wiki-h2">4. Filmography and Soundtracks</h2>${data.film.length ? `<ul class="wiki-list">${data.film.map(f=>`<li><em>${esc(f.title)}</em> (${f.year}) — ${esc(f.detail)}</li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No soundtracks or official film releases listed yet.</p>'}
+      <h2 id="wk-tours" class="wiki-h2">5. Tours</h2><p style="font-size:.9rem;margin-bottom:6px;">Cumulative tour gross: <strong>${fmtMoney(data.tourGross)}</strong></p>${data.tours.length ? `<ul class="wiki-list">${data.tours.map(t=>`<li><strong>${esc(t.name)}</strong> (${esc(t.tierName||t.region||'Tour')}) — ${t.showsCompleted??t.totalShows} shows · ${fmtMoney(t.grossRevenue||0)}</li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No completed or active tours recorded yet.</p>'}
+      <h2 id="wk-awards" class="wiki-h2">6. Awards and Nominations</h2><p style="font-size:.9rem;margin-bottom:6px;"><strong>${data.awards.length}</strong> award(s) won.</p>${data.awards.length ? `<ul class="wiki-list">${data.awards.map(w=>`<li><strong>${esc(w.show)}</strong> (${w.year}) — <em>${esc(w.work)}</em></li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No major award wins recorded yet.</p>'}
+    </div>
+    <aside class="wiki-infobox">
+      <div class="wiki-ib-head">${esc(data.name)}</div>
+      <div class="wiki-ib-photo"><div class="wiki-ib-img">${fbImg(data.photoUrl, data.name[0])}</div><div class="wiki-ib-cap">${esc(data.name)} official promo portrait (${data.startYear})</div></div>
+      <div class="wiki-ib-sec">Background Information</div>
+      <table class="wiki-ib-table">
+        <tr><th>Full name</th><td>${esc(data.name)}</td></tr>
+        <tr><th>Origin</th><td>${esc(data.origin)}</td></tr>
+        <tr><th>Genres</th><td><span class="wiki-link">${esc(data.genre)}</span></td></tr>
+        <tr><th>Occupations</th><td>${esc(data.occupations)}</td></tr>
+        <tr><th>Years active</th><td class="mono">${data.startYear}–present</td></tr>
+        <tr><th>Labels</th><td><span class="wiki-link">${esc(data.label)}</span></td></tr>
+        <tr><th>Listeners</th><td class="mono">${fmtCompact(data.listeners)}/mo</td></tr>
+        <tr><th>Fandom</th><td>${esc(data.fandom)}</td></tr>
+        <tr><th>Net worth est.</th><td class="mono">${fmtMoney(data.netWorth)}</td></tr>
+        <tr><th>Awards</th><td>${data.awards.length} wins</td></tr>
+      </table>
+    </aside></div>`;
+  } else if (wikiSubTab === 'talk') {
+    body = `<h2 class="wiki-h2">Talk:${esc(data.name)}</h2><p style="font-size:.9rem;color:#54595d;">Wikipedia editors are discussing chart eligibility, RIAA updates, and era summaries for <strong>${esc(data.name)}</strong>. This article is rated <strong>Good Article</strong> quality with live Billboard sync active.</p>`;
+  } else if (wikiSubTab === 'edit') {
+    body = isPlayer ? `<div class="wiki-edit-box"><h2 class="wiki-h2">Editing ${esc(data.name)}</h2><div class="grid-2" style="gap:12px;margin-bottom:12px;"><div><label>Age</label><input id="wikiEditAge" type="number" min="14" max="99" value="${data.age}" /></div><div><label>Occupations</label><input id="wikiEditOcc" value="${esc(data.occupations)}" /></div></div><div style="margin-bottom:12px;"><label>Biography</label><textarea id="wikiEditBio" rows="5">${esc(data.bio)}</textarea></div><div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="saveWikiEdit()">Publish changes</button><button class="btn btn-ghost btn-sm" onclick="wikiSubTab='article';renderAll();">Cancel</button></div></div>` : `<p style="font-size:.9rem;color:#54595d;">This article is semi-protected. You can only edit your own artist page.</p>`;
+  } else {
+    body = `<h2 class="wiki-h2">${esc(data.name)}: Revision history</h2><ul class="wiki-list">${state.industry.careerLog.slice(0,12).map(l=>`<li><span class="mono" style="color:#54595d;">${fmtDateStr(l.date)}</span> — <strong>${esc(l.title)}</strong>: ${esc(l.desc)}</li>`).join('') || '<li>Initial article created.</li>'}</ul>`;
+  }
+
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null;renderAll();">← Apps</button><span class="muted" style="font-size:.82rem;">Wikipedia</span></div>
+  <div class="wiki-shell">
+    <div class="wiki-masthead">
+      <div class="wiki-brand"><div class="wiki-globe">🌐</div><div><div class="wiki-wordmark">WIKIPEDIA</div><div class="wiki-tagline">The Free Encyclopedia</div></div></div>
+      <div class="wiki-search-wrap"><span class="wiki-search-icon">🔍</span><input placeholder="Search artist on Wikipedia..." oninput="filterWikiPills(this.value)" onkeydown="handleWikiSearchKey(event)" /></div>
+    </div>
+    <div id="wikiPillsBar" class="wiki-pills-bar">
+      <button class="wiki-pill ${isPlayer?'active':''}" data-name="${esc(state.artist.name)}" onclick="wikiSelectedArtist='__player__';wikiSubTab='article';renderAll();">${esc(state.artist.name)} (You)</button>
+      ${pills.map(n=>`<button class="wiki-pill ${!isPlayer && wikiSelectedArtist===n?'active':''}" data-name="${esc(n)}" onclick="wikiSelectedArtist=${JSON.stringify(n)};wikiSubTab='article';renderAll();">${esc(n)}</button>`).join('')}
+    </div>
+    <div class="wiki-navtabs">
+      <div class="wiki-navgroup"><button class="wiki-tab ${wikiSubTab==='article'?'active':''}" onclick="wikiSubTab='article';renderAll();">Article</button><button class="wiki-tab ${wikiSubTab==='talk'?'active':''}" onclick="wikiSubTab='talk';renderAll();">Talk</button></div>
+      <div class="wiki-navgroup"><button class="wiki-tab ${wikiSubTab==='article'?'active':''}" onclick="wikiSubTab='article';renderAll();">Read</button><button class="wiki-tab ${wikiSubTab==='edit'?'active':''}" onclick="wikiSubTab='edit';renderAll();">Edit</button><button class="wiki-tab ${wikiSubTab==='history'?'active':''}" onclick="wikiSubTab='history';renderAll();">View history</button></div>
+    </div>
+    <div class="wiki-page"><h1 class="wiki-title">${esc(data.name)}</h1><div class="wiki-subline">From Wikipedia, the free encyclopedia · ${dateDisp}</div>${body}</div>
+  </div>`;
+}
+
+const _origRenderSingleApp = renderSingleApp;
+renderSingleApp = function(id) {
+  if (id === 'wikipedia') return renderWikipediaApp();
+  if (id === 'management') {
+    const a = state.artist, m = state.industry.management;
+    const manager = MANAGER_TIERS.find(t => t.id === m.managerId);
+    const hireLocked = m.lastHiredMonth === getManagementMonthKey();
+    const autoOn = m.autoPitchEnabled !== false, autoLog = m.autoPitchedLog || [];
+    const pitchable = state.catalog.tracks.filter(t => !m.pitchedTrackIds.includes(t.id) && !(state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 && c.targetId === t.id));
+    return `<div style="display:flex;align-items:center;gap:12px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null;renderAll();">← Apps</button><h2>🤝 Management</h2></div>
+      ${manager ? `<div class="card" style="margin-bottom:16px;border-color:#8b5cf6;">
+        <div class="card-hd">
+          <div><span class="badge" style="background:#8b5cf6;color:#fff;">ACTIVE MANAGER</span><h3 style="margin-top:6px;">${manager.name}</h3><div class="muted" style="font-size:.78rem;">Auto-pitches eligible singles & album lead tracks to best-fit radio on hire, release, monthly renewal, and every Friday.</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="toggleManagerAutoPitch()">Auto-Pitch: ${autoOn?'ON':'OFF'}</button><button class="btn btn-sm" onclick="runManagerAutoPitch(false)">Auto-Pitch Now</button><button class="btn btn-danger btn-sm" onclick="endManagerContract()">End Contract</button></div>
+        </div>
+        <div class="grid-3" style="margin-bottom:12px;"><div class="list-row"><span>Retainer</span><strong class="mono">${fmtMoney(manager.monthlyFee)}/mo</strong></div><div class="list-row"><span>Radio Pitches</span><strong class="mono">${m.radioPitches}/${manager.radioPitches}</strong></div><div class="list-row"><span>Brand Deals</span><strong class="mono">${m.brandDeals}/${manager.brandDeals}</strong></div></div>
+        <div class="list-stack" style="margin-bottom:10px;">${autoLog.slice(0,5).map(l=>`<div class="list-row" style="padding:8px 12px;"><div><strong>📻 ${esc(l.trackTitle)}</strong> <span class="muted" style="font-size:.76rem;">· ${esc(l.tierName)} (${esc(l.formatName)})</span></div><span class="muted mono" style="font-size:.72rem;">${fmtDateStr(l.date).slice(5)}</span></div>`).join('') || '<div class="muted" style="font-size:.78rem;">No auto-pitches logged yet — drop a single/album or click "Auto-Pitch Now".</div>'}</div>
+        ${pitchable.length && m.radioPitches < manager.radioPitches ? `<div style="border-top:1px solid var(--border);padding-top:10px;"><label>Manual Override Pitch (Optional)</label><div class="list-stack">${pitchable.slice(0,3).map(t=>`<div class="list-row" style="padding:8px 12px;"><strong>${esc(t.title)}</strong><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><select id="managerRadioTier_${t.id}" style="width:auto;">${RADIO_TIERS.map(rt=>`<option value="${rt.id}">${rt.name} (${fmtMoney(rt.cost)})</option>`).join('')}</select><select id="managerRadioFormat_${t.id}" style="width:auto;">${RADIO_FORMATS.map(rf=>`<option value="${rf.id}" ${rf.id===getRecommendedRadioFormat(t.genre)?'selected':''}>${rf.name}</option>`).join('')}</select><button class="btn btn-sm" onclick="managerPitchRadio('${t.id}')">Pitch</button></div></div>`).join('')}</div></div>` : ''}
+      </div>` : ''}
+      <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Manager Tiers</h3></div><div class="grid-2">${MANAGER_TIERS.map(t=>`<div class="list-row" style="flex-direction:column;align-items:flex-start;"><strong>${t.name} · ${fmtMoney(t.monthlyFee)}/mo</strong><div class="muted" style="font-size:.76rem;">${t.radioPitches} auto radio pitches · ${t.brandDeals} brand deals/mo</div><button class="btn btn-sm" style="width:100%;" ${manager||hireLocked||a.cash<t.monthlyFee?'disabled':''} onclick="hireManager('${t.id}')">${manager?.id===t.id?'Current':'Hire'}</button></div>`).join('')}</div></div>
+      <div class="card"><div class="card-hd"><h3>Brand Deals</h3></div><div class="list-stack">${BRAND_DEALS.map(brand=>{const ok=a.popularity>=brand.minPop&&a.monthlyListeners>=brand.minListeners,active=m.activeBrandDeals.find(d=>d.brandId===brand.id);return `<div class="list-row"><div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:.74rem;">Req Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} listeners</div></div><button class="btn btn-sm" ${!manager||!ok||active||m.brandDeals>=(manager?.brandDeals||0)?'disabled':''} onclick="signBrandDeal('${brand.id}')">${active?'Active':`Sign (${fmtMoney(getBrandDealPayout(brand))}/mo)`}</button></div>`;}).join('')}</div></div>`;
+  }
+  return _origRenderSingleApp(id);
 };
