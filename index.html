@@ -1354,7 +1354,7 @@ function openWeeklyRecapModal(recap) {
     ` : ''}
 
     <div style="margin-bottom:14px;">
-      <label>Highest Streamed Songs This Week</label>
+      <label>Highest Streamed Songs This ${recap.periodWord || 'Week'}</label>
       <div class="list-stack">
         ${recap.topSongs.length === 0 ? `<div class="muted" style="font-size:0.82rem;">No tracks streaming yet. Record & release music in Studio!</div>` : recap.topSongs.map((s, i) => `
           <div class="list-row" style="padding:9px 12px;">
