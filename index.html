@@ -396,6 +396,7 @@
         <nav class="nav-list">
           <button class="nav-item active" data-tab="home" onclick="setTab('home')">🏠 Home</button>
           <button class="nav-item" data-tab="studio" onclick="setTab('studio')">🎙️ Studio</button>
+          <button class="nav-item" data-tab="radio" onclick="setTab('radio')">📻 Radio</button>
           <button class="nav-item" data-tab="charts" onclick="setTab('charts')">📊 Charts</button>
           <button class="nav-item" data-tab="apps" onclick="setTab('apps')">📱 Apps</button>
           <button class="nav-item" data-tab="profile" onclick="setTab('profile')">👤 Profile</button>
@@ -496,6 +497,12 @@ const TOUR_TIERS = [
   { id: 'theater', name: 'Theater Tour', cost: 65000, cap: 3400, price: 68, minPop: 20, showsMin: 8, showsMax: 16, merchPerTicket: 18 },
   { id: 'arena', name: 'Arena World Tour', cost: 350000, cap: 17000, price: 128, minPop: 42, showsMin: 10, showsMax: 24, merchPerTicket: 26 },
   { id: 'stadium', name: 'Stadium Mega-Tour', cost: 1200000, cap: 54000, price: 185, minPop: 68, showsMin: 8, showsMax: 20, merchPerTicket: 35 }
+];
+
+const RADIO_TIERS = [
+  { id: 'regional', name: 'Regional Promo', cost: 8000, weeks: 4, audience: 120000 },
+  { id: 'national', name: 'National Radio Push', cost: 25000, weeks: 6, audience: 650000 },
+  { id: 'top40', name: 'Top 40 Impact', cost: 65000, weeks: 8, audience: 1800000 }
 ];
 
 const LABELS = [
@@ -618,6 +625,7 @@ function resetWeekAcc() {
 
 function migrateState(s) {
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
+  s.industry.radioCampaigns ||= [];
   s.industry.pastTours ||= [];
   s.industry.tiktokClips ||= [];
   s.industry.lastWeeklyRecap ||= null;
@@ -632,6 +640,12 @@ function migrateState(s) {
     t.certs ||= [];
     t.duration ||= 195;
     t.platforms ||= { spotify: 0, youtube: 0, apple: 0, asia: 0 };
+    t.woc ||= 0;
+    t.peakHot100 ||= null;
+    t.lastWeekHot100 ||= null;
+    t.peakG200 ||= null;
+    t.lastWeekG200 ||= null;
+    t.recurrent ||= false;
     if (t.ownsMasters === undefined) t.ownsMasters = !s.industry.labelContract;
     t.releasedUnder ||= (s.industry.labelContract ? s.industry.labelContract.name : 'Independent');
     t.mastersSold ||= false;
@@ -643,6 +657,9 @@ function migrateState(s) {
     if (a.ownsMasters === undefined) a.ownsMasters = !s.industry.labelContract;
     a.releasedUnder ||= (s.industry.labelContract ? s.industry.labelContract.name : 'Independent');
     a.mastersSold ||= false;
+    a.woc ||= 0;
+    a.peakBB200 ||= null;
+    a.lastWeekBB200 ||= null;
     if (a.contractSplit === undefined) a.contractSplit = a.ownsMasters ? 100 : (s.industry.labelContract ? s.industry.labelContract.split : 65);
   });
   ensureFullNpcCharts(s);
@@ -685,6 +702,45 @@ function fmtCompact(n) {
   if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
   if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
   return String(Math.round(v));
+}
+
+function getHot100TrackMetrics(track) {
+  const wStreams = track.lastClosedWeekStreams || track.weekStreams || 0;
+  const wSales = track.weekSales || 0;
+  const mvObj = state.industry.videos.find(v => v.trackId === track.id);
+  const mvViews = mvObj ? (mvObj.weekViews || mvObj.dailyViews * 7) : 0;
+  const radioCampaigns = (state.industry.radioCampaigns || []).filter(c =>
+    c.remainingWeeks > 0 &&
+    ((c.targetType === 'track' && c.targetId === track.id) ||
+     (c.targetType === 'album' && c.targetId === track.albumId))
+  );
+  const campaignRadioAudience = radioCampaigns.reduce((sum, c) => sum + c.audience, 0);
+
+  // Billboard-equivalent model: 1,250 on-demand streams = 1 Hot 100 unit.
+  const weightedStreams = wStreams;
+  const streamingUnits = weightedStreams / 1250;
+  const videoUnits = mvViews / 1250;
+  const salesUnits = wSales;
+  const organicRadioReach = state.artist.monthlyListeners * (state.artist.popularity / 100) * (track.quality / 100) * 0.8;
+  const radioAudience = clamp(Math.round(organicRadioReach + campaignRadioAudience + (state.industry.deepWeb.payola || 0) * 800), 0, 20000000);
+  const radioUnits = radioAudience / 1000;
+  const pts = Math.round(streamingUnits + videoUnits + salesUnits + radioUnits);
+
+  return { wStreams, wSales, mvViews, radioUnits, radioAudience, campaignRadioAudience,
+    streamingUnits, videoUnits, salesUnits, pts };
+}
+
+function isHot100Recurrent(track) {
+  const woc = track.woc || 0;
+  const peak = track.peakHot100;
+  const lastWeek = track.lastWeekHot100;
+  return woc >= 20 && peak && peak > 25 && lastWeek && lastWeek > 25;
+}
+
+function isBillboard200Recurrent(album) {
+  const woc = album.woc || 0;
+  const lastWeek = album.lastWeekBB200;
+  return woc >= 52 && lastWeek && lastWeek > 100 && (album.weekUnits || 0) < 10000;
 }
 
 function fmtDateStr(iso) {
@@ -963,6 +1019,7 @@ function createCareer(slotIdx) {
       reviews: [], awardsWon: [], submittedAwards: {}, lastRestWeek: 0, lastWeeklyRecap: null,
       security: { encryption: 0, twoFA: false, vault: false, leakedTitles: [] },
       deepWeb: { bots: 0, payola: 0, suspicion: 0, totalPurged: 0 }, promoPushes: {},
+      radioCampaigns: [],
       npcTracks: NPC_SEED_TRACKS.map((t, i) => ({
         id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
         lastWeek: i + 1, peak: i + 1, gLastWeek: i + 1, gPeak: i + 1, woc: Math.floor(rand(2, 16)),
@@ -1350,7 +1407,12 @@ function closeTrackingWeek(d) {
     const pureRev = Math.round(pureSales * 6.5 * albCut);
     alb.weekStreams = wStreams;
     alb.totalStreams += wStreams;
-    alb.weekUnits = Math.round(wStreams / 1250 + pureSales);
+    const albumRadioAudience = (state.industry.radioCampaigns || [])
+      .filter(c => c.targetType === 'album' && c.targetId === alb.id && c.remainingWeeks > 0)
+      .reduce((sum, c) => sum + c.audience, 0);
+    const albumRadioUnits = Math.round(albumRadioAudience / 35000);
+    alb.radioUnits = albumRadioUnits;
+    alb.weekUnits = Math.round(wStreams / 1250 + pureSales + albumRadioUnits);
     alb.totalUnits += alb.weekUnits;
     state.artist.cash += pureRev;
     weekAcc.salesRev += pureRev;
@@ -1358,7 +1420,10 @@ function closeTrackingWeek(d) {
   });
 
   // Growth
-  const listenerTarget = Math.round(weekStreamsSum * 0.48 + state.artist.fans * 1.15);
+  const radioAwareness = (state.industry.radioCampaigns || [])
+    .filter(c => c.remainingWeeks > 0)
+    .reduce((sum, c) => sum + c.audience, 0);
+  const listenerTarget = Math.round(weekStreamsSum * 0.48 + state.artist.fans * 1.15 + radioAwareness * 0.18);
   state.artist.monthlyListeners = Math.round(state.artist.monthlyListeners * 0.55 + listenerTarget * 0.45);
   state.artist.fans += Math.round(weekStreamsSum / 420);
   const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
@@ -1427,6 +1492,10 @@ function closeTrackingWeek(d) {
   };
 
   state.industry.lastWeeklyRecap = recap;
+
+  state.industry.radioCampaigns = (state.industry.radioCampaigns || [])
+    .map(c => ({ ...c, remainingWeeks: c.remainingWeeks - 1 }))
+    .filter(c => c.remainingWeeks > 0);
 
   state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; });
   state.industry.videos.forEach(v => { v.weekViews = 0; });
@@ -1533,22 +1602,24 @@ function computeAllCharts(isInit) {
 
   const hot = state.industry.npcTracks.map(n => ({
     id: n.id, title: n.title, artist: n.artist, pts: n.pts,
-    streams: n.streams, ytdStreams: n.ytdStreams || n.streams, sales: n.sales, radio: n.radio, mv: n.mv,
+    streams: n.streams, chartStreams: n.streams, ytdStreams: n.ytdStreams || n.streams, sales: n.sales, radio: n.radio, mv: n.mv,
     isPlayer: false, lastWeek: n.lastWeek, peak: n.peak,
     gLastWeek: n.gLastWeek || n.lastWeek, gPeak: n.gPeak || n.peak, woc: n.woc
   }));
 
   state.catalog.tracks.forEach(t => {
-    const wStreams = t.lastClosedWeekStreams || t.weekStreams || 0;
-    const wSales = t.weekSales || 0;
-    const mvObj = state.industry.videos.find(v => v.trackId === t.id);
-    const mvViews = mvObj ? (mvObj.weekViews || mvObj.dailyViews * 7) : 0;
-    const radioPts = Math.round(state.artist.popularity * 9 * (t.quality / 100) + (state.industry.deepWeb.payola || 0) * 8);
-    const pts = Math.round(wStreams / 1500 + wSales * 1.2 + radioPts + mvViews / 3000);
-    if (pts >= 25) {
+    const metrics = getHot100TrackMetrics(t);
+    const recurrent = isHot100Recurrent(t);
+    t.recurrent = recurrent;
+    if (metrics.pts >= 25 && !recurrent) {
       hot.push({
-        id: t.id, title: t.title, artist: state.artist.name, pts,
-        streams: wStreams, ytdStreams: t.ytdStreams || t.totalStreams || 0, sales: wSales, radio: radioPts, mv: mvViews,
+        id: t.id, title: t.title, artist: state.artist.name, pts: metrics.pts,
+        streams: metrics.wStreams, chartStreams: metrics.wStreams,
+        ytdStreams: t.ytdStreams || t.totalStreams || 0, sales: metrics.wSales,
+        radio: metrics.radioAudience, mv: metrics.mvViews,
+        streamingUnits: metrics.streamingUnits, videoUnits: metrics.videoUnits,
+        salesUnits: metrics.salesUnits, radioUnits: metrics.radioUnits,
+        campaignRadioAudience: metrics.campaignRadioAudience,
         isPlayer: true, lastWeek: t.lastWeekHot100, peak: t.peakHot100,
         gLastWeek: t.lastWeekG200 || null, gPeak: t.peakG200 || null,
         woc: t.woc + (isInit ? 0 : 1), ref: t
@@ -1586,7 +1657,7 @@ function computeAllCharts(isInit) {
   });
   state.industry.hot100 = hot.slice(0, 100);
 
-  const gSorted = [...hot].sort((a, b) => b.streams - a.streams);
+  const gSorted = [...hot].sort((a, b) => (b.chartStreams || b.streams) - (a.chartStreams || a.streams));
   state.industry.global200 = gSorted.slice(0, 200).map((e, i) => {
     const pos = i + 1;
     const prev = e.gLastWeek || null;
@@ -1603,9 +1674,10 @@ function computeAllCharts(isInit) {
     id: a.id, title: a.title, artist: a.artist, units: a.units,
     isPlayer: false, lastWeek: a.lastWeek, peak: a.peak, woc: a.woc
   }));
-  state.catalog.albums.filter(a => a.weekUnits >= 1500).forEach(alb => {
+  state.catalog.albums.filter(a => a.weekUnits >= 1500 && !isBillboard200Recurrent(a)).forEach(alb => {
     bb2.push({
       id: alb.id, title: alb.title, artist: state.artist.name, units: alb.weekUnits,
+      radioUnits: alb.radioUnits || 0,
       isPlayer: true, lastWeek: alb.lastWeekBB200, peak: alb.peakBB200, woc: alb.woc + 1, ref: alb
     });
   });
@@ -1858,10 +1930,10 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
       todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
       weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
       platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0 },
+      woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
+      peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
       visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
-      mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult,
-      peakHot100: null, lastWeekHot100: null, prevWeekHot100: null, currentHot100: null,
-      peakG200: null, lastWeekG200: null, woc: 0
+      mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult
     });
   });
 
@@ -2026,6 +2098,40 @@ function postSocial(platform) {
   state.artist.hype = clamp(state.artist.hype + hype, 0, 100);
   saveCurrentSlot(); renderAll();
   showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `Posted on ${platform}! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
+}
+
+function startRadioCampaign(targetType, targetId, tierId) {
+  const tier = RADIO_TIERS.find(t => t.id === tierId);
+  if (!tier) return;
+
+  let title = '';
+  if (targetType === 'track') {
+    const track = state.catalog.tracks.find(t => t.id === targetId);
+    if (!track) return;
+    title = track.title;
+  } else {
+    const album = state.catalog.albums.find(a => a.id === targetId);
+    if (!album) return;
+    title = album.title;
+  }
+
+  if ((state.industry.radioCampaigns || []).some(c =>
+    c.targetType === targetType && c.targetId === targetId && c.remainingWeeks > 0
+  )) return showToast('This release already has an active radio campaign.');
+  if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)}.`);
+
+  state.artist.cash -= tier.cost;
+  state.industry.radioCampaigns ||= [];
+  state.industry.radioCampaigns.push({
+    id: 'radio_' + Date.now(), targetType, targetId, title,
+    tierId: tier.id, tierName: tier.name, cost: tier.cost,
+    audience: tier.audience, remainingWeeks: tier.weeks, totalWeeks: tier.weeks
+  });
+  state.artist.hype = clamp(state.artist.hype + Math.round(tier.audience / 180000), 0, 100);
+  addCareerLog(`Radio: ${title}`, `${tier.name} started for ${tier.weeks} weeks (${fmtCompact(tier.audience)} weekly audience).`);
+  pushFeed('@RadioPush', 'Radio Promo', `📻 ${tier.name.toUpperCase()}: "${title}" by ${state.artist.name} enters rotation.`, Math.round(tier.audience * 0.02));
+  saveCurrentSlot(); renderAll();
+  showToast(`${tier.name} started for "${title}".`);
 }
 
 function triggerChartPromo(kind) {
@@ -2206,6 +2312,7 @@ function renderAll() {
   const mc = document.getElementById('mainContent');
   if (activeTab === 'home') mc.innerHTML = renderHome();
   else if (activeTab === 'studio') mc.innerHTML = renderStudio();
+  else if (activeTab === 'radio') mc.innerHTML = renderRadio();
   else if (activeTab === 'charts') mc.innerHTML = renderCharts();
   else if (activeTab === 'apps') mc.innerHTML = activeAppId ? renderSingleApp(activeAppId) : renderAppsGrid();
   else if (activeTab === 'profile') mc.innerHTML = renderProfile();
@@ -2404,6 +2511,80 @@ function renderStudio() {
   `;
 }
 
+function renderRadio() {
+  const singles = state.catalog.tracks.filter(t => t.type === 'Single');
+  const albums = state.catalog.albums;
+  const campaigns = state.industry.radioCampaigns || [];
+  const activeFor = (type, id) => campaigns.find(c => c.targetType === type && c.targetId === id && c.remainingWeeks > 0);
+
+  const campaignCard = (type, id, title, subtitle) => {
+    const active = activeFor(type, id);
+    return `
+      <div class="list-row">
+        <div>
+          <strong>${esc(title)}</strong>
+          <div class="muted" style="font-size:0.76rem;">${esc(subtitle)}${active ? ` · ${active.tierName} · ${active.remainingWeeks}/${active.totalWeeks} weeks left` : ''}</div>
+        </div>
+        ${active ? `
+          <span class="badge badge-green">${fmtCompact(active.audience)} weekly audience</span>
+        ` : `
+          <div class="pill-tabs">
+            ${RADIO_TIERS.map(tier => `
+              <button class="btn btn-sm ${tier.id === 'top40' ? '' : 'btn-ghost'}"
+                onclick="startRadioCampaign('${type}','${id}','${tier.id}')"
+                ${state.artist.cash < tier.cost ? 'disabled' : ''}>
+                ${esc(tier.name)} · ${fmtMoney(tier.cost)}
+              </button>
+            `).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  };
+
+  return `
+    <div class="card" style="background:linear-gradient(120deg, var(--surface) 40%, rgba(236,72,153,0.12));">
+      <div class="card-hd" style="margin-bottom:0;">
+        <div>
+          <div class="badge badge-accent" style="margin-bottom:6px;">RADIO PROMOTION</div>
+          <h2>Radio Servicing</h2>
+          <div class="muted" style="font-size:0.84rem;">Promote singles or albums to active radio stations. Campaign reach contributes to Hot 100 radio points and Billboard 200 album units.</div>
+        </div>
+        <div class="kpi" style="min-width:180px;"><div class="lbl">Active Reach</div><div class="val mono">${fmtCompact(campaigns.reduce((sum, c) => sum + c.audience, 0))}</div><div class="sub">weekly radio audience</div></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-hd"><h3>Singles</h3><span class="badge">${singles.length} released</span></div>
+        <div class="list-stack" style="max-height:420px; overflow-y:auto;">
+          ${singles.length ? singles.map(t => campaignCard('track', t.id, t.title, `Single · ${t.quality}/100 quality · ${fmtCompact(t.totalStreams)} streams`)).join('') : '<p class="muted">Release a single from the Studio first.</p>'}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>Albums</h3><span class="badge">${albums.length} released</span></div>
+        <div class="list-stack" style="max-height:420px; overflow-y:auto;">
+          ${albums.length ? albums.map(a => campaignCard('album', a.id, a.title, `Album · ${a.trackCount} tracks · ${fmtCompact(a.totalUnits)} total units`)).join('') : '<p class="muted">Release an album from the Studio first.</p>'}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><h3>Active Campaigns</h3><span class="muted mono">${campaigns.length} live</span></div>
+      ${campaigns.length ? `
+        <div class="list-stack">
+          ${campaigns.map(c => `
+            <div class="list-row">
+              <div><span class="badge ${c.targetType === 'track' ? 'badge-blue' : 'badge-accent'}">${c.targetType === 'track' ? 'SINGLE' : 'ALBUM'}</span> <strong style="margin-left:6px;">${esc(c.title)}</strong><div class="muted" style="font-size:0.76rem;margin-top:3px;">${esc(c.tierName)} · ${fmtCompact(c.audience)} weekly audience</div></div>
+              <strong class="mono">${c.remainingWeeks} weeks left</strong>
+            </div>
+          `).join('')}
+        </div>
+      ` : '<p class="muted">No radio campaigns active.</p>'}
+    </div>
+  `;
+}
+
 function renderCharts() {
   const playerCharting = state.industry.hot100.filter(e => e.isPlayer);
   const tickerText = playerCharting.length ? playerCharting.map(e => `#${e.position} ${esc(e.title)} (PK #${e.peak})`).join(' · ') : 'No active Hot 100 entries yet — release a track and advance to Friday!';
@@ -2463,13 +2644,15 @@ function openChartBreakdown(index) {
       <div class="grid-2" style="gap:10px; margin-bottom:16px;">
         <div class="list-row"><span>Weekly Units</span><strong class="mono">${fmtInt(r.units || 0)}</strong></div>
         <div class="list-row"><span>Chart</span><strong class="mono">Billboard 200</strong></div>
+        ${r.isPlayer ? `<div class="list-row"><span>Radio Promo Units</span><strong class="mono">${fmtInt(r.radioUnits || 0)}</strong></div>` : ''}
       </div>
     ` : `
       <div class="grid-2" style="gap:10px; margin-bottom:16px;">
         <div class="list-row"><span>Streams</span><strong class="mono">${fmtCompact(r.streams || 0)}</strong></div>
         <div class="list-row"><span>Pure Sales</span><strong class="mono">${fmtInt(r.sales || 0)}</strong></div>
-        <div class="list-row"><span>Radio Audience</span><strong class="mono">${fmtInt(r.radio || 0)} pts</strong></div>
+        <div class="list-row"><span>Radio Audience</span><strong class="mono">${fmtCompact(r.radio || 0)}</strong></div>
         <div class="list-row"><span>YouTube MV</span><strong class="mono">${fmtCompact(r.mv || 0)} views</strong></div>
+        ${r.isPlayer ? `<div class="list-row"><span>Streaming Units</span><strong class="mono">${fmtInt(r.streamingUnits || 0)}</strong></div><div class="list-row"><span>Radio Units</span><strong class="mono">${fmtInt(r.radioUnits || 0)}</strong></div><div class="list-row"><span>Campaign Radio Audience</span><strong class="mono">${fmtCompact(r.campaignRadioAudience || 0)}</strong></div><div class="list-row"><span>Chart Weeks</span><strong class="mono">${r.woc}</strong></div>` : ''}
       </div>
     `}
     <button class="btn" style="width:100%;" onclick="closeModal()">Close</button>
