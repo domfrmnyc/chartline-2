@@ -666,7 +666,8 @@ let playingTrackId = null;
 
 let studioState = {
   mode: 'single', prodId: 'indie', superProdId: 'none', writerId: 'solo',
-  genre: 'Pop', theme: 'Standard', mins: 3, secs: 15, pendingCoverUrl: ''
+  genre: 'Pop', theme: 'Standard', mins: 3, secs: 15, pendingCoverUrl: '',
+  title: '', batchText: ''
 };
 
 let weekAcc = null;
@@ -734,6 +735,12 @@ function resetManagementMonth(management, monthKey) {
 
 function migrateState(s) {
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
+  if (s.industry.activeTour) {
+    const t = s.industry.activeTour;
+    t.merchRev ??= 0;
+    t.ticketRev ??= Math.max(0, (t.grossRevenue || 0) - t.merchRev);
+    t.canceled ??= false;
+  }
   if (s.industry.labelContract) {
     const contract = s.industry.labelContract;
     contract.years ||= 3;
@@ -878,6 +885,7 @@ function saveCurrentSlot() {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const rand = (min, max) => Math.random() * (max - min) + min;
+const uid = (prefix) => prefix + Date.now() + Math.random().toString(16).slice(2, 6);
 const fmtInt = (n) => Math.round(n || 0).toLocaleString('en-US');
 const fmtMoney = (n) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n || 0)).toLocaleString('en-US');
 
@@ -948,8 +956,10 @@ function advanceRadioCampaigns() {
   }).filter(c => c.remainingWeeks > 0 && c.audience > 0);
 }
 
-function getHot100TrackMetrics(track) {
-  const wStreams = track.lastClosedWeekStreams || track.weekStreams || 0;
+function getHot100TrackMetrics(track, projectedStreamOverride = null) {
+  const wStreams = projectedStreamOverride !== null
+    ? projectedStreamOverride
+    : (track.lastClosedWeekStreams || track.weekStreams || 0);
   const wSales = track.weekSales || 0;
   const mvObj = state.industry.videos.find(v => v.trackId === track.id);
   const mvViews = mvObj ? (mvObj.weekViews || mvObj.dailyViews * 7) : 0;
@@ -959,8 +969,7 @@ function getHot100TrackMetrics(track) {
   const campaignRadioAudience = radioCampaigns.reduce((sum, c) => sum + c.audience, 0);
 
   // Billboard-equivalent model: 1,250 on-demand streams = 1 Hot 100 unit.
-  const weightedStreams = wStreams;
-  const streamingUnits = weightedStreams / 1250;
+  const streamingUnits = wStreams / 1250;
   const videoUnits = mvViews / 1250;
   const salesUnits = wSales;
   const organicRadioReach = state.artist.monthlyListeners * (state.artist.popularity / 100) * (track.quality / 100) * 0.8;
@@ -1050,6 +1059,7 @@ async function importSpotifyToStudio() {
   try {
     showToast('Fetching Spotify info...');
     const info = await fetchSpotifyLink(inp.value);
+    studioState.title = info.title;
     const titleEl = document.getElementById('trkTitleInput');
     if (titleEl) titleEl.value = info.title;
     studioState.pendingCoverUrl = info.coverUrl;
@@ -1285,6 +1295,9 @@ function createCareer(slotIdx) {
   ensureFullNpcCharts(state);
   currentSlot = slotIdx;
   studioState.genre = genre;
+  studioState.title = '';
+  studioState.batchText = '';
+  studioState.pendingCoverUrl = '';
   chartSubTab = 'official'; chartBoard = 'hot100'; catalogFilter = 'all'; appsFilter = 'all'; spDiscoFilter = 'all';
   playingTrackId = null;
   resetWeekAcc();
@@ -1300,6 +1313,9 @@ function loadSlot(idx) {
   state = migrateState(slots[idx]);
   currentSlot = idx;
   studioState.genre = state.artist.genre;
+  studioState.title = '';
+  studioState.batchText = '';
+  studioState.pendingCoverUrl = '';
   chartSubTab = 'official'; chartBoard = 'hot100'; catalogFilter = 'all'; appsFilter = 'all'; spDiscoFilter = 'all';
   playingTrackId = null;
   resetWeekAcc();
@@ -1460,6 +1476,85 @@ function advanceDays(days, suppressMultiModal, recapKind) {
   }
 }
 
+function runTourPresaleDay(tour) {
+  const totalCap = tour.totalShows * tour.capacityPerShow;
+  const remaining = Math.max(0, totalCap - tour.ticketsSoldPresale);
+  const demandBoost = 1 + (tour.socialBoost || 0) / 50 + (state.artist.hype / 100);
+  const dailyTix = Math.min(remaining, Math.round((state.artist.fans * 0.06 + state.artist.popularity * 120) * demandBoost * rand(0.7, 1.3)));
+  let presaleRev = 0;
+  if (dailyTix > 0) {
+    presaleRev = Math.round(dailyTix * tour.ticketPrice);
+    tour.ticketsSoldPresale += dailyTix;
+    tour.totalTicketsSold += dailyTix;
+    tour.ticketRev = (tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0))) + presaleRev;
+    tour.grossRevenue += presaleRev;
+    weekAcc.ticketsSold += dailyTix;
+    weekAcc.tourRev += presaleRev;
+  }
+  tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.85);
+  tour.presaleDaysLeft -= 1;
+
+  const soldOut = tour.ticketsSoldPresale >= totalCap;
+  if (soldOut || tour.presaleDaysLeft <= 0) {
+    tour.stage = 'active';
+    tour.presaleDaysLeft = 0;
+    const pct = Math.round((tour.ticketsSoldPresale / Math.max(1, totalCap)) * 100);
+    const tag = soldOut ? '🔥 SOLD OUT:' : pct >= 50 ? '🎟️ STRONG PRE-SALE:' : '🎟️ PRE-SALE WRAPPED:';
+    addCareerLog(`Tour Kickoff: ${tour.name}`, `Pre-sale closed at ${pct}% capacity (${fmtInt(tour.ticketsSoldPresale)} tickets sold)!`);
+    pushFeed('@Ticketmaster', 'Ticketmaster', `${tag} ${state.artist.name}'s "${tour.name}" wrapped Pre-Sale with ${fmtCompact(tour.ticketsSoldPresale)} tickets (${pct}% cap)!`, Math.round(tour.ticketsSoldPresale * 0.25) + 400);
+  }
+  return presaleRev;
+}
+
+function runTourShowWeek(tour, d) {
+  const showsThisWeek = Math.min(2, tour.totalShows - tour.showsCompleted);
+  if (showsThisWeek <= 0) return;
+
+  const totalCap = tour.totalShows * tour.capacityPerShow;
+  const basePre = Math.floor(tour.ticketsSoldPresale / tour.totalShows);
+  const remPre = tour.ticketsSoldPresale % tour.totalShows;
+  const fillRate = clamp(0.45 + (state.artist.popularity / 130) + (state.artist.hype / 220) + (tour.socialBoost || 0) / 80, 0.35, 1.0);
+  let wTix = 0, wTicketRev = 0, wMerchRev = 0;
+
+  for (let s = 0; s < showsThisWeek; s++) {
+    const preForShow = basePre + ((tour.showsCompleted + s) < remPre ? 1 : 0);
+    const capLeft = Math.max(0, tour.capacityPerShow - preForShow);
+    const remTotal = Math.max(0, totalCap - (tour.totalTicketsSold + wTix));
+    const genTix = Math.min(capLeft, remTotal, Math.round(capLeft * fillRate * rand(0.88, 1.0)));
+    const showTix = preForShow + genTix;
+    wTix += genTix;
+    wTicketRev += genTix * tour.ticketPrice;
+    wMerchRev += showTix * (tour.merchPerTicket + getTourMerchPerTicketBonus());
+  }
+
+  const wGross = Math.round(wTicketRev + wMerchRev);
+  tour.showsCompleted += showsThisWeek;
+  tour.totalTicketsSold = Math.min(totalCap, tour.totalTicketsSold + wTix);
+  tour.ticketRev = (tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0))) + Math.round(wTicketRev);
+  tour.merchRev = (tour.merchRev || 0) + Math.round(wMerchRev);
+  tour.grossRevenue += wGross;
+  tour.lastShowGross = wGross;
+  tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.72);
+  state.artist.cash += wGross;
+  state.meta.lastDayRev += wGross;
+
+  weekAcc.tourRev += wGross;
+  weekAcc.ticketsSold += wTix;
+  weekAcc.showsPlayed += showsThisWeek;
+
+  Object.keys(state.artist.regions).forEach(r => {
+    state.artist.regions[r] = clamp(state.artist.regions[r] + 2, 1, 100);
+  });
+
+  if (tour.showsCompleted >= tour.totalShows) {
+    const pct = Math.round((tour.totalTicketsSold / Math.max(1, totalCap)) * 100);
+    addCareerLog(`Tour Wrapped: ${tour.name}`, `${tour.totalShows} shows · ${pct}% cap · ${fmtMoney(tour.grossRevenue)} Boxscore!`);
+    pushFeed('@TouringData', 'Touring Data', `🎤 BOXSCORE WRAP: ${state.artist.name}'s "${tour.name}" finishes with ${fmtMoney(tour.grossRevenue)} gross (${pct}% sold) across ${tour.totalShows} shows!`, Math.round(tour.totalTicketsSold * 0.15) + 800);
+    state.industry.pastTours.unshift({ ...tour, finishedDate: d.toISOString() });
+    state.industry.activeTour = null;
+  }
+}
+
 function stepOneDay() {
   const d = new Date(state.meta.date);
   d.setDate(d.getDate() + 1);
@@ -1477,7 +1572,6 @@ function stepOneDay() {
     resetManagementMonth(management, monthKey);
     const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
     if (manager && state.artist.cash >= manager.monthlyFee) {
-      state.artist.cash -= manager.monthlyFee;
       dayRevTotal -= manager.monthlyFee;
       weekAcc.managerCosts += manager.monthlyFee;
       management.lastHiredMonth = monthKey;
@@ -1491,7 +1585,6 @@ function stepOneDay() {
   }
   management.activeBrandDeals = management.activeBrandDeals.filter(deal => {
     if (deal.nextPaymentMonthKey !== monthKey) return deal.paymentsRemaining > 0;
-    state.artist.cash += deal.monthlyPayout;
     dayRevTotal += deal.monthlyPayout;
     weekAcc.brandRev += deal.monthlyPayout;
     deal.paymentsRemaining -= 1;
@@ -1514,27 +1607,9 @@ function stepOneDay() {
 
   // Active Tour Pre-Sale daily tickets
   const tour = state.industry.activeTour;
+  const tourWasActiveBeforePresale = !!(tour && tour.stage === 'active');
   if (tour && tour.stage === 'presale') {
-    const totalCap = tour.totalShows * tour.capacityPerShow;
-    const remaining = Math.max(0, totalCap - tour.ticketsSoldPresale);
-    const demandBoost = 1 + (tour.socialBoost || 0) / 50 + (state.artist.hype / 100);
-    const dailyTix = Math.min(remaining, Math.round((state.artist.fans * 0.06 + state.artist.popularity * 120) * demandBoost * rand(0.7, 1.3)));
-    if (dailyTix > 0) {
-      const presaleRev = Math.round(dailyTix * tour.ticketPrice);
-      tour.ticketsSoldPresale += dailyTix;
-      tour.totalTicketsSold += dailyTix;
-      tour.grossRevenue += presaleRev;
-      weekAcc.ticketsSold += dailyTix;
-      weekAcc.tourRev += presaleRev;
-      dayRevTotal += presaleRev;
-    }
-    tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.85);
-    tour.presaleDaysLeft -= 1;
-    if (tour.presaleDaysLeft <= 0) {
-      tour.stage = 'active';
-      addCareerLog(`Tour Kickoff: ${tour.name}`, `Pre-sale closed with ${fmtInt(tour.ticketsSoldPresale)} tickets sold! World Tour officially begins.`);
-      pushFeed('@Ticketmaster', 'Ticketmaster', `🎟️ SOLD OUT ENERGY: ${state.artist.name}'s "${tour.name}" wrapped Pre-Sale with ${fmtCompact(tour.ticketsSoldPresale)} tickets snapped up!`, Math.round(tour.ticketsSoldPresale * 0.25) + 400);
-    }
+    dayRevTotal += runTourPresaleDay(tour);
   }
 
   // Touring setlist synergy
@@ -1588,7 +1663,6 @@ function stepOneDay() {
     weekAcc.streamRev += sRev;
     weekAcc.salesRev += pRev;
     dayRevTotal += sRev + pRev;
-
   });
 
   state.industry.videos.forEach(v => {
@@ -1648,11 +1722,11 @@ function stepOneDay() {
     }
   }
 
-  if (d.getDay() === 5) return closeTrackingWeek(d);
+  if (d.getDay() === 5) return closeTrackingWeek(d, tourWasActiveBeforePresale);
   return null;
 }
 
-function closeTrackingWeek(d) {
+function closeTrackingWeek(d, allowTourShows = true) {
   state.meta.week += 1;
   if (d.getFullYear() !== state.meta.year) {
     state.catalog.tracks.forEach(t => { t.ytdStreams = 0; });
@@ -1665,38 +1739,9 @@ function closeTrackingWeek(d) {
 
   // Execute Tour Shows if Active Tour
   const tour = state.industry.activeTour;
-  if (tour && tour.stage === 'active') {
-    const showsThisWeek = Math.min(2, tour.totalShows - tour.showsCompleted);
-    if (showsThisWeek > 0) {
-      const fillRate = clamp(0.45 + (state.artist.popularity / 130) + (state.artist.hype / 220) + (tour.socialBoost || 0) / 80, 0.35, 1.0);
-      let wTix = 0, wGross = 0;
-      for (let s = 0; s < showsThisWeek; s++) {
-        const capLeft = Math.max(0, tour.capacityPerShow - Math.floor(tour.ticketsSoldPresale / tour.totalShows));
-        const genTix = Math.round(capLeft * fillRate * rand(0.88, 1.0));
-        const showTix = Math.floor(tour.ticketsSoldPresale / tour.totalShows) + genTix;
-        const genGross = genTix * tour.ticketPrice + showTix * (tour.merchPerTicket + getTourMerchPerTicketBonus());
-        wTix += genTix;
-        wGross += genGross;
-      }
-      tour.showsCompleted += showsThisWeek;
-      tour.totalTicketsSold += wTix;
-      tour.grossRevenue += Math.round(wGross);
-      tour.lastShowGross = Math.round(wGross);
-      state.artist.cash += Math.round(wGross);
-      weekAcc.tourRev += wGross;
-      weekAcc.ticketsSold += wTix;
-      weekAcc.showsPlayed += showsThisWeek;
-      Object.keys(state.artist.regions).forEach(r => {
-        state.artist.regions[r] = clamp(state.artist.regions[r] + 2, 1, 100);
-      });
-
-      if (tour.showsCompleted >= tour.totalShows) {
-        addCareerLog(`Tour Wrapped: ${tour.name}`, `${tour.totalShows} shows completed · ${fmtMoney(tour.grossRevenue)} total Boxscore!`);
-        pushFeed('@TouringData', 'Touring Data', `🎤 BOXSCORE WRAP: ${state.artist.name}'s "${tour.name}" finishes with ${fmtMoney(tour.grossRevenue)} gross across ${tour.totalShows} sold shows!`, Math.round(tour.totalTicketsSold * 0.15) + 800);
-        state.industry.pastTours.unshift({ ...tour, finishedDate: d.toISOString() });
-        state.industry.activeTour = null;
-      }
-    }
+  const tourNameSnapshot = (tour || state.industry.pastTours[0])?.name || null;
+  if (allowTourShows && tour && tour.stage === 'active') {
+    runTourShowWeek(tour, d);
   }
 
   state.catalog.tracks.forEach(t => {
@@ -1800,7 +1845,7 @@ function closeTrackingWeek(d) {
     popDelta: state.artist.popularity - weekAcc.popStart,
     ticketsSold: weekAcc.ticketsSold,
     showsPlayed: weekAcc.showsPlayed,
-    tourName: (state.industry.activeTour || state.industry.pastTours[0])?.name || null,
+    tourName: (weekAcc.ticketsSold > 0 || weekAcc.showsPlayed > 0) ? tourNameSnapshot : null,
     topSongs,
     movements: [...hotMoves, ...bbMoves],
     newCerts: [...weekAcc.newCerts]
@@ -1898,6 +1943,76 @@ function openWeeklyRecapModal(recap) {
 
     <button class="btn" style="width:100%;" onclick="closeModal()">Continue Career →</button>
   `);
+}
+
+function getPredictedChartList(board) {
+  const daysElapsed = (new Date(state.meta.date).getDay() - 5 + 7) % 7;
+  if (daysElapsed === 0 || board === 'artist100') {
+    const baseList = board === 'bb200' ? state.industry.bb200 : board === 'global200' ? state.industry.global200 : board === 'artist100' ? state.industry.artist100 : state.industry.hot100;
+    return baseList.map(r => {
+      const predFactor = 0.97 + (((state.meta.week * 13 + (r.position || 1) * 7) % 7) / 100);
+      return board === 'bb200' || board === 'artist100' ? { ...r } : { ...r, pts: Math.round(r.pts * predFactor) };
+    });
+  }
+
+  const pace = 7 / daysElapsed;
+  if (board === 'bb200') {
+    const rows = state.industry.npcAlbums.map(a => ({
+      id: a.id, title: a.title, artist: a.artist,
+      units: Math.round(a.units * (0.97 + (((state.meta.week * 13 + (a.lastWeek || 1) * 7) % 7) / 100))),
+      isPlayer: false, lastWeek: a.lastWeek, peak: a.peak, woc: a.woc
+    }));
+    state.catalog.albums.filter(a => !isBillboard200Recurrent(a)).forEach(alb => {
+      const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
+      const paceStreams = Math.round(trks.reduce((s, t) => s + (t.weekStreams || 0), 0) * pace);
+      const paceSales = Math.round(trks.reduce((s, t) => s + (t.weekSales || 0), 0) * pace);
+      const projectedUnits = Math.round(paceStreams / 1250 + paceSales * 0.4 + (alb.weekUnits || 0) * 0.25);
+      if (projectedUnits >= 1500) {
+        rows.push({
+          id: alb.id, title: alb.title, artist: state.artist.name, units: projectedUnits,
+          physicalSales: alb.weekPhysicalSales || 0, isPlayer: true,
+          lastWeek: alb.lastWeekBB200, peak: alb.peakBB200 || 1, woc: alb.woc + 1
+        });
+      }
+    });
+    rows.sort((a, b) => b.units - a.units);
+    return rows.slice(0, 200).map((e, i) => ({ ...e, position: i + 1, peak: e.peak ? Math.min(e.peak, i + 1) : i + 1 }));
+  }
+
+  const hot = state.industry.npcTracks.map(n => {
+    const predFactor = 0.97 + (((state.meta.week * 13 + (n.lastWeek || 1) * 7) % 7) / 100);
+    return {
+      id: n.id, title: n.title, artist: n.artist, pts: Math.round(n.pts * predFactor),
+      streams: Math.round(n.streams * predFactor), sales: n.sales, radio: n.radio, mv: n.mv,
+      isPlayer: false, lastWeek: n.lastWeek, peak: n.peak,
+      gLastWeek: n.gLastWeek || n.lastWeek, gPeak: n.gPeak || n.peak, woc: n.woc
+    };
+  });
+
+  state.catalog.tracks.forEach(t => {
+    if (isHot100Recurrent(t)) return;
+    const projectedStreams = t.weekStreams > 0 ? Math.round(t.weekStreams * pace) : (t.lastClosedWeekStreams || 0);
+    const metrics = getHot100TrackMetrics(t, projectedStreams);
+    if (metrics.pts >= 25) {
+      hot.push({
+        id: t.id, title: t.title, artist: state.artist.name, pts: metrics.pts,
+        streams: metrics.wStreams, sales: Math.round(metrics.wSales * pace),
+        radio: metrics.radioAudience, mv: metrics.mvViews,
+        streamingUnits: metrics.streamingUnits, videoUnits: metrics.videoUnits,
+        salesUnits: metrics.salesUnits, radioUnits: metrics.radioUnits,
+        campaignRadioAudience: metrics.campaignRadioAudience,
+        isPlayer: true, lastWeek: board === 'global200' ? t.lastWeekG200 : t.lastWeekHot100,
+        peak: board === 'global200' ? t.peakG200 : t.peakHot100, woc: t.woc + 1
+      });
+    }
+  });
+
+  if (board === 'global200') {
+    hot.sort((a, b) => b.streams - a.streams);
+    return hot.slice(0, 200).map((e, i) => ({ ...e, position: i + 1, peak: e.peak ? Math.min(e.peak, i + 1) : i + 1 }));
+  }
+  hot.sort((a, b) => b.pts - a.pts);
+  return hot.slice(0, 100).map((e, i) => ({ ...e, position: i + 1, peak: e.peak ? Math.min(e.peak, i + 1) : i + 1 }));
 }
 
 function computeAllCharts(isInit) {
@@ -2062,7 +2177,10 @@ function calcLiveQualityRange() {
   const base = state.artist.skills.songwriting * 0.45 + state.artist.skills.vocals * 0.35 + prod.bonus + sup.bonus + wr.bonus;
   const minQ = Math.max(sup.floor, clamp(Math.round(base - 5), 22, 100));
   const maxQ = clamp(Math.round(base + 7), minQ, 100);
-  return { minQ, maxQ, cost: prod.cost + sup.fee + wr.fee, energy: prod.energy };
+  const batchCount = studioState.mode === 'batch'
+    ? Math.max(1, Math.min(20, (studioState.batchText || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).length))
+    : 1;
+  return { minQ, maxQ, cost: prod.cost * batchCount + sup.fee + wr.fee, energy: prod.energy, batchCount };
 }
 
 function recordStudio() {
@@ -2073,13 +2191,14 @@ function recordStudio() {
 
   let titles = [];
   if (studioState.mode === 'single') {
-    const t = document.getElementById('trkTitleInput').value.trim();
+    const t = (document.getElementById('trkTitleInput')?.value ?? studioState.title).trim();
     if (!t) return showToast('Enter a track title!');
     const safeMins = clamp(Number(studioState.mins) || 3, 1, 9);
     const safeSecs = clamp(Number(studioState.secs) || 0, 0, 59);
     titles = [{ title: t, secs: safeMins * 60 + safeSecs }];
   } else {
-    const lines = document.getElementById('batchInput').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    const rawBatch = document.getElementById('batchInput')?.value ?? studioState.batchText;
+    const lines = rawBatch.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
     if (!lines.length) return showToast('Enter at least 1 track line.');
     titles = lines.slice(0, 20).map(l => {
       const m = l.match(/^(.+?)\s*[-–]\s*(\d+):(\d{2})$/);
@@ -2095,17 +2214,21 @@ function recordStudio() {
   state.artist.cash -= totalCost;
   if (state.meta.difficulty !== 'Sandbox') state.artist.energy = clamp(state.artist.energy - totalEnergy, -100, 100);
 
-  titles.forEach(item => {
+  const recorded = titles.map(item => {
     const q = clamp(Math.round(rand(calc.minQ, calc.maxQ + 1)), sup.floor, 100);
-    state.catalog.unreleased.unshift({
-      id: 'u_' + Date.now() + Math.random().toString(16).slice(2, 6),
+    return {
+      id: uid('u_'),
       title: item.title, genre: studioState.genre, theme: studioState.theme, duration: item.secs,
       quality: q, producer: sup.name, prodTier: prod.name,
       coverUrl: studioState.mode === 'single' ? (studioState.pendingCoverUrl || '') : '',
       coverColor: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)]
-    });
+    };
   });
+  state.catalog.unreleased.unshift(...recorded);
+
   studioState.pendingCoverUrl = '';
+  if (studioState.mode === 'single') studioState.title = '';
+  else studioState.batchText = '';
 
   saveCurrentSlot(); renderAll();
   showToast(`Recorded ${titles.length} track(s)! Added to Vault.`);
@@ -2219,7 +2342,7 @@ function executeRelease() {
 
   if (mode === 'presave') {
     state.catalog.preSaves.push({
-      id: 'ps_' + Date.now(), format, title: format === 'Single' ? picked[0].title : albTitle,
+      id: uid('ps_'), format, title: format === 'Single' ? picked[0].title : albTitle,
       eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder,
       releaseDate: scheduledReleaseDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500),
       launchBoost: 0, promos: {}
@@ -2249,7 +2372,7 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
 
   let albumId = null;
   if (format === 'Album') {
-    albumId = 'alb_' + Date.now();
+    albumId = uid('alb_');
     const avgQ = Math.round(tracks.reduce((s, t) => s + t.quality, 0) / tracks.length);
     state.catalog.albums.unshift({
       id: albumId, title, eraName, coverUrl, coverColor: tracks[0].coverColor,
@@ -2269,25 +2392,24 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
     state.industry.labelContract.singlesDone += 1;
   }
 
-  tracks.forEach((t, idx) => {
-    state.catalog.tracks.unshift({
-      id: t.id, title: t.title, type: format === 'Single' ? 'Single' : 'Album Track',
-      albumId, albumTitle: format === 'Album' ? title : null,
-      eraName, coverUrl: coverUrl || t.coverUrl || '', coverColor: t.coverColor, quality: t.quality, genre: t.genre || state.artist.genre, duration: t.duration || 195,
-      releaseDate: state.meta.date, releaseWeek: state.meta.week,
-      ownsMasters, releasedUnder, contractSplit, mastersSold: false,
-      todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
-      weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
-      platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0, tidal: 0, deezer: 0, soundcloud: 0 },
-      distributionWeeks: 0,
-      woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
-      peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
-      visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
-      firstWeekStreamBoost: preSaveLaunchBoost,
-      firstWeekSalesBoost: Math.min(0.4, preSaveLaunchBoost * 0.6),
-      mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult
-    });
-  });
+  const newTracks = tracks.map((t, idx) => ({
+    id: t.id, title: t.title, type: format === 'Single' ? 'Single' : 'Album Track',
+    albumId, albumTitle: format === 'Album' ? title : null,
+    eraName, coverUrl: coverUrl || t.coverUrl || '', coverColor: t.coverColor, quality: t.quality, genre: t.genre || state.artist.genre, duration: t.duration || 195,
+    releaseDate: state.meta.date, releaseWeek: state.meta.week,
+    ownsMasters, releasedUnder, contractSplit, mastersSold: false,
+    todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
+    weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
+    platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0, tidal: 0, deezer: 0, soundcloud: 0 },
+    distributionWeeks: 0,
+    woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
+    peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
+    visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
+    firstWeekStreamBoost: preSaveLaunchBoost,
+    firstWeekSalesBoost: Math.min(0.4, preSaveLaunchBoost * 0.6),
+    mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult
+  }));
+  state.catalog.tracks.unshift(...newTracks);
 
   addCareerLog(`Released ${format}: ${title}`, `Via ${releasedUnder} (${ownsMasters ? 'Masters Owned' : 'Label-Owned Masters'}).`);
   pushFeed('@PopBase', 'Pop Base', `🚨 OUT NOW: ${state.artist.name} released "${title}" via ${releasedUnder}!`, Math.round(state.artist.fans * 0.14) + 180);
@@ -2347,22 +2469,25 @@ function startTourPresale(tierId) {
   if (state.artist.popularity < tier.minPop) return showToast(`Requires Popularity ${tier.minPop}/100.`);
   if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)} production setup fee.`);
 
-  const tourName = document.getElementById('tourNameInput').value.trim() || `${state.meta.eraName} Tour`;
-  const shows = clamp(parseInt(document.getElementById('tourShowsInput').value, 10) || tier.showsMin, tier.showsMin, tier.showsMax);
+  const tourName = (document.getElementById('tourNameInput')?.value || '').trim() || `${state.meta.eraName} Tour`;
+  const rawShows = parseInt(document.getElementById('tourShowsInput')?.value, 10) || tier.showsMin;
+  const shows = clamp(rawShows, tier.showsMin, tier.showsMax);
 
   state.artist.cash -= tier.cost;
   state.industry.activeTour = {
-    id: 'tour_' + Date.now(), name: tourName, tierId: tier.id, tierName: tier.name,
+    id: uid('tour_'), name: tourName, tierId: tier.id, tierName: tier.name,
     stage: 'presale', presaleDaysLeft: 7,
     totalShows: shows, showsCompleted: 0,
     ticketPrice: tier.price, capacityPerShow: tier.cap, merchPerTicket: tier.merchPerTicket,
-    ticketsSoldPresale: 0, totalTicketsSold: 0, grossRevenue: 0, socialBoost: 15, lastShowGross: 0
+    ticketsSoldPresale: 0, totalTicketsSold: 0,
+    ticketRev: 0, merchRev: 0, grossRevenue: 0,
+    socialBoost: 15, lastShowGross: 0, canceled: false
   };
   state.artist.hype = clamp(state.artist.hype + 14, 0, 100);
   addCareerLog(`Pre-Sale Started: ${tourName}`, `${shows}-date ${tier.name} opened for Ticketmaster Pre-Sale!`);
   pushFeed('@Ticketmaster', 'Ticketmaster', `🎟️ PRESALE LIVE: Register now for ${state.artist.name}'s "${tourName}" (${shows} dates)!`, Math.round(state.artist.fans * 0.18) + 300);
   saveCurrentSlot(); renderAll();
-  showToast(`🎟️ "${tourName}" Pre-Sale is LIVE! Post on Socials to spike ticket sales!`);
+  showToast(`🎟️ "${tourName}" Pre-Sale is LIVE!${rawShows !== shows ? ` (adjusted to ${shows} shows)` : ''}`);
 }
 
 function kickoffTourNow() {
@@ -2373,6 +2498,18 @@ function kickoffTourNow() {
   addCareerLog(`Tour Kickoff: ${t.name}`, `Opened General Sale with ${fmtInt(t.ticketsSoldPresale)} pre-sale tickets sold!`);
   saveCurrentSlot(); renderAll();
   showToast(`🎤 ${t.name} General Sale & Tour Kickoff is LIVE!`);
+}
+
+function cancelTour() {
+  const t = state.industry.activeTour;
+  if (!t) return;
+  if (!confirm(`Cancel "${t.name}"? Already earned revenue stays, but remaining shows will be canceled.`)) return;
+  state.industry.pastTours.unshift({ ...t, canceled: true, finishedDate: state.meta.date });
+  state.industry.activeTour = null;
+  addCareerLog(`Tour Canceled: ${t.name}`, `Canceled after ${t.showsCompleted}/${t.totalShows} shows (${fmtMoney(t.grossRevenue)} gross).`);
+  pushFeed('@TouringData', 'Touring Data', `⚠️ TOUR UPDATE: ${state.artist.name} canceled the remaining dates of "${t.name}".`, Math.round(state.artist.fans * 0.08) + 200);
+  saveCurrentSlot(); renderAll();
+  showToast(`Canceled "${t.name}".`);
 }
 
 // ============================================================
@@ -2391,11 +2528,13 @@ function shootMV(trackId, tierId) {
   trk.hasMV = true;
   trk.mvBoost += tier.boost;
   trk.visBoost += Math.round(tier.boost * 0.45);
-  if (state.industry.labelContract) state.industry.labelContract.mvsDone += 1;
+  if (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name) {
+    state.industry.labelContract.mvsDone += 1;
+  }
 
   const debutViews = Math.round((12000 + state.artist.fans * 1.5 + state.artist.popularity * 3000) * (tier.boost / 40) * rand(0.9, 1.25));
   state.industry.videos.unshift({
-    id: 'mv_' + Date.now(), trackId: trk.id, title: `${state.artist.name} - ${trk.title} (Official Music Video)`,
+    id: uid('mv_'), trackId: trk.id, title: `${state.artist.name} - ${trk.title} (Official Music Video)`,
     tier: tier.name, dailyViews: Math.round(debutViews * 0.35), weekViews: debutViews, totalViews: debutViews,
     duration: fmtDur(trk.duration)
   });
@@ -2656,7 +2795,7 @@ function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = nu
   const labelMultiplier = getRadioLabelMultiplier();
   const formatFit = getRadioFormatFit(track.genre || state.artist.genre, format.id);
   state.industry.radioCampaigns.push({
-    id: 'radio_' + Date.now(), targetType: 'track', targetId: trackId, parentAlbumId, title,
+    id: uid('radio_'), targetType: 'track', targetId: trackId, parentAlbumId, title,
     tierId: tier.id, tierName: tier.name, formatId: format.id, formatName: format.name,
     formatFit, labelMultiplier, maxAudience: tier.maxAudience,
     audience: 0, spins: 0, phase: 'Scheduled', weeksActive: 0,
@@ -3037,7 +3176,7 @@ function releaseRosterProject(idx, format) {
   if (!title) return showToast('Enter a release title.');
   artist.releases ||= [];
   artist.releases.unshift({
-    id: `roster_release_${Date.now()}`, title, format, releaseDate: state.meta.date, totalStreams: 0
+    id: uid('roster_release_'), title, format, releaseDate: state.meta.date, totalStreams: 0
   });
   addCareerLog(`${artist.name} Released ${format}: ${title}`, `Released under ${ownedLabel.name}.`);
   closeModal(); saveCurrentSlot(); renderAll();
@@ -3207,7 +3346,7 @@ function renderPreSaveCampaigns() {
 function renderHome() {
   const a = state.artist;
   const lead = state.catalog.tracks[0];
-  const rival = state.industry.hot100[0] || { title: 'Mirage Avenue', artist: 'Kairo', pts: 4200 };
+  const rival = state.industry.hot100.find(e => !e.isPlayer) || { title: 'Mirage Avenue', artist: 'Kairo', pts: 4200 };
   const yourChart = state.industry.hot100.find(e => e.isPlayer);
   const tour = state.industry.activeTour;
 
@@ -3337,7 +3476,7 @@ function renderStudio() {
       <div class="grid-3">
         <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">LIVE QUALITY METER</span><strong class="mono" style="font-size:1.2rem; color:var(--green);">${calc.minQ}–${calc.maxQ} / 100</strong></div>
         <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">ARTIST ENERGY</span><strong class="mono" style="font-size:1.2rem;">${state.artist.energy}%</strong></div>
-        <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">SESSION COST</span><strong class="mono" style="font-size:1.2rem; color:var(--accent);">${fmtMoney(calc.cost)}</strong></div>
+        <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">SESSION COST${studioState.mode === 'batch' ? ` (${calc.batchCount} TRACKS)` : ''}</span><strong id="studioCostVal" class="mono" style="font-size:1.2rem; color:var(--accent);">${fmtMoney(calc.cost)}</strong></div>
       </div>
     </div>
 
@@ -3346,1152 +3485,4 @@ function renderStudio() {
         <div class="card-hd">
           <h3>Write & Record Song</h3>
           <div class="pill-tabs">
-            <button class="pill-tab ${studioState.mode === 'single' ? 'active' : ''}" onclick="studioState.mode='single'; renderAll();">Single Track</button>
-            <button class="pill-tab ${studioState.mode === 'batch' ? 'active' : ''}" onclick="studioState.mode='batch'; renderAll();">Batch (Per Line)</button>
-          </div>
-        </div>
-        ${studioState.mode === 'single' ? `
-          <div style="margin-bottom:12px;">
-            <label>Import From Spotify Link (Optional)</label>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <input id="spStudioLink" placeholder="https://open.spotify.com/track/..." />
-              <button type="button" class="btn btn-ghost btn-sm" onclick="importSpotifyToStudio()">Import</button>
-              <span id="spStudioPreview">${studioState.pendingCoverUrl ? `<img src="${esc(studioState.pendingCoverUrl)}" style="width:42px;height:42px;border-radius:6px;object-fit:cover;">` : ''}</span>
-            </div>
-          </div>
-          <div style="margin-bottom:12px;"><label>Track Title</label><input id="trkTitleInput" placeholder="e.g., Midnight Neon" /></div>
-        ` : `<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label><textarea id="batchInput" rows="4" placeholder="Midnight Neon - 3:18&#10;Velvet Sky - 2:54"></textarea></div>`}
-        <div class="grid-3" style="margin-bottom:14px;">
-          <div><label>Genre</label><select onchange="studioState.genre=this.value">${['Pop','Hip-Hop/Rap','R&B','Indie/Alt','Latin','K-Pop','Country'].map(g => `<option ${studioState.genre===g?'selected':''}>${g}</option>`).join('')}</select></div>
-          <div><label>Theme</label><select onchange="studioState.theme=this.value">${['Standard','Love / Romance','Club Anthem','Heartbreak','Diss Track'].map(t => `<option ${studioState.theme===t?'selected':''}>${t}</option>`).join('')}</select></div>
-          <div><label>Duration</label><div style="display:flex; gap:6px;"><input type="number" min="1" max="9" value="${studioState.mins}" onchange="studioState.mins=Number(this.value)" /><input type="number" min="0" max="59" value="${studioState.secs}" onchange="studioState.secs=Number(this.value)" /></div></div>
-        </div>
-        <label>Production Investment</label>
-        <div class="opt-grid" style="margin-bottom:14px;">
-          ${PROD_TIERS.map(p => `<button class="opt-card ${studioState.prodId === p.id ? 'selected' : ''}" onclick="studioState.prodId='${p.id}'; renderAll();"><div style="display:flex; justify-content:space-between;"><strong>${p.name}</strong><span class="mono" style="color:var(--accent);">${fmtMoney(p.cost)}</span></div><div class="muted" style="font-size:0.74rem; margin-top:4px;">-${p.energy}% Energy · +${p.bonus} Qual</div></button>`).join('')}
-        </div>
-        <label>Super Producer (Optional)</label>
-        <div class="opt-grid" style="margin-bottom:14px;">
-          ${SUPER_PRODUCERS.map(s => `<button class="opt-card ${studioState.superProdId === s.id ? 'selected' : ''}" onclick="studioState.superProdId='${s.id}'; renderAll();"><div style="display:flex; justify-content:space-between;"><strong>${s.name}</strong><span class="mono" style="color:var(--accent);">${fmtMoney(s.fee)}</span></div><div class="muted" style="font-size:0.74rem; margin-top:4px;">Floor ${s.floor}+ · +${s.bonus} Qual</div></button>`).join('')}
-        </div>
-        <label>Songwriters & Lyric Room</label>
-        <div class="opt-grid" style="margin-bottom:16px;">
-          ${SONGWRITERS.map(w => `<button class="opt-card ${studioState.writerId === w.id ? 'selected' : ''}" onclick="studioState.writerId='${w.id}'; renderAll();"><div style="display:flex; justify-content:space-between;"><strong>${w.name}</strong><span class="mono" style="color:var(--accent);">${fmtMoney(w.fee)}</span></div><div class="muted" style="font-size:0.74rem; margin-top:4px;">+${w.bonus} Qual</div></button>`).join('')}
-        </div>
-        <button class="btn" style="width:100%;" onclick="recordStudio()">Record Track(s)</button>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:16px;">
-        <div class="card">
-          <div class="card-hd"><h3>Train Skills</h3><button class="btn btn-ghost btn-sm" onclick="restArtist()">😴 Rest (+35%)</button></div>
-          <div class="list-stack">
-            ${['vocals','songwriting','charisma'].map(sk => `<div class="list-row"><div><strong style="text-transform:capitalize;">${sk}</strong><div class="muted mono">${state.artist.skills[sk]}/100</div></div><button class="btn btn-ghost btn-sm" onclick="trainSkill('${sk}')">Train ($1.2K)</button></div>`).join('')}
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-hd"><h3>Unreleased Vault</h3><span class="badge">${state.catalog.unreleased.length} tracks</span></div>
-          <div class="list-stack" style="max-height:360px; overflow-y:auto;">
-            ${state.catalog.unreleased.length === 0 ? `<p class="muted">No unreleased tracks yet.</p>` : state.catalog.unreleased.map(u => `<div class="list-row"><div><strong>${esc(u.title)}</strong><div class="muted" style="font-size:0.76rem;">${esc(u.producer)} · Q: <span class="mono" style="color:var(--green);">${u.quality}</span></div></div><button class="btn btn-sm" onclick="openReleaseModal('${u.id}')">Release</button></div>`).join('')}
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function renderRadio() {
-  const singles = state.catalog.tracks.filter(t => t.type === 'Single');
-  const albums = state.catalog.albums;
-  const campaigns = state.industry.radioCampaigns || [];
-  const activeFor = (type, id) => campaigns.find(c => c.remainingWeeks > 0 &&
-    (type === 'album' ? c.parentAlbumId === id : c.targetType === 'track' && c.targetId === id)
-  );
-
-  const campaignCard = (type, id, title, subtitle, albumTracks = []) => {
-    const active = activeFor(type, id);
-    const activeSubtitle = active
-      ? `${type === 'album' ? ` · Lead single: ${active.title}` : ''} · ${active.formatName} · ${active.phase}`
-      : '';
-    const leadTrack = type === 'album' ? albumTracks[0] : state.catalog.tracks.find(t => t.id === id);
-    const recommendedFormat = getRecommendedRadioFormat(leadTrack?.genre || state.artist.genre);
-    const formatSelectId = `radioFormat_${type}_${id}`;
-    return `
-      <div class="list-row">
-        <div>
-          <strong>${esc(title)}</strong>
-          <div class="muted" style="font-size:0.76rem;">${esc(subtitle)}${active ? `${activeSubtitle} · ${active.tierName} · ${active.remainingWeeks} weeks left` : ''}</div>
-        </div>
-        ${active ? `
-          <span class="badge badge-green">${fmtCompact(active.audience)} audience · ${fmtCompact(active.spins)} spins/wk</span>
-        ` : `
-          <div>
-            <select id="${formatSelectId}" aria-label="Radio format for ${esc(title)}" style="margin-bottom:8px;">
-              ${RADIO_FORMATS.map(f => `<option value="${f.id}" ${f.id === recommendedFormat ? 'selected' : ''}>${esc(f.name)} · ${Math.round(getRadioFormatFit(leadTrack?.genre || state.artist.genre, f.id) * 100)}% fit</option>`).join('')}
-            </select>
-            ${type === 'album' ? `<select id="radioLead_${id}" aria-label="Lead single for ${esc(title)}" style="margin-bottom:8px;" onchange="updateLeadRadioFormat('${id}')" ${albumTracks.length ? '' : 'disabled'}>
-              ${albumTracks.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
-            </select>` : ''}
-            <div class="pill-tabs">
-            ${RADIO_TIERS.map(tier => `
-              <button class="btn btn-sm ${tier.id === 'top40' ? '' : 'btn-ghost'}"
-                onclick="${type === 'album'
-                  ? `startRadioCampaign(document.getElementById('radioLead_${id}').value,'${tier.id}','${id}',document.getElementById('${formatSelectId}').value)`
-                  : `startRadioCampaign('${id}','${tier.id}',null,document.getElementById('${formatSelectId}').value)`}"
-                ${state.artist.cash < tier.cost || (type === 'album' && !albumTracks.length) ? 'disabled' : ''}>
-                ${esc(tier.name)} · ${fmtMoney(tier.cost)} · up to ${fmtCompact(tier.maxAudience)}
-              </button>
-            `).join('')}
-            </div>
-          </div>
-        `}
-      </div>
-    `;
-  };
-
-  return `
-    <div class="card" style="background:linear-gradient(120deg, var(--surface) 40%, rgba(236,72,153,0.12));">
-      <div class="card-hd" style="margin-bottom:0;">
-        <div>
-          <div class="badge badge-accent" style="margin-bottom:6px;">RADIO PROMOTION</div>
-          <h2>Radio Servicing</h2>
-          <div class="muted" style="font-size:0.84rem;">Choose a station format that fits the track. Radio reach ramps up, peaks, then fades; stronger label support increases campaign audience.</div>
-        </div>
-        <div class="kpi" style="min-width:180px;"><div class="lbl">Active Reach</div><div class="val mono">${fmtCompact(campaigns.reduce((sum, c) => sum + c.audience, 0))}</div><div class="sub">weekly radio audience · Label ×${getRadioLabelMultiplier().toFixed(2)}</div></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-hd"><h3>Singles</h3><span class="badge">${singles.length} released</span></div>
-        <div class="list-stack" style="max-height:420px; overflow-y:auto;">
-          ${singles.length ? singles.map(t => campaignCard('track', t.id, t.title, `Single · ${t.quality}/100 quality · ${fmtCompact(t.totalStreams)} streams`)).join('') : '<p class="muted">Release a single from the Studio first.</p>'}
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-hd"><h3>Albums</h3><span class="badge">${albums.length} released</span></div>
-        <div class="list-stack" style="max-height:420px; overflow-y:auto;">
-          ${albums.length ? albums.map(a => {
-            const albumTracks = state.catalog.tracks.filter(t => t.albumId === a.id);
-            return campaignCard('album', a.id, a.title, `Album · ${a.trackCount} tracks · ${fmtCompact(a.totalUnits)} total units`, albumTracks);
-          }).join('') : '<p class="muted">Release an album from the Studio first.</p>'}
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-hd"><h3>Active Campaigns</h3><span class="muted mono">${campaigns.length} live</span></div>
-      ${campaigns.length ? `
-        <div class="list-stack">
-          ${campaigns.map(c => `
-            <div class="list-row">
-              <div><span class="badge ${c.parentAlbumId ? 'badge-accent' : 'badge-blue'}">${c.parentAlbumId ? 'ALBUM LEAD' : 'SINGLE'}</span> <strong style="margin-left:6px;">${esc(c.title)}</strong><div class="muted" style="font-size:0.76rem;margin-top:3px;">${esc(c.formatName)} · ${c.phase} · ${fmtCompact(c.spins)} spins · ${fmtCompact(c.audience)} audience</div></div>
-              <strong class="mono">Label ×${Number(c.labelMultiplier || 1).toFixed(2)} · ${c.remainingWeeks} weeks left</strong>
-            </div>
-          `).join('')}
-        </div>
-      ` : '<p class="muted">No radio campaigns active.</p>'}
-    </div>
-  `;
-}
-
-function renderCharts() {
-  const playerCharting = state.industry.hot100.filter(e => e.isPlayer);
-  const tickerText = playerCharting.length ? playerCharting.map(e => `#${e.position} ${esc(e.title)} (PK #${e.peak})`).join(' · ') : 'No active Hot 100 entries yet — release a track and advance to Friday!';
-
-  let bodyHtml = '';
-  if (chartSubTab === 'official' || chartSubTab === 'predictions') {
-    const isPred = chartSubTab === 'predictions';
-    const list = chartBoard === 'bb200' ? state.industry.bb200 : chartBoard === 'global200' ? state.industry.global200 : chartBoard === 'artist100' ? state.industry.artist100 : state.industry.hot100;
-    bodyHtml = `
-      <div class="card">
-        <div class="card-hd">
-          <div class="pill-tabs">${[['hot100','Hot 100'],['bb200','Billboard 200'],['global200','Global 200'],['artist100','Artist 100']].map(([id, nm]) => `<button class="pill-tab ${chartBoard === id ? 'active' : ''}" onclick="chartBoard='${id}'; renderAll();">${nm}</button>`).join('')}</div>
-          <span class="muted mono" style="font-size:0.78rem;">${list.length} entries · ${isPred ? 'Live Mid-Week Forecast (±3%)' : `Week of ${fmtDateStr(state.meta.date)}`}</span>
-        </div>
-        <div style="overflow:auto; max-height:70vh;">
-          <table>
-            <thead><tr><th>#</th>${chartBoard === 'artist100' ? '<th>Artist</th><th>Points</th>' : `<th>LW</th><th>Title / Artist</th><th>PK</th><th>WOC</th>${isPred ? '<th>Sales</th><th>Streams</th>' : ''}<th>${chartBoard === 'bb200' ? 'Units' : 'Points'}</th>`}</tr></thead>
-            <tbody>
-              ${list.map((r, i) => {
-                if (chartBoard === 'artist100') return `<tr class="${r.isPlayer ? 'you-row' : ''}"><td class="mono"><strong>${r.position}</strong></td><td><strong>${esc(r.artist)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''}</td><td class="mono">${fmtInt(r.pts)}</td></tr>`;
-                const diff = r.lastWeek ? r.lastWeek - r.position : null;
-                const move = diff === null ? `<span class="badge badge-accent">NEW</span>` : diff > 0 ? `<span style="color:var(--green);">▲${diff}</span>` : diff < 0 ? `<span style="color:var(--red);">▼${Math.abs(diff)}</span>` : '—';
-                const predFactor = 0.97 + (((state.meta.week * 13 + (r.position || 1) * 7) % 7) / 100);
-                const val = chartBoard === 'bb200' ? fmtInt(r.units) : fmtInt(isPred ? Math.round(r.pts * predFactor) : r.pts);
-                return `<tr class="clickable ${r.isPlayer ? 'you-row' : ''}" onclick="openChartBreakdown(${i})"><td class="mono"><strong>${r.position}</strong></td><td class="mono">${move}</td><td><strong>${esc(r.title)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''}<div class="muted" style="font-size:0.75rem;">${esc(r.artist)}</div></td><td class="mono">${r.peak}</td><td class="mono">${r.woc}</td>${isPred ? `<td class="mono">${fmtCompact(r.sales || 0)}</td><td class="mono">${fmtCompact(r.streams || 0)}</td>` : ''}<td class="mono"><strong>${val}</strong></td></tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  } else if (chartSubTab === 'presaves') {
-    bodyHtml = `<div class="card"><div class="card-hd"><h3>Top Global Pre-Saves</h3></div><div class="list-stack">${state.catalog.preSaves.length === 0 ? `<p class="muted">No scheduled Pre-Saves.</p>` : state.catalog.preSaves.map((ps, i) => `<div class="list-row"><div><span class="mono">#${i + 1}</span> <strong>${esc(ps.title)}</strong> <span class="badge">${ps.format}</span><div class="muted" style="font-size:0.75rem;">Drops ${fmtDateStr(ps.releaseDate)}</div></div><strong class="mono" style="color:var(--green);">${fmtCompact(ps.count)} pre-saves</strong></div>`).join('')}</div></div>`;
-  } else if (chartSubTab === 'yearend') {
-    const yeAll = [
-      ...state.industry.npcTracks.map(n => ({ title: n.title, artist: n.artist, ytd: n.ytdStreams || n.streams || 0, isPlayer: false })),
-      ...state.catalog.tracks.map(t => ({ title: t.title, artist: state.artist.name, ytd: t.ytdStreams || t.totalStreams || 0, isPlayer: true }))
-    ].filter(x => x.ytd > 0).sort((a, b) => b.ytd - a.ytd).slice(0, 100);
-    bodyHtml = `<div class="card"><div class="card-hd"><h3>Year-End Hot 100 · ${state.meta.year}</h3><span class="muted mono" style="font-size:0.78rem;">${yeAll.length} songs</span></div><div class="list-stack" style="max-height:70vh; overflow-y:auto;">${yeAll.map((r, i) => `<div class="list-row ${r.isPlayer ? 'you-row' : ''}"><div><strong class="mono" style="margin-right:10px;">#${i + 1}</strong> <strong>${esc(r.title)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''} <span class="muted">· ${esc(r.artist)}</span></div><span class="mono">${fmtCompact(r.ytd)} streams</span></div>`).join('')}</div></div>`;
-  } else {
-    const items = catalogFilter === 'albums' ? state.catalog.albums : catalogFilter === 'singles' ? state.catalog.tracks.filter(t => t.type === 'Single') : [...state.catalog.albums, ...state.catalog.tracks];
-    bodyHtml = `<div class="card"><div class="card-hd"><h3>Official Catalog (${items.length})</h3><div class="pill-tabs">${['all','singles','albums'].map(f => `<button class="pill-tab ${catalogFilter===f?'active':''}" onclick="catalogFilter='${f}'; renderAll();">${f.toUpperCase()}</button>`).join('')}</div></div><div class="list-stack">${items.length === 0 ? `<p class="muted">No releases yet.</p>` : items.map(it => { const units = Math.floor((it.totalStreams || 0) / 150) + (it.totalSales || 0); const cert = units >= 10000000 ? '💎 Diamond' : units >= 1000000 ? '💿 Platinum' : units >= 500000 ? '🥇 Gold' : ''; return `<div class="list-row"><div><strong>${esc(it.title)}</strong> <span class="badge">${it.type || 'Album'}</span> ${cert ? `<span class="badge badge-accent">${cert}</span>` : ''}<div class="muted" style="font-size:0.75rem;">Peak: ${it.peakHot100 ? '#' + it.peakHot100 : it.peakBB200 ? '#' + it.peakBB200 : '—'} · Q: ${it.quality}</div></div><div class="mono" style="text-align:right;"><div><strong>${fmtCompact(it.totalStreams || 0)}</strong> streams</div><div style="color:var(--green); font-size:0.78rem;">${fmtMoney(it.totalRev || Math.round((it.totalStreams || 0)*0.0038 + (it.totalSales || 0)*0.72))}</div></div></div>`; }).join('')}</div></div>`;
-  }
-
-  return `<div class="ticker mono"><span class="badge badge-accent">LIVE</span><span>${tickerText}</span></div><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;"><h2>Charts & Predictions</h2><div class="pill-tabs">${[['official','Official Billboard'],['predictions','Predictions'],['presaves','Top Pre-Saves'],['yearend','Year-End'],['catalog','My Catalog']].map(([id, nm]) => `<button class="pill-tab ${chartSubTab===id?'active':''}" onclick="chartSubTab='${id}'; renderAll();">${nm}</button>`).join('')}</div></div>${bodyHtml}`;
-}
-
-function openChartBreakdown(index) {
-  const isAlbum = chartBoard === 'bb200';
-  const list = isAlbum ? state.industry.bb200 : chartBoard === 'global200' ? state.industry.global200 : state.industry.hot100;
-  const r = list[index];
-  if (!r) return;
-  openModal(`
-    <div class="badge badge-accent" style="margin-bottom:8px;">OFFICIAL BREAKDOWN · #${r.position}</div>
-    <h2>${esc(r.title)}</h2><p class="muted" style="margin-bottom:16px;">${esc(r.artist)} · Peak #${r.peak} · ${r.woc} week(s)</p>
-    ${isAlbum ? `
-      <div class="grid-2" style="gap:10px; margin-bottom:16px;">
-        <div class="list-row"><span>Weekly Units</span><strong class="mono">${fmtInt(r.units || 0)}</strong></div>
-        ${r.isPlayer ? `<div class="list-row"><span>Physical Sales</span><strong class="mono">${fmtInt(r.physicalSales || 0)}</strong></div>` : ''}
-        <div class="list-row"><span>Chart</span><strong class="mono">Billboard 200</strong></div>
-      </div>
-    ` : `
-      <div class="grid-2" style="gap:10px; margin-bottom:16px;">
-        <div class="list-row"><span>Streams</span><strong class="mono">${fmtCompact(r.streams || 0)}</strong></div>
-        <div class="list-row"><span>Pure Sales</span><strong class="mono">${fmtInt(r.sales || 0)}</strong></div>
-        <div class="list-row"><span>Radio Audience</span><strong class="mono">${fmtCompact(r.radio || 0)}</strong></div>
-        <div class="list-row"><span>YouTube MV</span><strong class="mono">${fmtCompact(r.mv || 0)} views</strong></div>
-        ${r.isPlayer ? `<div class="list-row"><span>Streaming Units</span><strong class="mono">${fmtInt(r.streamingUnits || 0)}</strong></div><div class="list-row"><span>Radio Units</span><strong class="mono">${fmtInt(r.radioUnits || 0)}</strong></div><div class="list-row"><span>Campaign Radio Audience</span><strong class="mono">${fmtCompact(r.campaignRadioAudience || 0)}</strong></div><div class="list-row"><span>Chart Weeks</span><strong class="mono">${r.woc}</strong></div>` : ''}
-      </div>
-    `}
-    <button class="btn" style="width:100%;" onclick="closeModal()">Close</button>
-  `);
-}
-
-// ============================================================
-// APPS ECOSYSTEM
-// ============================================================
-const APPS_LIST = [
-  { id: 'spotify', name: 'Spotify', cat: 'Streaming', icon: '🎧', bg: '#1db954', fg: '#04140a' },
-  { id: 'apple_music', name: 'Apple Music', cat: 'Streaming', icon: '', bg: 'linear-gradient(135deg,#fc3c44,#fa243c)', fg: '#ffffff' },
-  { id: 'tidal', name: 'Tidal', cat: 'Streaming', icon: '◆', bg: '#111827', fg: '#ffffff' },
-  { id: 'deezer', name: 'Deezer', cat: 'Streaming', icon: '▥', bg: '#312e81', fg: '#ffffff' },
-  { id: 'soundcloud', name: 'SoundCloud', cat: 'Streaming', icon: '☁️', bg: '#f97316', fg: '#ffffff' },
-  { id: 'youtube', name: 'YouTube', cat: 'Streaming', icon: '▶️', bg: '#ff0000', fg: '#ffffff' },
-  { id: 'tiktok', name: 'TikTok', cat: 'Social', icon: '🎵', bg: '#111827', fg: '#22d3ee' },
-  { id: 'instagram', name: 'Instagram', cat: 'Social', icon: '📸', bg: 'linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6)', fg: '#ffffff' },
-  { id: 'twitter', name: 'X (Twitter)', cat: 'Social', icon: '𝕏', bg: '#09090b', fg: '#ffffff' },
-  { id: 'discord', name: 'Discord', cat: 'Social', icon: '💬', bg: '#5865f2', fg: '#ffffff' },
-  { id: 'patreon', name: 'Patreon', cat: 'Social', icon: '⭐', bg: '#ff424d', fg: '#ffffff' },
-  { id: 'twitch', name: 'Twitch', cat: 'Social', icon: '🔴', bg: '#9146ff', fg: '#ffffff' },
-  { id: 'distribution', name: 'Distribution', cat: 'Career', icon: '📡', bg: '#0f766e', fg: '#ffffff' },
-  { id: 'merch_store', name: 'Merch Store', cat: 'Career', icon: '🛍️', bg: '#e6b85c', fg: '#09090d' },
-  { id: 'management', name: 'Management', cat: 'Career', icon: '🤝', bg: '#8b5cf6', fg: '#ffffff' },
-  { id: 'riaa', name: 'RIAA Plaques', cat: 'Career', icon: '🏆', bg: '#d9a51b', fg: '#17120a' },
-  { id: 'touring', name: 'Ticketmaster', cat: 'Career', icon: '🎟️', bg: '#026cdf', fg: '#ffffff' },
-  { id: 'labels', name: 'Labels', cat: 'Career', icon: '🏛️', bg: '#3b82f6', fg: '#ffffff' },
-  { id: 'ceo_label', name: 'CEO Label', cat: 'Career', icon: '👑', bg: '#e6b85c', fg: '#09090d' },
-  { id: 'critics', name: 'Metacritic', cat: 'Charts', icon: 'Ⓜ️', bg: '#10b981', fg: '#041b11' },
-  { id: 'awards', name: 'Awards', cat: 'Career', icon: '🏆', bg: '#f59e0b', fg: '#160d00' },
-  { id: 'security', name: 'Drive & Deep Web', cat: 'Career', icon: '🛡️', bg: '#6366f1', fg: '#ffffff' }
-];
-
-function renderAppsGrid() {
-  const shown = appsFilter === 'all' ? APPS_LIST : APPS_LIST.filter(a => a.cat.toLowerCase() === appsFilter);
-  const c = state.industry.labelContract;
-  return `
-    <div class="card" style="background:linear-gradient(120deg, var(--surface) 40%, rgba(59,130,246,0.12));">
-      <div class="card-hd" style="margin-bottom:0;">
-        <div>
-          <div class="badge badge-blue" style="margin-bottom:6px;">EXECUTIVE SUITE</div>
-          <h2>Music Industry Ecosystem & Apps</h2>
-          <div class="muted" style="font-size:0.84rem;">Active Deal: <strong>${c ? esc(c.name) : 'Independent'}</strong> · Touring: <strong>${state.industry.activeTour ? esc(state.industry.activeTour.name) : 'Off Road'}</strong></div>
-        </div>
-        <div class="pill-tabs">${['all','streaming','social','charts','career'].map(f => `<button class="pill-tab ${appsFilter===f?'active':''}" onclick="appsFilter='${f}'; renderAll();">${f.toUpperCase()}</button>`).join('')}</div>
-      </div>
-    </div>
-    <div class="apps-grid">
-      ${shown.map(app => `<button class="app-tile" onclick="activeAppId='${app.id}'; renderAll();"><div class="app-icon" style="background:${app.bg}; color:${app.fg};">${app.icon}</div><strong style="font-size:0.86rem;">${app.name}</strong><span class="muted" style="font-size:0.7rem;">${app.cat}</span></button>`).join('')}
-    </div>
-  `;
-}
-
-function renderSingleApp(id) {
-  const app = APPS_LIST.find(a => a.id === id);
-  const a = state.artist;
-  const topTracks = [...state.catalog.tracks].sort((x, y) => y.totalStreams - x.totalStreams);
-  const nowPlaying = state.catalog.tracks.find(t => t.id === playingTrackId) || topTracks[0] || null;
-  const tour = state.industry.activeTour;
-  let inner = '';
-
-  if (id === 'management') {
-    const management = state.industry.management;
-    const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
-    const monthKey = getManagementMonthKey();
-    const hireLocked = management.lastHiredMonth === monthKey;
-    const monthlyPitchesUsed = manager ? management.radioPitches : 0;
-    const monthlyDealsUsed = manager ? management.brandDeals : 0;
-    const activeCampaigns = state.industry.radioCampaigns || [];
-    inner = `
-      ${manager ? `
-        <div class="card" style="margin-bottom:16px; border-color:#8b5cf6;">
-          <div class="card-hd">
-            <div><span class="badge" style="background:#8b5cf6; color:#fff;">ACTIVE MANAGER</span><h3 style="margin-top:6px;">${manager.name}</h3></div>
-            <button class="btn btn-danger btn-sm" onclick="endManagerContract()">End Contract</button>
-          </div>
-          <div class="grid-3">
-            <div class="list-row"><span>Monthly Retainer</span><strong class="mono">${fmtMoney(manager.monthlyFee)}</strong></div>
-            <div class="list-row"><span>Radio Pitches</span><strong class="mono">${monthlyPitchesUsed}/${manager.radioPitches}</strong></div>
-            <div class="list-row"><span>Brand Deals</span><strong class="mono">${monthlyDealsUsed}/${manager.brandDeals}</strong></div>
-          </div>
-          <p class="muted" style="font-size:0.76rem; margin-top:10px;">Retainer renews at the start of each calendar month. If you cannot afford it, the contract ends.</p>
-        </div>
-      ` : ''}
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>${manager ? 'Manager Tiers' : 'Hire a Manager'}</h3><span class="muted">Monthly retainers · quotas reset each calendar month</span></div>
-        <div class="grid-2">
-          ${MANAGER_TIERS.map(t => `
-            <div class="card" style="padding:14px; background:var(--surface-2, rgba(255,255,255,0.025));">
-              <div class="badge badge-blue">${t.name}</div>
-              <div class="mono" style="font-size:1.15rem; font-weight:800; margin:8px 0;">${fmtMoney(t.monthlyFee)} / month</div>
-              <div class="muted" style="font-size:0.78rem; margin-bottom:12px;">${t.radioPitches} radio ${t.radioPitches === 1 ? 'pitch' : 'pitches'} · ${t.brandDeals} brand deals per month</div>
-              <button class="btn btn-sm" style="width:100%;" ${manager || hireLocked || a.cash < t.monthlyFee ? 'disabled' : ''} onclick="hireManager('${t.id}')">
-                ${manager?.id === t.id ? 'Current Manager' : hireLocked && !manager ? 'Available Next Month' : manager ? 'Already Managed' : `Hire (${fmtMoney(t.monthlyFee)})`}
-              </button>
-            </div>
-          `).join('')}
-        </div>
-        ${hireLocked && !manager ? `<p class="muted" style="font-size:0.76rem; margin-top:10px;">You have already hired or renewed a manager this month. You can hire again next month.</p>` : ''}
-      </div>
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>Radio Pitch Desk</h3><span class="muted">${manager ? `${manager.radioPitches - management.radioPitches} pitches left this month` : 'Requires a manager'}</span></div>
-        ${state.catalog.tracks.length === 0 ? `<p class="muted">Release a song before pitching it to radio.</p>` : `
-          <div class="list-stack">
-            ${state.catalog.tracks.map(t => {
-              const active = activeCampaigns.some(c => c.remainingWeeks > 0 && c.targetId === t.id);
-              const pitched = management.pitchedTrackIds.includes(t.id);
-              const pitchLocked = !manager || management.radioPitches >= manager.radioPitches || active || pitched;
-              const defaultFormat = getRecommendedRadioFormat(t.genre || a.genre);
-              return `<div class="list-row" style="gap:10px; flex-wrap:wrap;">
-                <div style="min-width:130px;"><strong>${esc(t.title)}</strong><div class="muted" style="font-size:0.72rem;">${active ? 'Radio campaign active' : pitched ? 'Pitched this month' : `${fmtCompact(t.totalStreams)} streams`}</div></div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; flex:1;">
-                  <select id="managerRadioTier_${t.id}" aria-label="Radio campaign package for ${esc(t.title)}" style="min-width:150px;">${RADIO_TIERS.map(r => `<option value="${r.id}">${r.name} · ${fmtMoney(r.cost)}</option>`).join('')}</select>
-                  <select id="managerRadioFormat_${t.id}" aria-label="Radio format for ${esc(t.title)}" style="min-width:130px;">${RADIO_FORMATS.map(f => `<option value="${f.id}" ${f.id === defaultFormat ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
-                  <button class="btn btn-sm" ${pitchLocked ? 'disabled' : ''} onclick="managerPitchRadio('${t.id}')">Pitch Song</button>
-                </div>
-              </div>`;
-            }).join('')}
-          </div>
-        `}
-        <p class="muted" style="font-size:0.76rem; margin-top:10px;">A successful pitch uses one monthly manager slot and starts the selected paid radio campaign.</p>
-      </div>
-      <div class="card">
-        <div class="card-hd"><h3>Brand Deals</h3><span class="muted">${manager ? `${manager.brandDeals - management.brandDeals} deals left this month` : 'Requires a manager'}</span></div>
-        <p class="muted" style="font-size:0.8rem; margin-bottom:12px;">Meet each brand’s popularity and monthly-listener requirements. Deal payouts rise with your popularity.</p>
-        ${management.activeBrandDeals.length ? `
-          <div class="card" style="margin-bottom:14px; padding:14px; background:var(--surface-2, rgba(255,255,255,0.025));">
-            <div class="card-hd"><h3>Active Partnerships</h3><span class="muted">Six monthly payments per deal</span></div>
-            <div class="list-stack">${management.activeBrandDeals.map(deal => `
-              <div class="list-row">
-                <div><strong>${esc(deal.brandName)}</strong><div class="muted" style="font-size:0.75rem;">${deal.paymentsMade}/6 paid · ${deal.paymentsRemaining} remaining · Next payment ${esc(deal.nextPaymentMonthKey)}</div></div>
-                <strong class="mono" style="color:var(--green);">${fmtMoney(deal.monthlyPayout)}/mo</strong>
-              </div>
-            `).join('')}</div>
-          </div>
-        ` : ''}
-        <div class="list-stack">
-          ${BRAND_DEALS.map(brand => {
-            const eligible = a.popularity >= brand.minPop && a.monthlyListeners >= brand.minListeners;
-            const signed = management.signedBrandIds.includes(brand.id);
-            const activeDeal = management.activeBrandDeals.find(deal => deal.brandId === brand.id);
-            const atLimit = manager && management.brandDeals >= manager.brandDeals;
-            const payout = getBrandDealPayout(brand);
-            const boost = getBrandDealBoost(brand);
-            const label = activeDeal ? `Active · ${fmtMoney(activeDeal.monthlyPayout)}/mo` : signed ? 'Signed This Month' : !eligible ? 'Requirements Not Met' : !manager ? 'Hire a Manager' : atLimit ? 'Monthly Limit Reached' : `Sign 6-Month Deal · ${fmtMoney(payout)}/mo`;
-            return `<div class="list-row" style="gap:12px; flex-wrap:wrap;">
-              <div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:0.75rem;">Requires Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} listeners · Signing: +${fmtCompact(boost.fans)} fans, +${fmtCompact(boost.listeners)} listeners, +${boost.popularity} pop</div></div>
-              <button class="btn btn-sm" ${!manager || !eligible || signed || !!activeDeal || atLimit ? 'disabled' : ''} onclick="signBrandDeal('${brand.id}')">${label}</button>
-            </div>`;
-          }).join('')}
-        </div>
-      </div>
-    `;
-  } else if (['tidal', 'deezer', 'soundcloud'].includes(id)) {
-    const platformTracks = [...topTracks].sort((x, y) => (y.platforms[id] || 0) - (x.platforms[id] || 0));
-    inner = `
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><div><h3>${app.name} Artist Dashboard</h3><span class="muted">${esc(a.name)} · ${esc(a.genre)}</span></div><span class="badge badge-green">DIGITAL DISTRIBUTION</span></div>
-        <p class="muted">Streams are simulated across all enabled platforms and contribute to your overall streaming performance.</p>
-      </div>
-      <div class="card">
-        <div class="card-hd"><h3>Top Songs</h3><span class="muted">${fmtCompact(platformTracks.reduce((sum, t) => sum + (t.platforms[id] || 0), 0))} total plays</span></div>
-        <div class="list-stack">${platformTracks.length === 0 ? `<p class="muted">Release music to start building plays.</p>` : platformTracks.map((t, i) => `
-          <div class="list-row"><div><strong>${i + 1}. ${esc(t.title)}</strong><div class="muted" style="font-size:0.76rem;">${esc(t.albumTitle || 'Single')} · ${fmtCompact(t.totalStreams)} all-platform streams</div></div><strong class="mono">${fmtCompact(t.platforms[id] || 0)} plays</strong></div>
-        `).join('')}</div>
-      </div>
-    `;
-  } else if (id === 'distribution') {
-    inner = `
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>Digital Distribution & Promotion</h3><span class="badge badge-blue">4-WEEK CAMPAIGN</span></div>
-        <p class="muted">Pay ${fmtMoney(DISTRIBUTION_PUSH_COST)} to boost one track's streaming discovery by 15% for four chart weeks. This affects streams across platforms, not radio audience.</p>
-      </div>
-      <div class="card"><div class="card-hd"><h3>Choose a Track</h3></div><div class="list-stack">
-        ${state.catalog.tracks.length === 0 ? `<p class="muted">Release a track before starting a distribution campaign.</p>` : state.catalog.tracks.map(t => `
-          <div class="list-row"><div><strong>${esc(t.title)}</strong><div class="muted" style="font-size:0.76rem;">${esc(t.albumTitle || 'Single')} · ${t.distributionWeeks > 0 ? `${t.distributionWeeks} chart weeks remaining` : 'No active campaign'}</div></div>
-            <button class="btn btn-sm" ${t.distributionWeeks > 0 || a.cash < DISTRIBUTION_PUSH_COST ? 'disabled' : ''} onclick="launchDistributionPush('${t.id}')">${t.distributionWeeks > 0 ? 'Campaign Active' : `Launch (${fmtMoney(DISTRIBUTION_PUSH_COST)})`}</button></div>
-        `).join('')}
-      </div></div>
-    `;
-  } else if (id === 'merch_store') {
-    const store = state.industry.merchStore;
-    const productRow = (product, album) => {
-      const key = getMerchProductKey(album?.id || null, product.id);
-      const item = store.products[key];
-      return `<div class="list-row" style="gap:12px; flex-wrap:wrap;">
-        <div style="min-width:150px; flex:1;"><strong>${product.name}</strong>${album ? `<div class="muted" style="font-size:0.76rem;">${esc(album.title)}</div>` : `<div class="muted" style="font-size:0.76rem;">Artist merchandise · not chart eligible</div>`}
-          ${item ? `<div class="muted mono" style="font-size:0.72rem;">${fmtInt(item.unitsSold || 0)} sold · ${fmtMoney(item.netProfit || 0)} net profit</div>` : ''}
-        </div>
-        ${item ? `<input aria-label="${product.name} price" type="number" min="${product.unitCost + 1}" max="500" step="1" value="${item.price}" style="max-width:110px;" onchange="setMerchProductPrice('${key}', this.value)" />` : ''}
-        <button class="btn ${item ? 'btn-ghost' : 'btn-sm'}" onclick="toggleMerchProduct('${album?.id || ''}','${product.id}')">${item ? 'Remove' : `Add to Store · ${fmtMoney(product.basePrice)}`}</button>
-      </div>`;
-    };
-    inner = `
-      <div class="grid-4" style="margin-bottom:16px;">
-        <div class="kpi"><div class="lbl">Last Week Sales</div><div class="val mono">${fmtMoney(store.lastWeekRevenue)}</div></div>
-        <div class="kpi"><div class="lbl">Last Week Units</div><div class="val mono">${fmtInt(store.lastWeekUnits)}</div></div>
-        <div class="kpi"><div class="lbl">Chart-Eligible Units</div><div class="val mono">${fmtInt(store.lastWeekChartUnits)}</div></div>
-        <div class="kpi"><div class="lbl">Lifetime Net Profit</div><div class="val mono">${fmtMoney(store.totalProfit)}</div></div>
-      </div>
-      <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Artist Merchandise</h3><span class="muted">Can boost tour merchandise revenue</span></div><div class="list-stack">${MERCH_PRODUCTS.filter(p => !p.chartEligible).map(p => productRow(p, null)).join('')}</div></div>
-      ${state.catalog.albums.map(album => `<div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>${esc(album.title)} Physical Editions</h3><span class="muted">${fmtInt(album.totalPhysicalSales || 0)} chart units sold</span></div><div class="list-stack">${MERCH_PRODUCTS.filter(p => p.chartEligible).map(p => productRow(p, album)).join('')}</div></div>`).join('')}
-      ${state.catalog.albums.length === 0 ? `<div class="card"><p class="muted">Release an album to sell CDs, vinyl, and cassettes as Billboard 200-eligible physical sales.</p></div>` : ''}
-    `;
-  } else if (id === 'spotify') {
-    const latest = state.catalog.tracks[0];
-    const artistRank = state.industry.artist100.find(e => e.isPlayer)?.position;
-    const discoItems = spDiscoFilter === 'albums'
-      ? state.catalog.albums
-      : spDiscoFilter === 'singles'
-        ? state.catalog.tracks.filter(t => t.type === 'Single')
-        : [...state.catalog.albums, ...state.catalog.tracks.filter(t => t.type === 'Single')];
-
-    inner = `
-      <div class="sp-shell">
-        <div class="sp-hero">
-          <div class="sp-portrait">${fbImg(a.photoUrl, a.name[0])}</div>
-          <div>
-            <div class="sp-verified"><span class="sp-check">✓</span> Verified Artist</div>
-            <h1 style="font-size:clamp(2rem,4vw,3.1rem); line-height:1.03; color:#fff; font-weight:900;">${esc(a.name)}</h1>
-            <div class="mono" style="color:#e4e4e7; font-size:0.9rem; margin-top:10px;">${fmtInt(a.monthlyListeners)} monthly listeners</div>
-          </div>
-        </div>
-
-        <div class="sp-controls">
-          <button class="sp-play" title="Play" onclick="playTrack('${latest ? latest.id : ''}','Spotify')">▶</button>
-          <button class="sp-follow ${spFollowing ? 'on' : ''}" onclick="spFollowing=!spFollowing; renderAll();">${spFollowing ? 'FOLLOWING' : 'FOLLOW'} · ${fmtCompact(a.fans)}</button>
-          <button class="sp-chip" onclick="shuffleArtist('Spotify')">🔀 Shuffle</button>
-          ${tour ? `<button class="btn btn-sm" style="background:#1ed760; color:#000; border-radius:99px;" onclick="openAppDirect('touring')">🎟️ On Tour (${tour.stage === 'presale' ? 'Pre-Sale' : 'Tickets'})</button>` : ''}
-        </div>
-
-        <div class="sp-body">
-          <div class="sp-two">
-            <div>
-              <h3 style="color:#fff; margin-bottom:12px;">Popular</h3>
-              ${topTracks.length === 0 ? `<p class="muted">No tracks released yet.</p>` : topTracks.slice(0, 6).map((t, i) => `
-                <div class="sp-track-row ${playingTrackId === t.id ? 'playing' : ''}" onclick="playTrack('${t.id}','Spotify')">
-                  <span class="mono muted" style="text-align:center;">${playingTrackId === t.id ? '♪' : i + 1}</span>
-                  <div class="cover-art" style="width:40px; height:40px; border-radius:4px; background:${t.coverColor}; color:#09090d;">${fbImg(t.coverUrl, t.title[0])}</div>
-                  <div style="min-width:0;">
-                    <div class="sp-t-name" style="font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.title)}</div>
-                    <div class="muted" style="font-size:0.72rem;">${t.certs.length ? t.certs[t.certs.length - 1] + ' · ' : ''}${t.currentHot100 ? 'Hot 100 #' + t.currentHot100 : esc(t.type)}</div>
-                  </div>
-                  <span class="mono muted" style="font-size:0.82rem;">${fmtInt(t.platforms.spotify)}</span>
-                  <button class="sp-like ${t.liked ? 'liked' : ''}" onclick="toggleLikeTrack('${t.id}', event)">${t.liked ? '♥' : '♡'}</button>
-                  <span class="mono muted" style="font-size:0.78rem; text-align:right;">${fmtDur(t.duration)}</span>
-                </div>
-              `).join('')}
-            </div>
-
-            <div style="display:flex; flex-direction:column; gap:16px;">
-              ${latest ? `
-                <div>
-                  <h3 style="color:#fff; margin-bottom:10px;">Artist Pick</h3>
-                  <div class="sp-pick" onclick="playTrack('${latest.id}','Spotify')">
-                    <div class="cover-art" style="width:68px; height:68px; border-radius:6px; background:${latest.coverColor}; color:#09090d;">${fbImg(latest.coverUrl, latest.title[0])}</div>
-                    <div style="min-width:0;">
-                      <div style="font-size:0.7rem; color:#1ed760; font-weight:700; margin-bottom:3px;">LATEST RELEASE</div>
-                      <div style="font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(latest.title)}</div>
-                      <div class="muted" style="font-size:0.74rem; margin-top:2px;">${esc(latest.eraName || state.meta.eraName)} · ${fmtCompact(latest.platforms.spotify)} streams</div>
-                    </div>
-                  </div>
-                </div>
-              ` : ''}
-
-              <div class="sp-about">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                  <div>
-                    <div style="font-weight:800; color:#fff; font-size:0.95rem;">About</div>
-                    <div class="mono" style="font-size:1.15rem; font-weight:800; color:#fff; margin-top:6px;">${fmtInt(a.monthlyListeners)}</div>
-                    <div class="muted" style="font-size:0.74rem;">monthly listeners</div>
-                  </div>
-                  ${artistRank ? `<span class="badge badge-blue">#${artistRank} in World</span>` : ''}
-                </div>
-                <div class="muted" style="font-size:0.78rem; margin-top:10px;">${esc(a.genre)} artist · ${esc(state.meta.eraName)} · ${fmtCompact(a.fans)} ${esc(a.fandom)}.</div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-              <h3 style="color:#fff;">Discography</h3>
-              <div style="display:flex; gap:6px;">
-                ${[['all','Popular'],['albums','Albums'],['singles','Singles']].map(([f, nm]) => `<button class="sp-chip ${spDiscoFilter === f ? 'active' : ''}" onclick="spDiscoFilter='${f}'; renderAll();">${nm}</button>`).join('')}
-              </div>
-            </div>
-            <div class="sp-disco-grid">
-              ${discoItems.length === 0 ? `<p class="muted" style="font-size:0.84rem;">No releases in this category yet.</p>` : discoItems.slice(0, 8).map(item => `
-                <div class="sp-card" onclick="${item.trackCount ? `playAlbum('${item.id}','Spotify')` : `playTrack('${item.id}','Spotify')`}">
-                  <div class="sp-card-art" style="background:${item.coverColor};">${fbImg(item.coverUrl, item.title[0])}</div>
-                  <div style="font-weight:700; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(item.title)}</div>
-                  <div class="muted" style="font-size:0.74rem; margin-top:3px;">${new Date(item.releaseDate).getFullYear()} · ${item.trackCount ? 'Album' : 'Single'}</div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-
-        ${nowPlaying ? `
-          <div class="sp-bar">
-            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-              <div class="cover-art" style="width:42px; height:42px; border-radius:4px; background:${nowPlaying.coverColor}; color:#09090d;">${fbImg(nowPlaying.coverUrl, nowPlaying.title[0])}</div>
-              <div style="min-width:0;">
-                <div style="font-size:0.84rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(nowPlaying.title)}</div>
-                <div class="muted" style="font-size:0.72rem;">${esc(a.name)}</div>
-              </div>
-              <button class="sp-like ${nowPlaying.liked ? 'liked' : ''}" onclick="toggleLikeTrack('${nowPlaying.id}', event)">${nowPlaying.liked ? '♥' : '♡'}</button>
-            </div>
-            <div style="display:flex; align-items:center; gap:10px;">
-              <span class="mono muted" style="font-size:0.72rem;">1:12</span>
-              <div style="width:120px; height:4px; background:rgba(255,255,255,0.2); border-radius:99px; overflow:hidden;"><div style="width:38%; height:100%; background:#1ed760;"></div></div>
-              <span class="mono muted" style="font-size:0.72rem;">${fmtDur(nowPlaying.duration)}</span>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    `;
-  } else if (id === 'apple_music') {
-    const latest = state.catalog.albums[0] || state.catalog.tracks[0];
-    const mvs = state.industry.videos || [];
-    inner = `
-      <div class="am-shell">
-        <div class="am-hero">
-          <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
-            <div class="am-avatar">${fbImg(a.photoUrl, a.name[0])}</div>
-            <div>
-              <div style="color:#ff4f64; font-size:0.74rem; font-weight:700; letter-spacing:0.06em;">APPLE MUSIC ARTIST</div>
-              <h1 style="font-size:clamp(1.9rem,3.6vw,2.6rem); color:#fff; font-weight:800;">${esc(a.name)}</h1>
-              <div class="muted" style="font-size:0.84rem; margin-top:4px;">${esc(a.genre)} · ${fmtCompact(a.fans)} Listeners · ${fmtCompact(a.monthlyListeners)} Monthly</div>
-            </div>
-          </div>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button class="am-btn" onclick="playTrack('${topTracks[0] ? topTracks[0].id : ''}','Apple Music')">▶ Play</button>
-            <button class="am-btn am-btn-soft" onclick="shuffleArtist('Apple Music')">🔀 Shuffle</button>
-          </div>
-        </div>
-
-        <div class="am-body">
-          ${latest ? `
-            <div>
-              <h3 style="color:#fff; margin-bottom:10px;">Latest Release</h3>
-              <div class="am-latest" onclick="${latest.trackCount ? `playAlbum('${latest.id}','Apple Music')` : `playTrack('${latest.id}','Apple Music')`}">
-                <div class="cover-art" style="width:94px; height:94px; border-radius:8px; background:${latest.coverColor}; color:#09090d;">${fbImg(latest.coverUrl, latest.title[0])}</div>
-                <div style="min-width:0;">
-                  <div class="muted" style="font-size:0.72rem; text-transform:uppercase;">${fmtDateStr(latest.releaseDate)}</div>
-                  <div style="font-weight:700; font-size:1.08rem; color:#fff; margin:3px 0;">${esc(latest.title)}</div>
-                  <div class="muted" style="font-size:0.76rem;">${latest.trackCount ? latest.trackCount + ' Songs · Album' : 'Single'}</div>
-                  <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
-                    <span class="am-badge">LOSSLESS</span><span class="am-badge">DOLBY ATMOS</span><span class="am-badge">APPLE DIGITAL MASTER</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ` : ''}
-
-          <div>
-            <h3 style="color:#fff; margin-bottom:10px;">Top Songs</h3>
-            ${topTracks.length === 0 ? `<p class="muted">No songs on Apple Music yet.</p>` : `
-              <div class="am-songs-grid">
-                ${topTracks.slice(0, 8).map((t, i) => `
-                  <div class="am-song-row ${playingTrackId === t.id ? 'playing' : ''}" onclick="playTrack('${t.id}','Apple Music')">
-                    <span class="am-star">${playingTrackId === t.id ? '♪' : i < 3 ? '★' : ''}</span>
-                    <div class="cover-art" style="width:42px; height:42px; border-radius:6px; background:${t.coverColor}; color:#09090d;">${fbImg(t.coverUrl, t.title[0])}</div>
-                    <div style="flex:1; min-width:0;">
-                      <div style="font-weight:600; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.title)}</div>
-                      <div class="muted" style="font-size:0.74rem;">${esc(t.albumTitle || 'Single')} · <span class="mono">${fmtCompact(t.platforms.apple)} plays</span></div>
-                    </div>
-                    <span class="am-badge">E</span>
-                    <span class="mono muted" style="font-size:0.72rem;">${fmtDur(t.duration)}</span>
-                  </div>
-                `).join('')}
-              </div>
-            `}
-          </div>
-
-          <div>
-            <h3 style="color:#fff; margin-bottom:10px;">Albums & Essentials</h3>
-            <div class="sp-disco-grid">
-              ${(state.catalog.albums.length ? state.catalog.albums : state.catalog.tracks).slice(0, 6).map(item => `
-                <div onclick="${item.trackCount ? `playAlbum('${item.id}','Apple Music')` : `playTrack('${item.id}','Apple Music')`}" style="cursor:pointer;">
-                  <div class="sp-card-art" style="background:${item.coverColor}; border-radius:10px;">${fbImg(item.coverUrl, item.title[0])}</div>
-                  <div style="font-weight:600; font-size:0.84rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(item.title)}</div>
-                  <div class="muted" style="font-size:0.72rem;">${new Date(item.releaseDate).getFullYear()} · ${item.trackCount ? 'Album' : 'Single'}</div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-
-          ${mvs.length ? `
-            <div>
-              <h3 style="color:#fff; margin-bottom:10px;">Music Videos</h3>
-              <div class="yt-grid">
-                ${mvs.slice(0, 4).map(v => `
-                  <div class="yt-card" style="background:#2c2c2e; cursor:pointer;" onclick="openAppDirect('youtube')">
-                    <div class="yt-thumb"><strong style="font-size:0.9rem;">${esc(v.title)}</strong><span class="yt-pill mono">${v.duration || '3:15'}</span></div>
-                    <div style="padding:10px;"><div class="muted mono" style="font-size:0.74rem;">${fmtCompact(v.totalViews)} views</div></div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          ` : ''}
-        </div>
-
-        ${nowPlaying ? `
-          <div class="am-bar">
-            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-              <div class="cover-art" style="width:38px; height:38px; border-radius:6px; background:${nowPlaying.coverColor}; color:#09090d;">${fbImg(nowPlaying.coverUrl, nowPlaying.title[0])}</div>
-              <div style="min-width:0;">
-                <div style="font-size:0.84rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(nowPlaying.title)}</div>
-                <div class="muted" style="font-size:0.72rem;">${esc(a.name)} · <span class="am-badge">LOSSLESS</span></div>
-              </div>
-            </div>
-            <div style="display:flex; align-items:center; gap:10px;">
-              <span class="mono muted" style="font-size:0.72rem;">0:54</span>
-              <div style="width:120px; height:4px; background:rgba(255,255,255,0.2); border-radius:99px; overflow:hidden;"><div style="width:30%; height:100%; background:#fa243c;"></div></div>
-              <span class="mono muted" style="font-size:0.72rem;">${fmtDur(nowPlaying.duration)}</span>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    `;
-  } else if (id === 'touring') {
-    inner = `
-      ${tour ? `
-        <div class="card" style="border-color:#026cdf; background:linear-gradient(120deg, #0b1629, var(--surface)); margin-bottom:16px;">
-          <div class="card-hd">
-            <div>
-              <span class="badge badge-blue">${tour.stage === 'presale' ? 'PRE-SALE ACTIVE' : 'ON TOUR NOW'}</span>
-              <h2 style="margin-top:6px;">${esc(tour.name)}</h2>
-              <div class="muted" style="font-size:0.82rem;">${esc(tour.tierName)} · ${tour.totalShows} Dates · ${fmtMoney(tour.ticketPrice)} avg ticket</div>
-            </div>
-            ${tour.stage === 'presale' ? `<button class="btn" style="background:#026cdf; color:#fff;" onclick="kickoffTourNow()">Open General Sale & Kick Off →</button>` : ''}
-          </div>
-          <div class="grid-4" style="margin-bottom:12px;">
-            <div class="kpi"><div class="lbl">Tickets Sold</div><div class="val mono">${fmtInt(tour.totalTicketsSold)}</div><div class="sub">${fmtInt(tour.totalShows * tour.capacityPerShow)} total cap</div></div>
-            <div class="kpi"><div class="lbl">Gross Boxscore</div><div class="val mono" style="color:var(--green);">${fmtMoney(tour.grossRevenue)}</div></div>
-            <div class="kpi"><div class="lbl">Shows Completed</div><div class="val mono">${tour.showsCompleted} / ${tour.totalShows}</div></div>
-            <div class="kpi"><div class="lbl">${tour.stage === 'presale' ? 'Pre-Sale Window' : 'Setlist Stream Boost'}</div><div class="val mono">${tour.stage === 'presale' ? tour.presaleDaysLeft + ' days' : '+22%'}</div></div>
-          </div>
-          ${tour.stage === 'presale' ? `<p class="muted" style="font-size:0.82rem;">💡 Tip: Post on <strong>TikTok, Instagram, or X</strong> right now while Pre-Sale is live to spike pre-sale ticket demand!</p>` : `<p class="muted" style="font-size:0.82rem;">🎤 Active tour boosts your catalog streams (+22%) and regional popularity every week!</p>`}
-        </div>
-      ` : `
-        <div class="card" style="margin-bottom:16px;">
-          <div class="card-hd"><h3>Book a Tour & Launch Ticketmaster Pre-Sale</h3><span class="muted">Interacts with Socials, Popularity & Spotify/Apple Streams</span></div>
-          <div class="grid-2" style="gap:12px; margin-bottom:16px;">
-            <div><label>Tour Name</label><input id="tourNameInput" value="${esc(state.meta.eraName)} World Tour" /></div>
-            <div><label>Number of Shows</label><input id="tourShowsInput" type="number" min="5" max="24" value="10" /></div>
-          </div>
-          <div class="grid-2">
-            ${TOUR_TIERS.map(t => {
-              const unlocked = state.artist.popularity >= t.minPop;
-              return `
-                <div class="list-row" style="flex-direction:column; align-items:flex-start;">
-                  <div style="display:flex; width:100%; justify-content:space-between;">
-                    <strong>${t.name}</strong>
-                    <span class="mono" style="color:var(--accent);">${fmtMoney(t.cost)}</span>
-                  </div>
-                  <div class="muted mono" style="font-size:0.75rem;">Cap: ${fmtInt(t.cap)}/show · Ticket: $${t.price} · Min Pop: ${t.minPop}</div>
-                  <button class="btn btn-sm" style="width:100%; background:#026cdf; color:#fff;" ${!unlocked ? 'disabled' : ''} onclick="startTourPresale('${t.id}')">
-                    ${unlocked ? 'Start Ticket Pre-Sale →' : `Locked (Need Pop ${t.minPop})`}
-                  </button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `}
-      <div class="card">
-        <div class="card-hd"><h3>Past Tours Boxscore (${state.industry.pastTours.length})</h3></div>
-        <div class="list-stack">
-          ${state.industry.pastTours.length === 0 ? `<p class="muted">No completed tours yet.</p>` : state.industry.pastTours.map(pt => `
-            <div class="list-row">
-              <div><strong>${esc(pt.name)}</strong> <span class="badge">${pt.tierName}</span><div class="muted" style="font-size:0.75rem;">${pt.totalShows} shows · ${fmtInt(pt.totalTicketsSold)} tickets</div></div>
-              <strong class="mono" style="color:var(--green);">${fmtMoney(pt.grossRevenue)}</strong>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
-  } else if (id === 'youtube') {
-    const eligible = state.catalog.tracks.filter(t => !t.hasMV);
-    inner = `
-      <div class="yt-shell">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.08);">
-          <div style="display:flex; align-items:center; gap:12px;">
-            <div class="avatar" style="width:48px; height:48px;">${fbImg(a.photoUrl, a.name[0])}</div>
-            <div><h2 style="color:#fff;">${esc(a.name)}VEVO</h2><div class="muted mono" style="font-size:0.78rem;">${fmtCompact(a.fans * 1.4)} subscribers · ${state.industry.videos.length} videos</div></div>
-          </div>
-        </div>
-        <div class="card" style="margin-bottom:18px; background:#181818;">
-          <div class="card-hd"><h3>Shoot Official Music Video</h3><span class="muted">Drives Views, Hype & Hot 100 Points</span></div>
-          <div class="list-stack">
-            ${eligible.length === 0 ? `<p class="muted">Release a song first (or all your songs already have videos).</p>` : eligible.map(t => `<div class="list-row"><div><strong>${esc(t.title)}</strong> <span class="muted">(Q:${t.quality})</span></div><div style="display:flex; gap:6px; flex-wrap:wrap;">${MV_TIERS.map(m => `<button class="btn btn-ghost btn-sm" onclick="shootMV('${t.id}','${m.id}')">${m.name} (${fmtMoney(m.cost)})</button>`).join('')}</div></div>`).join('')}
-          </div>
-        </div>
-        <div class="yt-grid">
-          ${state.industry.videos.map(v => `
-            <div class="yt-card">
-              <div class="yt-thumb"><strong style="font-size:0.95rem;">${esc(v.title)}</strong><span class="yt-pill mono">${v.duration || '3:15'}</span></div>
-              <div style="padding:12px;"><div style="font-weight:700; font-size:0.86rem;">${esc(v.title)}</div><div class="muted mono" style="font-size:0.75rem; margin-top:4px;">${fmtCompact(v.totalViews)} views · +${fmtCompact(v.dailyViews)}/day</div></div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
-  } else if (['tiktok', 'instagram', 'twitter', 'discord', 'patreon', 'twitch'].includes(id)) {
-    const cooled = state.industry.socialCooldowns[id] >= state.meta.week;
-    const community = state.industry.community;
-    const communityStat = id === 'discord'
-      ? `<div class="kpi"><div class="lbl">Community Members</div><div class="val mono">${fmtCompact(community.discordMembers)}</div></div>`
-      : id === 'patreon'
-        ? `<div class="kpi"><div class="lbl">Paid Members</div><div class="val mono">${fmtCompact(community.patreonMembers)}</div><div class="sub">${fmtMoney(community.patreonMembers * 5)} weekly estimate</div></div>`
-        : id === 'twitch'
-          ? `<div class="kpi"><div class="lbl">Live Streams</div><div class="val mono">${community.twitchStreams}</div></div>`
-          : '';
-    const action = id === 'twitch' ? 'Go Live' : id === 'discord' ? 'Post Community Update' : id === 'patreon' ? 'Post Member Update' : `Publish ${app.name} Post`;
-    inner = `
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>${app.name} Promo Studio</h3><span class="badge">${cooled ? 'Posted This Week' : 'Ready'}</span></div>
-        <p class="muted" style="margin-bottom:14px;">Boosts song visibility on charts${tour ? ` AND drives ticket sales for "${esc(tour.name)}"!` : '.'}</p>
-        <button class="btn" ${cooled ? 'disabled' : ''} onclick="postSocial('${id}')">${action} (8% Energy)</button>
-      </div>
-      ${communityStat ? `<div class="grid-3" style="margin-bottom:16px;">${communityStat}</div>` : ''}
-      ${id === 'tiktok' && state.industry.tiktokClips.length ? `
-        <div class="card" style="margin-bottom:16px;">
-          <div class="card-hd"><h3>Your TikTok Clips</h3></div>
-          <div class="tt-grid">
-            ${state.industry.tiktokClips.slice(0, 8).map(c => `<div class="tt-card"><div class="badge" style="width:fit-content;">TikTok</div><div><div style="font-weight:700; font-size:0.85rem; margin-bottom:6px;">${esc(c.caption)}</div><div class="mono" style="font-size:0.76rem; color:#22d3ee;">▶ ${fmtCompact(c.views)} · ♥ ${fmtCompact(c.likes)}</div></div></div>`).join('')}
-          </div>
-        </div>
-      ` : ''}
-      <div class="card">
-        <div class="card-hd"><h3>Live Timeline</h3></div>
-        <div class="list-stack">
-          ${state.industry.feed.slice(0, 12).map(f => `<div class="list-row" style="flex-direction:column; align-items:flex-start; gap:4px;"><div style="font-size:0.82rem;"><strong>${esc(f.name)}</strong> <span class="badge badge-blue" style="padding:1px 5px;">✓</span> <span class="muted">${esc(f.handle)}</span></div><div style="font-size:0.88rem;">${esc(f.text)}</div><div class="muted mono" style="font-size:0.74rem;">♥ ${fmtCompact(f.likes)}</div></div>`).join('')}
-        </div>
-      </div>
-    `;
-  } else if (id === 'riaa') {
-    const labelName = state.industry.labelContract?.name || (state.industry.ownedLabel ? state.industry.ownedLabel.name : 'Independent');
-    const discount = Math.round((1 - getRiaaCostMultiplier()) * 100);
-    const tracks = state.catalog.tracks;
-    inner = `
-      <div class="card" style="margin-bottom:16px; border-color:rgba(217,165,27,0.5); background:linear-gradient(120deg,var(--surface),rgba(217,165,27,0.06));">
-        <div class="card-hd"><div><span class="badge" style="background:#d9a51b;color:#17120a;">CERTIFICATION OFFICE</span><h3 style="margin-top:6px;">RIAA Gold, Platinum & Diamond</h3></div><span class="muted">${esc(labelName)} · ${discount}% label discount</span></div>
-        <p class="muted" style="font-size:0.8rem;">Tracks earn 1 unit per 150 streams or 1 sale. Eligible tracks must be submitted and paid for to receive a plaque.</p>
-        <div class="grid-3">
-          ${RIAA_TIERS.map(tier => `<div class="list-row"><span>${tier.icon} ${tier.name} · ${fmtCompact(tier.units)} units</span><strong class="mono">${fmtMoney(getRiaaCertificationCost(tier))}</strong></div>`).join('')}
-        </div>
-      </div>
-      ${tracks.length ? `<div class="list-stack">
-        ${tracks.map(track => {
-          const units = getTrackRiaaUnits(track);
-          track.certs ||= [];
-          return `<div class="card" style="margin-bottom:12px;">
-            <div class="card-hd"><div><h3>${esc(track.title)}</h3><span class="muted">${esc(track.type)} · ${fmtCompact(units)} certified units</span></div>${track.certs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${track.certs.map(cert => { const tier = RIAA_TIERS.find(t => t.name === cert); return tier ? `<span class="badge" style="background:${tier.color};color:#111;">${tier.icon} RIAA ${tier.name}</span>` : ''; }).join('')}</div>` : `<span class="badge">No plaques yet</span>`}</div>
-            <div class="grid-3">
-              ${RIAA_TIERS.map(tier => {
-                const certified = track.certs.includes(tier.name);
-                const eligible = units >= tier.units;
-                const cost = getRiaaCertificationCost(tier);
-                const status = certified ? 'Certified' : eligible ? `Certify · ${fmtMoney(cost)}` : `Need ${fmtCompact(tier.units - units)} more units`;
-                return `<div style="border:1px solid ${tier.color};border-radius:12px;padding:12px;text-align:center;background:linear-gradient(135deg,${tier.color}22,transparent);">
-                  <div style="font-size:1.55rem;">${tier.icon}</div><strong style="color:${tier.color};">RIAA ${tier.name}</strong>
-                  <div class="muted" style="font-size:0.7rem;margin:5px 0 8px;">${fmtCompact(tier.units)} units</div>
-                  <button class="btn btn-sm" ${certified || !eligible || a.cash < cost ? 'disabled' : ''} onclick="certifyTrack('${track.id}','${tier.id}')">${certified ? 'Plaque Earned' : eligible && a.cash < cost ? `Need ${fmtMoney(cost)}` : status}</button>
-                </div>`;
-              }).join('')}
-            </div>
-          </div>`;
-        }).join('')}
-      </div>` : `<div class="card"><p class="muted">Release music to track RIAA-certified units and apply for plaques.</p></div>`}
-    `;
-  } else if (id === 'labels') {
-    const c = state.industry.labelContract;
-    const items = [...state.catalog.albums.map(a => ({ ...a, kind: 'album' })), ...state.catalog.tracks.filter(t => t.type === 'Single').map(t => ({ ...t, kind: 'track' }))];
-    inner = `
-      ${c ? `<div class="card" style="margin-bottom:16px; border-color:var(--accent);"><div class="card-hd"><div><span class="badge badge-accent">ACTIVE CONTRACT · ${c.tier}</span><h3 style="margin-top:6px;">${esc(c.name)} (${esc(c.group)})</h3><div class="muted" style="font-size:0.78rem; margin-top:4px;">${c.years || 3}-year deal · expires ${fmtDateStr(c.endDate)}</div></div><button class="btn btn-danger btn-sm" onclick="terminateLabel()">Terminate (${fmtMoney(c.terminationFee)})</button></div><div class="grid-3" style="margin-bottom:12px;"><div class="list-row"><span>Split</span><strong class="mono">${c.split}%</strong></div><div class="list-row"><span>Stream Boost</span><strong class="mono" style="color:var(--green);">+${c.streamBonus}%</strong></div><div class="list-row"><span>Freedom</span><strong class="mono">${c.freedom}%</strong></div></div><div class="grid-3"><div class="list-row"><span>Albums</span><strong class="mono">${c.albumsDone}/${c.albumsReq}</strong></div><div class="list-row"><span>Singles</span><strong class="mono">${c.singlesDone}/${c.singlesReq}</strong></div><div class="list-row"><span>MVs</span><strong class="mono">${c.mvsDone}/${c.mvsReq}</strong></div></div></div>` : ''}
-
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>Masters & Catalog Rights (${items.length})</h3><span class="muted">Buy back label-owned masters or sell your catalog</span></div>
-        <div class="list-stack">
-          ${items.length === 0 ? `<p class="muted">Release Singles or Albums first to manage their master rights.</p>` : items.map(it => {
-            const val = getMasterValuation(it);
-            const buyout = Math.round(val * 1.25);
-            const statusBadge = it.mastersSold ? `<span class="badge badge-red">Sold (15% Residuals)</span>` : it.ownsMasters ? `<span class="badge badge-green">You Own 100%</span>` : `<span class="badge badge-accent">Label Owns (${esc(it.releasedUnder)})</span>`;
-            const actionBtn = it.mastersSold
-              ? `<span class="muted mono" style="font-size:0.76rem;">Sold</span>`
-              : it.ownsMasters
-                ? `<button class="btn btn-ghost btn-sm" onclick="sellMaster('${it.kind}','${it.id}')">Sell Masters (+${fmtMoney(val)})</button>`
-                : `<button class="btn btn-sm" onclick="buyBackMaster('${it.kind}','${it.id}')">Buy Back (${fmtMoney(buyout)})</button>`;
-            return `<div class="list-row"><div><strong>${esc(it.title)}</strong> ${statusBadge}<div class="muted" style="font-size:0.75rem;">Via ${esc(it.releasedUnder)} · ${fmtCompact(it.totalStreams)} streams</div></div>${actionBtn}</div>`;
-          }).join('')}
-        </div>
-      </div>
-
-      <div class="grid-3">${LABELS.map(l => { const met = state.artist.monthlyListeners >= l.minListeners && state.artist.popularity >= l.minPop && state.artist.fans >= l.minFans; return `<div class="card"><div class="badge" style="margin-bottom:8px;">${l.tier}</div><h3>${l.name}</h3><div class="muted" style="font-size:0.76rem; margin-bottom:10px;">${l.group}</div><div class="mono" style="font-size:0.8rem; display:flex; flex-direction:column; gap:4px; margin-bottom:12px;"><div>Advance: <strong style="color:var(--green);">${fmtMoney(l.advance)}</strong></div><div>Streams: <strong>+${l.streamBonus}%</strong> · Split: <strong>${l.split}%</strong></div><div class="muted">Req: ${fmtCompact(l.minListeners)} listeners · Pop ${l.minPop}</div></div><button class="btn btn-sm" style="width:100%;" ${(!met || !!c) ? 'disabled' : ''} onclick="signLabel('${l.id}')">${c ? 'Contract Active' : met ? 'Sign Deal' : 'Locked'}</button></div>`; }).join('')}</div>
-    `;
-  } else if (id === 'ceo_label') {
-    const o = state.industry.ownedLabel;
-    const parentLabel = o ? IMPRINT_PARTNERS.find(label => label.id === o.partnerLabelId) : null;
-    const ownReleases = o ? [...state.catalog.albums, ...state.catalog.tracks.filter(t => t.type === 'Single')].filter(x => x.releasedUnder === o.name) : [];
-    inner = !o ? `<div class="card"><h2>Found Your Own Record Label</h2><p class="muted" style="margin:6px 0 16px;">Release your own music with 100% master ownership (+${OWN_LABEL_STREAM_BONUS}% stream boost), sign rising artists, and collect label royalties. Requires $500,000.</p><div style="display:flex; gap:10px; max-width:460px;"><input id="ceoLblName" placeholder="e.g., Moonlight Records" /><button class="btn" onclick="foundCeoLabel()">Found ($500K)</button></div></div>` : `
-      <div class="grid-3" style="margin-bottom:16px;"><div class="kpi"><div class="lbl">Label Name</div><div class="val">${esc(o.name)}</div></div><div class="kpi"><div class="lbl">Signed Artists</div><div class="val mono">${o.roster.length}</div></div><div class="kpi"><div class="lbl">Net Profit</div><div class="val mono" style="color:var(--green);">${fmtMoney(o.totalProfit)}</div></div></div>
-      <div class="grid-2" style="margin-bottom:16px;">
-        <div class="card"><div class="card-hd"><h3>Weekly Budgets</h3></div><div style="margin-bottom:12px;"><label>Marketing ($/wk)</label><input type="number" step="5000" value="${o.marketingBudget}" onchange="setCeoBudget('marketingBudget', this.value)" /></div><div><label>Playlist Pitch ($/wk)</label><input type="number" step="5000" value="${o.playlistBudget}" onchange="setCeoBudget('playlistBudget', this.value)" /></div></div>
-        <div class="card"><div class="card-hd"><h3>Parent Label / Imprint</h3><span class="badge ${parentLabel ? 'badge-green' : ''}">${parentLabel ? 'Partnered' : 'Independent'}</span></div><p class="muted" style="font-size:0.8rem; margin-bottom:12px;">${parentLabel ? `${esc(o.name)} operates under ${esc(parentLabel.name)}. Roster streams get +${parentLabel.streamBonus}%.` : 'Partner with a major label to run your label as an imprint and boost your roster.'}</p><button class="btn btn-sm" onclick="openLabelPartnershipModal()">${parentLabel ? 'Change Parent Label' : 'Partner with a Major Label'}</button></div>
-      </div>
-      <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Artists Available to Sign (${CEO_LABEL_ARTISTS.length})</h3><span class="muted">Negotiate each artist's split and promotion budget</span></div><div class="list-stack">${CEO_LABEL_ARTISTS.map((artist, idx) => { const signed = o.roster.some(r => r.artistId === artist.id || r.name === artist.name); return `<div class="list-row" style="gap:12px; flex-wrap:wrap;"><div><strong>${esc(artist.name)}</strong> <span class="muted">(${esc(artist.genre)})</span><div class="muted" style="font-size:0.75rem;">Signing fee ${fmtMoney(artist.fee)} · ${fmtCompact(artist.daily)} base streams/day</div></div><button class="btn btn-sm" ${signed ? 'disabled' : ''} onclick="negotiateRosterArtist(${idx})">${signed ? 'Signed' : `Negotiate (${fmtMoney(artist.fee)})`}</button></div>`; }).join('')}</div></div>
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>Signed Roster (${o.roster.length})</h3><span class="muted">Release singles and albums, manage promo schedules, and track streams</span></div>
-        <div class="list-stack">${o.roster.length === 0 ? `<p class="muted">Sign an artist above to start building your label roster.</p>` : o.roster.map((artist, idx) => `
-          <div class="card" style="padding:14px; background:var(--surface);">
-            <div class="card-hd"><div><h3>${esc(artist.name)}</h3><div class="muted" style="font-size:0.76rem;">${esc(artist.genre)} · ${fmtCompact(artist.totalStreams)} streams · ${fmtMoney(artist.totalArtistEarnings || 0)} artist earnings</div></div><span class="badge">${artist.labelSplit ?? 45}% label / ${artist.artistSplit ?? 55}% artist</span></div>
-            <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin:12px 0;">
-              <div style="width:160px;"><label for="rosterPromoBudget_${idx}">Promo budget ($)</label><input id="rosterPromoBudget_${idx}" type="number" min="0" max="5000000" step="5000" value="${artist.promoBudget || 0}" /></div>
-              <div style="width:150px;"><label for="rosterPromoCadence_${idx}">Schedule</label><select id="rosterPromoCadence_${idx}"><option value="weekly" ${artist.promoCadence !== 'monthly' ? 'selected' : ''}>Weekly</option><option value="monthly" ${artist.promoCadence === 'monthly' ? 'selected' : ''}>Monthly</option></select></div>
-              <button class="btn btn-ghost btn-sm" onclick="updateRosterPromo(${idx})">${artist.promoActive ? 'Update / Stop Promo' : 'Start Promo'}</button>
-              ${artist.promoActive ? `<span class="muted" style="font-size:0.75rem;">Active · ${fmtMoney(artist.promoBudget)} ${artist.promoCadence}</span>` : ''}
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"><button class="btn btn-sm" onclick="openRosterReleaseModal(${idx}, 'Single')">Release Single</button><button class="btn btn-ghost btn-sm" onclick="openRosterReleaseModal(${idx}, 'Album')">Release Album</button></div>
-            <div class="list-stack">${artist.releases?.length ? artist.releases.map(release => `<div class="list-row" style="padding:8px 10px;"><div><strong>${esc(release.title)}</strong> <span class="badge">${release.format}</span></div><span class="muted mono" style="font-size:0.75rem;">${fmtDateStr(release.releaseDate)}</span></div>`).join('') : `<p class="muted" style="font-size:0.78rem;">No releases yet.</p>`}</div>
-          </div>
-        `).join('')}</div>
-      </div>
-      <div class="card">
-        <div class="card-hd"><h3>Your Releases Under ${esc(o.name)} (${ownReleases.length})</h3><span class="badge badge-green">100% Masters Owned</span></div>
-        <div class="list-stack">${ownReleases.length === 0 ? `<p class="muted">Go to Studio → Launch Project and select "${esc(o.name)}" to drop music under your own imprint!</p>` : ownReleases.map(r => `<div class="list-row"><div><strong>${esc(r.title)}</strong> <span class="badge">${r.trackCount ? 'Album' : 'Single'}</span></div><span class="mono">${fmtCompact(r.totalStreams)} streams · ${r.mastersSold ? 'Sold' : '100% Owned'}</span></div>`).join('')}</div>
-      </div>
-    `;
-  } else if (id === 'critics') {
-    inner = `<div class="card"><div class="card-hd"><h3>Metacritic & Pitchfork Scores</h3></div><div class="list-stack">${state.industry.reviews.length === 0 ? `<p class="muted">Release an EP/Album to receive critic reviews.</p>` : state.industry.reviews.map(r => `<div class="list-row"><div><strong>${esc(r.title)}</strong><div class="muted" style="font-size:0.76rem;">${r.outlet} · ${r.verdict}</div></div><span class="badge ${r.score >= 80 ? 'badge-green' : 'badge-accent'} mono" style="font-size:1rem;">${r.score}/100</span></div>`).join('')}</div></div>`;
-  } else if (id === 'awards') {
-    inner = `<div class="card"><div class="card-hd"><h3>Trophy Cabinet (${state.industry.awardsWon.length})</h3></div><div class="list-stack">${state.industry.awardsWon.length === 0 ? `<p class="muted">Submit eligible music in Home → Industry Calendar!</p>` : state.industry.awardsWon.map(w => `<div class="list-row"><div><strong>🏆 ${esc(w.show)}</strong><div class="muted" style="font-size:0.78rem;">Work: ${esc(w.work)}</div></div><span class="mono badge badge-accent">${w.year}</span></div>`).join('')}</div></div>`;
-  } else if (id === 'security') {
-    const s = state.industry.security, dw = state.industry.deepWeb;
-    inner = `<div class="grid-2"><div class="card"><div class="card-hd"><h3>Drive Security</h3></div><div class="list-stack"><div class="list-row"><div><strong>Encryption ${s.encryption}/2</strong></div><button class="btn btn-sm" ${s.encryption>=2?'disabled':''} onclick="upgradeSecurity('enc')">Upgrade ($5K)</button></div><div class="list-row"><div><strong>2FA</strong></div><button class="btn btn-sm" ${s.twoFA?'disabled':''} onclick="upgradeSecurity('2fa')">${s.twoFA?'Enabled':'Enable ($2K)'}</button></div><div class="list-row"><div><strong>Offline Vault</strong></div><button class="btn btn-sm" ${s.vault?'disabled':''} onclick="upgradeSecurity('vault')">${s.vault?'Secured':'Buy ($25K)'}</button></div></div></div><div class="card"><div class="card-hd"><h3>Deep Web Promo</h3><span class="badge badge-red">Suspicion ${dw.suspicion}%</span></div><div class="list-stack"><div class="list-row"><div><strong>Stream Bots (+35K/day)</strong></div><button class="btn btn-danger btn-sm" onclick="buyDeepWeb('bots')">Buy ($8K)</button></div><div class="list-row"><div><strong>Shadow Payola</strong></div><button class="btn btn-danger btn-sm" onclick="buyDeepWeb('payola')">Buy ($15K)</button></div>${(dw.bots > 0 || dw.payola > 0) ? `<button class="btn btn-ghost btn-sm" onclick="stopDeepWeb()">Shut Down Active Promo</button>` : ''}${dw.totalPurged > 0 ? `<div class="muted mono" style="font-size:0.75rem;">Total purged streams: ${fmtCompact(dw.totalPurged)}</div>` : ''}</div></div></div>`;
-  }
-
-  return `<div style="display:flex; align-items:center; gap:12px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null; renderAll();">← Apps</button><h2>${app.icon} ${app.name}</h2></div>${inner}`;
-}
-
-function renderProfile() {
-  return `
-    <div class="card">
-      <div class="card-hd"><h3>Interface & Time Controls</h3><button class="btn btn-ghost btn-sm" onclick="exportCurrentSave()">Export Save JSON</button></div>
-      <div style="margin-bottom:16px;"><label>Quick Time-Step Mode</label><div class="pill-tabs">${[['week','+1 Week (Fri)'],['month','+1 Month'],['year','+1 Year']].map(([id, nm]) => `<button class="pill-tab ${state.meta.quickStep===id?'active':''}" onclick="state.meta.quickStep='${id}'; saveCurrentSlot(); renderAll();">${nm}</button>`).join('')}</div></div>
-      <div><label>Interface Theme Accent</label><div class="pill-tabs">${THEMES.map(t => `<button class="pill-tab ${state.meta.theme===t.id?'active':''}" onclick="state.meta.theme='${t.id}'; applyTheme('${t.id}'); saveCurrentSlot(); renderAll();"><span style="display:inline-block;width:10px;height:10px;border-radius:99px;background:${t.hex};margin-right:5px;"></span>${t.name}</button>`).join('')}</div></div>
-    </div>
-    <div class="card">
-      <div class="card-hd"><h3>Strategic Hiatus & Comeback Era</h3></div>
-      <p class="muted" style="font-size:0.84rem; margin-bottom:12px;">Step away to reset energy to 100% and unlock a massive Comeback Era hype surge.</p>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;"><button class="btn btn-ghost" onclick="startHiatus(6)">6-Month Hiatus (+35%)</button><button class="btn" onclick="startHiatus(12)">1-Year Hiatus (+65%)</button></div>
-    </div>
-    <div class="card">
-      <div class="card-hd"><h3>Legacy Era Scrapbook</h3><span class="muted">${state.catalog.albums.length} Albums · ${state.industry.pastTours.length} Tours · ${state.industry.awardsWon.length} Awards</span></div>
-      <div class="grid-4">${state.catalog.albums.length === 0 ? `<p class="muted">Release albums to build your Era Timeline.</p>` : state.catalog.albums.map(alb => `<div class="list-row" style="flex-direction:column; align-items:flex-start;"><div class="cover-art" style="width:100%; height:120px; background:${alb.coverColor}; color:#09090d;">${fbImg(alb.coverUrl, alb.title)}</div><strong>${esc(alb.title)}</strong><div class="muted mono" style="font-size:0.74rem;">${esc(alb.eraName)} · PK #${alb.peakBB200 || '—'}</div></div>`).join('')}</div>
-    </div>
-  `;
-}
-// ============================================================
-// TOURING OVERHAUL (SINGLE DROP-IN PATCH)
-// ============================================================
-(() => {
-  const _origStepOneDay = stepOneDay;
-  const _origRenderSingleApp = renderSingleApp;
-
-  startTourPresale = function(tierId) {
-    if (state.industry.activeTour) return showToast('You already have an active tour or pre-sale running!');
-    const tier = TOUR_TIERS.find(t => t.id === tierId);
-    if (!tier) return;
-    if (state.artist.popularity < tier.minPop) return showToast(`Requires Popularity ${tier.minPop}/100.`);
-    if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)} production setup fee.`);
-
-    const tourName = (document.getElementById('tourNameInput')?.value || '').trim() || `${state.meta.eraName} Tour`;
-    const rawShows = parseInt(document.getElementById('tourShowsInput')?.value, 10) || tier.showsMin;
-    const shows = clamp(rawShows, tier.showsMin, tier.showsMax);
-
-    state.artist.cash -= tier.cost;
-    state.industry.activeTour = {
-      id: 'tour_' + Date.now(), name: tourName, tierId: tier.id, tierName: tier.name,
-      stage: 'presale', presaleDaysLeft: 7,
-      totalShows: shows, showsCompleted: 0,
-      ticketPrice: tier.price, capacityPerShow: tier.cap, merchPerTicket: tier.merchPerTicket,
-      ticketsSoldPresale: 0, totalTicketsSold: 0,
-      ticketRev: 0, merchRev: 0, grossRevenue: 0,
-      socialBoost: 15, lastShowGross: 0, canceled: false
-    };
-    state.artist.hype = clamp(state.artist.hype + 14, 0, 100);
-    addCareerLog(`Pre-Sale Started: ${tourName}`, `${shows}-date ${tier.name} opened for Ticketmaster Pre-Sale!`);
-    pushFeed('@Ticketmaster', 'Ticketmaster', `🎟️ PRESALE LIVE: Register now for ${state.artist.name}'s "${tourName}" (${shows} dates)!`, Math.round(state.artist.fans * 0.18) + 300);
-    saveCurrentSlot(); renderAll();
-    showToast(`🎟️ "${tourName}" Pre-Sale is LIVE!${rawShows !== shows ? ` (adjusted to ${shows} shows)` : ''}`);
-  };
-
-  kickoffTourNow = function() {
-    const t = state.industry.activeTour;
-    if (!t || t.stage !== 'presale') return;
-    t.stage = 'active';
-    t.presaleDaysLeft = 0;
-    addCareerLog(`Tour Kickoff: ${t.name}`, `Opened General Sale with ${fmtInt(t.ticketsSoldPresale)} pre-sale tickets sold!`);
-    saveCurrentSlot(); renderAll();
-    showToast(`🎤 ${t.name} General Sale & Tour Kickoff is LIVE!`);
-  };
-
-  window.cancelTour = function() {
-    const t = state.industry.activeTour;
-    if (!t) return;
-    if (!confirm(`Cancel "${t.name}"? Already earned revenue stays, but remaining shows will be canceled.`)) return;
-    state.industry.pastTours.unshift({ ...t, canceled: true, finishedDate: state.meta.date });
-    state.industry.activeTour = null;
-    addCareerLog(`Tour Canceled: ${t.name}`, `Canceled after ${t.showsCompleted}/${t.totalShows} shows (${fmtMoney(t.grossRevenue)} gross).`);
-    pushFeed('@TouringData', 'Touring Data', `⚠️ TOUR UPDATE: ${state.artist.name} canceled the remaining dates of "${t.name}".`, Math.round(state.artist.fans * 0.08) + 200);
-    saveCurrentSlot(); renderAll();
-    showToast(`Canceled "${t.name}".`);
-  };
-
-  function runTourPresaleDay(tour, recap) {
-    const totalCap = tour.totalShows * tour.capacityPerShow;
-    const remaining = Math.max(0, totalCap - tour.ticketsSoldPresale);
-    const demandBoost = 1 + (tour.socialBoost || 0) / 50 + (state.artist.hype / 100);
-    const dailyTix = Math.min(remaining, Math.round((state.artist.fans * 0.06 + state.artist.popularity * 120) * demandBoost * rand(0.7, 1.3)));
-    if (dailyTix > 0) {
-      const rev = Math.round(dailyTix * tour.ticketPrice);
-      tour.ticketsSoldPresale += dailyTix;
-      tour.totalTicketsSold += dailyTix;
-      tour.ticketRev = (tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0))) + rev;
-      tour.grossRevenue += rev;
-      state.artist.cash += rev;
-      state.meta.lastDayRev += rev;
-      if (recap) {
-        recap.ticketsSold += dailyTix;
-        recap.tourRev += rev;
-        recap.totalEarned += rev;
-        recap.tourName = tour.name;
-      } else if (weekAcc) {
-        weekAcc.ticketsSold += dailyTix;
-        weekAcc.tourRev += rev;
-      }
-    }
-    tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.85);
-    tour.presaleDaysLeft -= 1;
-
-    const soldOut = tour.ticketsSoldPresale >= totalCap;
-    if (soldOut || tour.presaleDaysLeft <= 0) {
-      tour.stage = 'active';
-      tour.presaleDaysLeft = 0;
-      const pct = Math.round((tour.ticketsSoldPresale / Math.max(1, totalCap)) * 100);
-      const tag = soldOut ? '🔥 SOLD OUT:' : pct >= 50 ? '🎟️ STRONG PRE-SALE:' : '🎟️ PRE-SALE WRAPPED:';
-      addCareerLog(`Tour Kickoff: ${tour.name}`, `Pre-sale closed at ${pct}% capacity (${fmtInt(tour.ticketsSoldPresale)} tickets sold)!`);
-      pushFeed('@Ticketmaster', 'Ticketmaster', `${tag} ${state.artist.name}'s "${tour.name}" wrapped Pre-Sale with ${fmtCompact(tour.ticketsSoldPresale)} tickets (${pct}% cap)!`, Math.round(tour.ticketsSoldPresale * 0.25) + 400);
-    }
-  }
-
-  function runTourShowWeek(tour, recap) {
-    const showsThisWeek = Math.min(2, tour.totalShows - tour.showsCompleted);
-    if (showsThisWeek <= 0) return;
-
-    const totalCap = tour.totalShows * tour.capacityPerShow;
-    const basePre = Math.floor(tour.ticketsSoldPresale / tour.totalShows);
-    const remPre = tour.ticketsSoldPresale % tour.totalShows;
-    const fillRate = clamp(0.45 + (state.artist.popularity / 130) + (state.artist.hype / 220) + (tour.socialBoost || 0) / 80, 0.35, 1.0);
-    let wTix = 0, wTicketRev = 0, wMerchRev = 0;
-
-    for (let s = 0; s < showsThisWeek; s++) {
-      const preForShow = basePre + ((tour.showsCompleted + s) < remPre ? 1 : 0);
-      const capLeft = Math.max(0, tour.capacityPerShow - preForShow);
-      const remTotal = Math.max(0, totalCap - (tour.totalTicketsSold + wTix));
-      const genTix = Math.min(capLeft, remTotal, Math.round(capLeft * fillRate * rand(0.88, 1.0)));
-      const showTix = preForShow + genTix;
-      wTix += genTix;
-      wTicketRev += genTix * tour.ticketPrice;
-      wMerchRev += showTix * (tour.merchPerTicket + getTourMerchPerTicketBonus());
-    }
-
-    const wGross = Math.round(wTicketRev + wMerchRev);
-    tour.showsCompleted += showsThisWeek;
-    tour.totalTicketsSold = Math.min(totalCap, tour.totalTicketsSold + wTix);
-    tour.ticketRev = (tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0))) + Math.round(wTicketRev);
-    tour.merchRev = (tour.merchRev || 0) + Math.round(wMerchRev);
-    tour.grossRevenue += wGross;
-    tour.lastShowGross = wGross;
-    tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.72);
-    state.artist.cash += wGross;
-    state.meta.lastDayRev += wGross;
-
-    recap.tourRev += wGross;
-    recap.totalEarned += wGross;
-    recap.ticketsSold += wTix;
-    recap.showsPlayed += showsThisWeek;
-    recap.tourName = tour.name;
-
-    Object.keys(state.artist.regions).forEach(r => {
-      state.artist.regions[r] = clamp(state.artist.regions[r] + 2, 1, 100);
-    });
-
-    if (tour.showsCompleted >= tour.totalShows) {
-      const pct = Math.round((tour.totalTicketsSold / Math.max(1, totalCap)) * 100);
-      addCareerLog(`Tour Wrapped: ${tour.name}`, `${tour.totalShows} shows · ${pct}% cap · ${fmtMoney(tour.grossRevenue)} Boxscore!`);
-      pushFeed('@TouringData', 'Touring Data', `🎤 BOXSCORE WRAP: ${state.artist.name}'s "${tour.name}" finishes with ${fmtMoney(tour.grossRevenue)} gross (${pct}% sold) across ${tour.totalShows} shows!`, Math.round(tour.totalTicketsSold * 0.15) + 800);
-      state.industry.pastTours.unshift({ ...tour, finishedDate: state.meta.date });
-      state.industry.activeTour = null;
-    }
-  }
-
-  stepOneDay = function() {
-    const realTour = state.industry.activeTour;
-    let recap = null;
-    // Swap in a no-op stub so old touring blocks skip while keeping the +22% stream boost
-    state.industry.activeTour = (realTour && realTour.stage === 'active')
-      ? { stage: 'active', totalShows: 0, showsCompleted: 0 }
-      : null;
-    try {
-      recap = _origStepOneDay();
-    } finally {
-      state.industry.activeTour = realTour;
-    }
-    if (realTour) {
-      if (realTour.stage === 'presale') runTourPresaleDay(realTour, recap);
-      if (recap && realTour.stage === 'active') runTourShowWeek(realTour, recap);
-      if (recap) state.industry.lastWeeklyRecap = recap;
-    }
-    return recap;
-  };
-
-  renderSingleApp = function(id) {
-    if (id !== 'touring') return _origRenderSingleApp(id);
-    const app = APPS_LIST.find(a => a.id === 'touring');
-    const tour = state.industry.activeTour;
-    let inner = '';
-
-    if (tour) {
-      const totalCap = tour.totalShows * tour.capacityPerShow;
-      const pct = Math.min(100, Math.round((tour.totalTicketsSold / Math.max(1, totalCap)) * 100));
-      const isSoldOut = tour.totalTicketsSold >= totalCap;
-      const tktRev = tour.ticketRev ?? (tour.grossRevenue - (tour.merchRev || 0));
-      const mchRev = tour.merchRev || 0;
-      const badge = isSoldOut
-        ? `<span class="badge badge-green">SOLD OUT · 100%</span>`
-        : `<span class="badge badge-blue">${tour.stage === 'presale' ? 'PRE-SALE ACTIVE' : 'ON TOUR NOW'}</span>`;
-
-      inner = `
-        <div class="card" style="border-color:#026cdf; background:linear-gradient(120deg, #0b1629, var(--surface)); margin-bottom:16px;">
-          <div class="card-hd">
-            <div>
-              ${badge}
-              <h2 style="margin-top:6px;">${esc(tour.name)}</h2>
-              <div class="muted" style="font-size:0.82rem;">${esc(tour.tierName)} · ${tour.totalShows} Dates · ${fmtMoney(tour.ticketPrice)} avg ticket · +$${tour.merchPerTicket}/head merch</div>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              ${tour.stage === 'presale' ? `<button class="btn btn-sm" style="background:#026cdf; color:#fff;" onclick="kickoffTourNow()">Kick Off General Sale →</button>` : ''}
-              <button class="btn btn-danger btn-sm" onclick="cancelTour()">Cancel Tour</button>
-            </div>
-          </div>
-
-          <div style="margin-bottom:14px;">
-            <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
-              <span class="muted">CAPACITY FILLED</span>
-              <strong class="mono">${fmtInt(tour.totalTicketsSold)} / ${fmtInt(totalCap)} (${pct}%)</strong>
-            </div>
-            <div class="bar-bg" style="height:8px;"><div class="bar-fill" style="width:${pct}%; background:${isSoldOut ? 'var(--green)' : '#026cdf'};"></div></div>
-          </div>
-
-          <div class="grid-4" style="margin-bottom:12px;">
-            <div class="kpi"><div class="lbl">Gross Boxscore</div><div class="val mono" style="color:var(--green);">${fmtMoney(tour.grossRevenue)}</div><div class="sub mono">Last week: ${fmtMoney(tour.lastShowGross || 0)}</div></div>
-            <div class="kpi"><div class="lbl">Tickets vs Merch</div><div class="val mono" style="font-size:1.05rem;">${fmtCompact(tktRev)} / ${fmtCompact(mchRev)}</div><div class="sub">Ticket / Merch split</div></div>
-            <div class="kpi"><div class="lbl">Shows Completed</div><div class="val mono">${tour.showsCompleted} / ${tour.totalShows}</div></div>
-            <div class="kpi"><div class="lbl">${tour.stage === 'presale' ? 'Pre-Sale Left' : 'Promo Heat'}</div><div class="val mono">${tour.stage === 'presale' ? tour.presaleDaysLeft + ' days' : Math.round(tour.socialBoost || 0) + '%'}</div><div class="sub">${tour.stage === 'presale' ? 'Auto-starts at 0d / sold out' : '+22% stream boost active'}</div></div>
-          </div>
-          <p class="muted" style="font-size:0.82rem;">${tour.stage === 'presale' ? '💡 Post on <strong>TikTok, Instagram, or X</strong> while Pre-Sale is live to spike ticket demand!' : '🎤 Active tour boosts catalog streams (+22%) and regional popularity every week. Post on socials to keep promo heat high.'}</p>
-        </div>
-      `;
-    } else {
-      inner = `
-        <div class="card" style="margin-bottom:16px;">
-          <div class="card-hd"><h3>Book a Tour & Launch Ticketmaster Pre-Sale</h3><span class="muted">Interacts with Socials, Popularity & Streams</span></div>
-          <div class="grid-2" style="gap:12px; margin-bottom:16px;">
-            <div><label>Tour Name</label><input id="tourNameInput" value="${esc(state.meta.eraName)} World Tour" /></div>
-            <div><label>Number of Shows (auto-clamped to tier range)</label><input id="tourShowsInput" type="number" min="6" max="24" value="10" /></div>
-          </div>
-          <div class="grid-2">
-            ${TOUR_TIERS.map(t => {
-              const popOk = state.artist.popularity >= t.minPop;
-              const cashOk = state.artist.cash >= t.cost;
-              const label = !popOk ? `Locked (Need Pop ${t.minPop})` : !cashOk ? `Need ${fmtMoney(t.cost)}` : 'Start Ticket Pre-Sale →';
-              return `
-                <div class="list-row" style="flex-direction:column; align-items:flex-start;">
-                  <div style="display:flex; width:100%; justify-content:space-between;">
-                    <strong>${t.name}</strong>
-                    <span class="mono" style="color:${cashOk ? 'var(--accent)' : 'var(--red)'};">${fmtMoney(t.cost)}</span>
-                  </div>
-                  <div class="muted mono" style="font-size:0.75rem;">Cap: ${fmtInt(t.cap)}/show · $${t.price} ticket · ${t.showsMin}–${t.showsMax} shows · Min Pop ${t.minPop}</div>
-                  <button class="btn btn-sm" style="width:100%; background:#026cdf; color:#fff;" ${(!popOk || !cashOk) ? 'disabled' : ''} onclick="startTourPresale('${t.id}')">${label}</button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    inner += `
-      <div class="card">
-        <div class="card-hd"><h3>Past Tours Boxscore (${state.industry.pastTours.length})</h3></div>
-        <div class="list-stack">
-          ${state.industry.pastTours.length === 0 ? `<p class="muted">No completed tours yet.</p>` : state.industry.pastTours.map(pt => {
-            const pCap = (pt.totalShows || 1) * (pt.capacityPerShow || 1);
-            const pPct = Math.min(100, Math.round(((pt.totalTicketsSold || 0) / pCap) * 100));
-            return `
-              <div class="list-row">
-                <div>
-                  <strong>${esc(pt.name)}</strong>
-                  <span class="badge">${pt.tierName}</span>
-                  ${pt.canceled ? `<span class="badge badge-red">Canceled</span>` : pPct >= 98 ? `<span class="badge badge-green">Sold Out</span>` : ''}
-                  <div class="muted" style="font-size:0.75rem;">${pt.showsCompleted ?? pt.totalShows}/${pt.totalShows} shows · ${fmtInt(pt.totalTicketsSold)} tickets (${pPct}%)</div>
-                </div>
-                <strong class="mono" style="color:var(--green);">${fmtMoney(pt.grossRevenue)}</strong>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-
-    return `<div style="display:flex; align-items:center; gap:12px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null; renderAll();">← Apps</button><h2>${app.icon} ${app.name}</h2></div>${inner}`;
-  };
-})();
-renderLauncher();
-</script>
-</body>
-</html>
-```
+            <button class="pill-tab ${studioState.mode === 'single'
