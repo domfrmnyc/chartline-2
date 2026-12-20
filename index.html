@@ -2332,7 +2332,17 @@ function renderStudio() {
             <button class="pill-tab ${studioState.mode === 'batch' ? 'active' : ''}" onclick="studioState.mode='batch'; renderAll();">Batch (Per Line)</button>
           </div>
         </div>
-        ${studioState.mode === 'single' ? `<div style="margin-bottom:12px;"><label>Track Title</label><input id="trkTitleInput" placeholder="e.g., Midnight Neon" /></div>` : `<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label><textarea id="batchInput" rows="4" placeholder="Midnight Neon - 3:18&#10;Velvet Sky - 2:54"></textarea></div>`}
+        ${studioState.mode === 'single' ? `
+          <div style="margin-bottom:12px;">
+            <label>Import From Spotify Link (Optional)</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input id="spStudioLink" placeholder="https://open.spotify.com/track/..." />
+              <button type="button" class="btn btn-ghost btn-sm" onclick="importSpotifyToStudio()">Import</button>
+              <span id="spStudioPreview">${studioState.pendingCoverUrl ? `<img src="${esc(studioState.pendingCoverUrl)}" style="width:42px;height:42px;border-radius:6px;object-fit:cover;">` : ''}</span>
+            </div>
+          </div>
+          <div style="margin-bottom:12px;"><label>Track Title</label><input id="trkTitleInput" placeholder="e.g., Midnight Neon" /></div>
+        ` : `<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label><textarea id="batchInput" rows="4" placeholder="Midnight Neon - 3:18&#10;Velvet Sky - 2:54"></textarea></div>`}
         <div class="grid-3" style="margin-bottom:14px;">
           <div><label>Genre</label><select onchange="studioState.genre=this.value">${['Pop','Hip-Hop/Rap','R&B','Indie/Alt','Latin','K-Pop'].map(g => `<option ${studioState.genre===g?'selected':''}>${g}</option>`).join('')}</select></div>
           <div><label>Theme</label><select onchange="studioState.theme=this.value">${['Standard','Love / Romance','Club Anthem','Heartbreak','Diss Track'].map(t => `<option ${studioState.theme===t?'selected':''}>${t}</option>`).join('')}</select></div>
