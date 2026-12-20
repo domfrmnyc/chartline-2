@@ -1,3 +1,4 @@
+```javascript
 // ============================================================
 // RADIO, CHARTS & 2026 BILLBOARD ENGINE
 // ============================================================
@@ -59,18 +60,15 @@ function getHot100TrackMetrics(track, projectedStreamOverride = null) {
   const radioCampaigns = (state.industry.radioCampaigns || []).filter(c => c.remainingWeeks > 0 && c.targetType === 'track' && c.targetId === track.id);
   const campaignRadioAudience = radioCampaigns.reduce((sum, c) => sum + c.audience, 0);
 
-  // 2026 Billboard streaming tiers: ~1,000 paid/sub streams vs ~2,500 ad-supported streams
   const paidShare = 0.62;
   const paidStreams = wStreams * paidShare;
   const adStreams = wStreams * (1 - paidShare);
   const streamingUnits = (paidStreams / 1000) + (adStreams / 2500);
 
-  // Post-Jan 2026: YouTube stopped feeding US Billboard charts (still counts for Global 200)
   const useYouTubeForUS = state.meta.year < 2026;
   const videoUnits = useYouTubeForUS ? (mvViews / 1250) : 0;
   const salesUnits = wSales;
 
-  // No free Day-1 radio for unserviced deep cuts; only focus singles or crossover hits earn organic spins
   const hasRadioPush = campaignRadioAudience > 0;
   const canCrossover = (track.isFocusSingle && state.artist.popularity >= 25) || wStreams >= 1500000;
   const organicRadioReach = (hasRadioPush || canCrossover)
@@ -103,7 +101,6 @@ function isBillboard200Recurrent(album) {
 
 function spawnDynamicNpcReleases(d) {
   const month = d.getMonth();
-  // December holiday boost/cooldown
   state.industry.npcTracks.forEach(n => {
     if (n.isHoliday) {
       if (month === 11) n.pts = Math.max(2400, Math.round(n.pts * 1.65));
@@ -122,7 +119,6 @@ function spawnDynamicNpcReleases(d) {
     sales: Math.round(debutPts * 0.22), radio: Math.round(debutPts * 0.16), mv: Math.round(debutPts * 0.15)
   });
 
-  // Trim oldest non-roster, non-holiday NPC tracks to keep chart crisp
   const nonRoster = state.industry.npcTracks.filter(n => !n.rosterArtistId && !n.isHoliday);
   if (nonRoster.length > 42) {
     const dropId = nonRoster.sort((a, b) => a.pts - b.pts)[0].id;
@@ -533,14 +529,12 @@ function stepOneDay() {
     return true;
   });
 
-  // Pre-Saves
   state.catalog.preSaves = state.catalog.preSaves.filter(ps => {
     if (new Date(ps.releaseDate) <= d) { finalizeReleaseFromPreSave(ps); return false; }
     ps.count += Math.round((state.artist.fans * 0.04 + state.artist.hype * 120) * rand(0.7, 1.3));
     return true;
   });
 
-  // Active Tour Pre-Sale daily tickets
   const tour = state.industry.activeTour;
   const tourWasActiveBeforePresale = !!(tour && tour.stage === 'active');
   if (tour && tour.stage === 'presale') {
@@ -559,7 +553,6 @@ function stepOneDay() {
 
     const daysOld = Math.max(0, Math.round((d - new Date(trk.releaseDate)) / 86400000));
     const isFirstWeek = daysOld < 7;
-    // Focus singles hold steadier; non-single album cuts drop sharply in Week 2+
     const albumCutDrop = (!trk.isFocusSingle && !isFirstWeek) ? 0.48 : 1.0;
     const decay = (daysOld <= 10 ? 1.1 : Math.pow(0.975, daysOld - 10)) * albumCutDrop;
     const featBoost = trk.featuredArtist ? 1.25 : 1.0;
@@ -610,7 +603,6 @@ function stepOneDay() {
     let sRev = grossStreamRev * trkCut;
     let pRev = dSales * 0.72 * trkCut;
 
-    // Label advance recoupment
     if (!trk.ownsMasters && !isOwnLbl && state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name && state.industry.labelContract.recoupBalance > 0) {
       const totalRoyalty = sRev + pRev;
       const applied = Math.min(state.industry.labelContract.recoupBalance, totalRoyalty);
@@ -635,7 +627,6 @@ function stepOneDay() {
     dayRevTotal += yRev;
   });
 
-  // CEO Label + Roster Auto-Releases
   if (state.industry.ownedLabel) {
     const lbl = state.industry.ownedLabel;
     const parentLabel = IMPRINT_PARTNERS.find(label => label.id === lbl.partnerLabelId);
@@ -683,13 +674,11 @@ function stepOneDay() {
     dayRevTotal += net;
   }
 
-  // Own Brand Empire daily revenue
   dayRevTotal += settleBrandsDaily();
 
   state.artist.cash += Math.round(dayRevTotal);
   state.meta.lastDayRev = Math.round(dayRevTotal);
 
-  // Security leak check
   if (state.catalog.unreleased.length > 0 && Math.random() < 0.007 && !state.industry.security.vault) {
     const secScore = (state.industry.security.encryption * 25) + (state.industry.security.twoFA ? 30 : 0);
     if (Math.random() * 100 > secScore + 35) {
@@ -736,7 +725,6 @@ function closeTrackingWeek(d, allowTourShows = true) {
 
   const weekStreamsSum = state.catalog.tracks.reduce((s, t) => s + t.weekStreams, 0);
 
-  // Albums weekly units & pure sales payout
   const merchAlbumUnits = settleMerchSales();
   state.catalog.albums.forEach(alb => {
     const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
@@ -755,7 +743,6 @@ function closeTrackingWeek(d, allowTourShows = true) {
     alb.totalStreams += wStreams;
     alb.weekPhysicalSales = merchAlbumUnits[alb.id] || 0;
     alb.totalPhysicalSales = (alb.totalPhysicalSales || 0) + alb.weekPhysicalSales;
-    // 2026 Billboard: 1,000 paid / 2,500 ad (~1,200 blended) + 10 TEA = 1 album unit
     alb.weekUnits = Math.round(wStreams / 1200 + wTrackSales / 10 + pureSales + alb.weekPhysicalSales);
     alb.totalUnits += alb.weekUnits;
     state.artist.cash += pureRev;
@@ -763,7 +750,6 @@ function closeTrackingWeek(d, allowTourShows = true) {
     alb.totalRev += Math.round(wStreams * 0.0038 * albCut + pureRev);
   });
 
-  // Label contract completion check
   const lc = state.industry.labelContract;
   if (lc && lc.albumsDone >= lc.albumsReq && lc.singlesDone >= lc.singlesReq && lc.mvsDone >= lc.mvsReq && !lc.completed) {
     lc.completed = true;
@@ -771,7 +757,6 @@ function closeTrackingWeek(d, allowTourShows = true) {
     addCareerLog(`Contract Fulfilled: ${lc.name}`, 'You met every commitment! You can leave free anytime or finish out the term.');
   }
 
-  // Growth
   const listenerTarget = Math.round(weekStreamsSum * 0.48 + state.artist.fans * 1.15);
   state.artist.monthlyListeners = Math.round(state.artist.monthlyListeners * 0.55 + listenerTarget * 0.45);
   state.artist.fans += Math.round(weekStreamsSum / 420);
@@ -782,7 +767,6 @@ function closeTrackingWeek(d, allowTourShows = true) {
   state.artist.cash += patreonPayout;
   weekAcc.salesRev += patreonPayout;
 
-  // Deep Web audit
   const dw = state.industry.deepWeb;
   if (dw && (dw.bots > 0 || dw.payola > 0) && dw.suspicion >= 40 && Math.random() < (dw.suspicion / 160)) {
     const purged = Math.round(dw.bots * 14);
@@ -1096,7 +1080,6 @@ function executeRelease() {
   const releasedUnder = imprintRaw === 'indie' ? 'Independent' : imprintRaw.split(':').slice(1).join(':');
   const picked = state.catalog.unreleased.filter(u => ids.includes(u.id));
 
-  // Major label shelving check
   if (!ownsMasters && state.industry.labelContract && state.industry.labelContract.tier.includes('Big 3')) {
     const topQ = Math.max(...picked.map(t => t.quality));
     if (topQ < 55) return showToast(`🏛️ ${releasedUnder} shelved this drop: lead track needs at least 55 Quality!`);
@@ -1355,7 +1338,7 @@ function bookFestival(festId) {
 
 function bookOpeningSlot(slotId) {
   if (state.industry.activeTour) return showToast('Already on a tour!');
-  const s = OPENING_ACT_OPPORTUNITIES_REF(slotId);
+  const s = OPENING_ACT_SLOTS.find(x => x.id === slotId);
   if (!s) return;
   if (state.artist.popularity < s.minPop) return showToast(`Need Popularity ${s.minPop}/100.`);
   if (state.artist.popularity > s.maxPop) return showToast(`Too big to open (${s.maxPop}+ Pop) — headline your own tour!`);
@@ -1374,10 +1357,6 @@ function bookOpeningSlot(slotId) {
   addCareerLog(`Joined Tour: ${s.name}`, `Opening ${s.shows} dates for ${fmtMoney(s.payoutPerShow)}/show + merch.`);
   saveCurrentSlot(); renderAll();
   showToast(`🎤 Joined ${s.name}!`);
-}
-
-function OPENING_ACT_OPPORTUNITIES_REF(id) {
-  return OPENING_ACT_SLOTS.find(x => x.id === id);
 }
 
 function kickoffTourNow() {
@@ -1627,7 +1606,7 @@ function settleMerchSales() {
 }
 
 // ============================================================
-// BRAND EMPIRE & FORBES NET WORTH
+// BRAND EMPIRE & FORBES NET WORTH (REBALANCED)
 // ============================================================
 function foundBrand() {
   const catId = document.getElementById('brandCatSelect')?.value;
@@ -1643,7 +1622,8 @@ function foundBrand() {
     id: uid('brand_'), name, category: cat.name, categoryId: cat.id,
     foundedDate: state.meta.date, startupCost: cat.startup, margin: cat.margin, demandMult: cat.demandMult,
     marketingBudget: 5000, retailTierId: 'dtc', brandEquity: clamp(Math.round(25 + state.artist.popularity * 0.45), 20, 95),
-    valuation: Math.round(cat.startup * 1.4), totalRevenue: 0, totalProfit: 0, lastWeekProfit: 0,
+    valuation: Math.round(cat.startup * 0.85), smoothedDailyProfit: 0,
+    totalRevenue: 0, totalProfit: 0, lastWeekProfit: 0,
     products: [{ id: uid('bp_'), name: starterProd, price: 32, hype: 100, unitsSold: 0, totalProfit: 0 }]
   });
   addCareerLog(`Founded Brand: ${name}`, `Launched ${cat.name} brand with ${fmtMoney(cat.startup)} investment.`);
@@ -1692,28 +1672,43 @@ function setBrandMarketing(brandId, val) {
 
 function settleBrandsDaily() {
   let netDay = 0;
+  const retailScale = { dtc: { mult: 1.0, keep: 1.0 }, specialty: { mult: 2.1, keep: 0.65 }, global: { mult: 3.6, keep: 0.58 } };
+  const fanBase = Math.sqrt(Math.max(100, state.artist.fans)) * 0.45 + state.artist.popularity * 1.8;
+
   (state.industry.brands || []).forEach(b => {
-    const retail = BRAND_RETAIL_TIERS.find(r => r.id === b.retailTierId) || BRAND_RETAIL_TIERS[0];
-    const mktMult = 1 + (b.marketingBudget / 25000) * 0.45;
+    const rCfg = retailScale[b.retailTierId] || retailScale.dtc;
+    const mktMult = clamp(1 + Math.log10(1 + (b.marketingBudget || 0) / 15000) * 0.65, 1, 2.1);
+    const cannibalize = 1 / Math.pow(Math.max(1, b.products.length), 0.55);
     let bRev = 0, bProfit = 0;
+
     b.products.forEach(p => {
-      const units = Math.max(5, Math.round((45 + state.artist.fans * 0.00055 + state.artist.popularity * 12) * b.demandMult * retail.mult * mktMult * (0.5 + p.hype / 130) * rand(0.85, 1.18)));
+      const priceElasticity = Math.pow(35 / Math.max(12, p.price), 0.78);
+      const units = Math.max(3, Math.round(fanBase * b.demandMult * rCfg.mult * mktMult * cannibalize * priceElasticity * (0.45 + p.hype / 140) * rand(0.86, 1.15)));
       const rev = units * p.price;
-      const prof = rev * b.margin;
+      const prof = rev * b.margin * rCfg.keep;
       p.unitsSold += units;
       p.totalProfit += Math.round(prof);
       p.hype = Math.max(25, p.hype * 0.992);
       bRev += rev;
       bProfit += prof;
     });
-    const mktDrain = b.marketingBudget / 7;
-    const net = Math.round(bProfit - mktDrain);
+
+    const opsDrain = Math.round(b.startupCost * 0.0025 * rCfg.mult);
+    const mktDrain = (b.marketingBudget || 0) / 7;
+    const net = Math.round(bProfit - mktDrain - opsDrain);
     b.totalRevenue += Math.round(bRev);
     b.totalProfit += net;
     b.lastWeekProfit = net * 7;
-    b.valuation = Math.max(b.startupCost, Math.round(Math.max(0, net) * 365 * 4.5 + b.brandEquity * 180000));
+    b.smoothedDailyProfit = b.smoothedDailyProfit
+      ? (b.smoothedDailyProfit * 0.88 + Math.max(0, net) * 0.12)
+      : Math.max(0, net);
+    b.valuation = Math.max(
+      Math.round(b.startupCost * 0.75),
+      Math.round(b.smoothedDailyProfit * 365 * 3.0 + b.brandEquity * 45000)
+    );
     netDay += net;
   });
+
   if (weekAcc) weekAcc.ownBrandRev += netDay;
   return netDay;
 }
@@ -2301,3 +2296,4 @@ function startHiatus(months) {
   saveCurrentSlot(); renderAll();
   showToast('Welcome back! Comeback Era hype surge active!');
 }
+```
