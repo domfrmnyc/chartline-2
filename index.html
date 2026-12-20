@@ -712,25 +712,39 @@ function openModal(html) {
 }
 function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
 
-function fetchSpotifyLink(rawUrl) {
-  return new Promise((resolve, reject) => {
-    const clean = String(rawUrl || '').split('?')[0].trim();
-    if (!/^https?:\/\/open\.spotify\.com\/(intl-[a-z-]+\/)?(track|album)\/[A-Za-z0-9]+/i.test(clean)) {
-      return reject(new Error('Paste a valid open.spotify.com track or album link.'));
-    }
-    const cb = 'sp_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-    const script = document.createElement('script');
-    const cleanup = () => { clearTimeout(timer); delete window[cb]; script.remove(); };
-    const timer = setTimeout(() => { cleanup(); reject(new Error('Spotify lookup timed out. Try again.')); }, 7000);
-    window[cb] = (data) => {
-      cleanup();
-      if (!data || data.error || !data.title) return reject(new Error('Could not read that Spotify link.'));
-      resolve({ title: data.title.trim(), coverUrl: data.thumbnail_url || '' });
-    };
-    script.onerror = () => { cleanup(); reject(new Error('Lookup failed (network or service down).')); };
-    script.src = 'https://noembed.com/embed?url=' + encodeURIComponent(clean) + '&callback=' + cb;
-    document.head.appendChild(script);
-  });
+async function fetchJsonWithTimeout(url, ms = 5000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchSpotifyLink(rawUrl) {
+  const m = String(rawUrl || '').match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album)\/([A-Za-z0-9]+)/i);
+  if (!m) throw new Error('Paste a valid open.spotify.com track or album link.');
+  const clean = `https://open.spotify.com/${m[1].toLowerCase()}/${m[2]}`;
+  const spOembed = `https://open.spotify.com/oembed?url=${encodeURIComponent(clean)}`;
+
+  const sources = [
+    spOembed,
+    `https://noembed.com/embed?url=${encodeURIComponent(clean)}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(spOembed)}`
+  ];
+
+  for (const url of sources) {
+    try {
+      const data = await fetchJsonWithTimeout(url, 5000);
+      if (data && !data.error && data.title) {
+        return { title: data.title.trim(), coverUrl: data.thumbnail_url || '' };
+      }
+    } catch { /* try next source */ }
+  }
+  throw new Error('Could not reach Spotify metadata. Try disabling adblock/shields or paste the cover URL manually.');
 }
 
 async function importSpotifyToStudio() {
