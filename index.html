@@ -1785,20 +1785,21 @@ function executeRelease() {
   const picked = state.catalog.unreleased.filter(u => ids.includes(u.id));
   state.catalog.unreleased = state.catalog.unreleased.filter(u => !ids.includes(u.id));
   state.meta.eraName = eraName;
+  const finalCover = coverUrl || (picked[0] && picked[0].coverUrl) || '';
 
   if (mode === 'presave') {
     const rDate = new Date(state.meta.date);
     rDate.setDate(rDate.getDate() + 7);
     state.catalog.preSaves.push({
       id: 'ps_' + Date.now(), format, title: format === 'Single' ? picked[0].title : albTitle,
-      eraName, coverUrl, tracks: picked, ownsMasters, releasedUnder,
+      eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder,
       releaseDate: rDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500)
     });
     closeModal(); saveCurrentSlot(); renderAll();
     return showToast('Pre-Save scheduled for next week!');
   }
 
-  publishProject({ format, title: format === 'Single' ? picked[0].title : albTitle, eraName, coverUrl, tracks: picked, ownsMasters, releasedUnder });
+  publishProject({ format, title: format === 'Single' ? picked[0].title : albTitle, eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder });
   closeModal(); saveCurrentSlot(); renderAll();
 }
 
