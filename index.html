@@ -1407,12 +1407,7 @@ function closeTrackingWeek(d) {
     const pureRev = Math.round(pureSales * 6.5 * albCut);
     alb.weekStreams = wStreams;
     alb.totalStreams += wStreams;
-    const albumRadioAudience = (state.industry.radioCampaigns || [])
-      .filter(c => c.targetType === 'album' && c.targetId === alb.id && c.remainingWeeks > 0)
-      .reduce((sum, c) => sum + c.audience, 0);
-    const albumRadioUnits = Math.round(albumRadioAudience / 35000);
-    alb.radioUnits = albumRadioUnits;
-    alb.weekUnits = Math.round(wStreams / 1250 + pureSales + albumRadioUnits);
+    alb.weekUnits = Math.round(wStreams / 1250 + pureSales);
     alb.totalUnits += alb.weekUnits;
     state.artist.cash += pureRev;
     weekAcc.salesRev += pureRev;
@@ -1420,10 +1415,7 @@ function closeTrackingWeek(d) {
   });
 
   // Growth
-  const radioAwareness = (state.industry.radioCampaigns || [])
-    .filter(c => c.remainingWeeks > 0)
-    .reduce((sum, c) => sum + c.audience, 0);
-  const listenerTarget = Math.round(weekStreamsSum * 0.48 + state.artist.fans * 1.15 + radioAwareness * 0.18);
+  const listenerTarget = Math.round(weekStreamsSum * 0.48 + state.artist.fans * 1.15);
   state.artist.monthlyListeners = Math.round(state.artist.monthlyListeners * 0.55 + listenerTarget * 0.45);
   state.artist.fans += Math.round(weekStreamsSum / 420);
   const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
@@ -1677,7 +1669,6 @@ function computeAllCharts(isInit) {
   state.catalog.albums.filter(a => a.weekUnits >= 1500 && !isBillboard200Recurrent(a)).forEach(alb => {
     bb2.push({
       id: alb.id, title: alb.title, artist: state.artist.name, units: alb.weekUnits,
-      radioUnits: alb.radioUnits || 0,
       isPlayer: true, lastWeek: alb.lastWeekBB200, peak: alb.peakBB200, woc: alb.woc + 1, ref: alb
     });
   });
@@ -2548,7 +2539,7 @@ function renderRadio() {
         <div>
           <div class="badge badge-accent" style="margin-bottom:6px;">RADIO PROMOTION</div>
           <h2>Radio Servicing</h2>
-          <div class="muted" style="font-size:0.84rem;">Promote singles or albums to active radio stations. Campaign reach contributes to Hot 100 radio points and Billboard 200 album units.</div>
+          <div class="muted" style="font-size:0.84rem;">Promote singles or albums to active radio stations. Campaign reach contributes to Hot 100 radio points.</div>
         </div>
         <div class="kpi" style="min-width:180px;"><div class="lbl">Active Reach</div><div class="val mono">${fmtCompact(campaigns.reduce((sum, c) => sum + c.audience, 0))}</div><div class="sub">weekly radio audience</div></div>
       </div>
@@ -2644,7 +2635,6 @@ function openChartBreakdown(index) {
       <div class="grid-2" style="gap:10px; margin-bottom:16px;">
         <div class="list-row"><span>Weekly Units</span><strong class="mono">${fmtInt(r.units || 0)}</strong></div>
         <div class="list-row"><span>Chart</span><strong class="mono">Billboard 200</strong></div>
-        ${r.isPlayer ? `<div class="list-row"><span>Radio Promo Units</span><strong class="mono">${fmtInt(r.radioUnits || 0)}</strong></div>` : ''}
       </div>
     ` : `
       <div class="grid-2" style="gap:10px; margin-bottom:16px;">
