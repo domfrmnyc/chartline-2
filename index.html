@@ -1740,6 +1740,13 @@ function openReleaseModal(preSelectedId) {
       <div><label>Album Title (for Album)</label><input id="relAlbTitle" placeholder="Album Title" /></div>
       <div><label>Release Mode</label><select id="relMode"><option value="now">Drop Immediately</option><option value="presave">Schedule Pre-Save (+1 Week)</option></select></div>
     </div>
+    <div style="margin-bottom:12px;">
+      <label>Import Cover / Title From Spotify Link (Optional)</label>
+      <div style="display:flex; gap:8px;">
+        <input id="spReleaseLink" placeholder="https://open.spotify.com/album/... or /track/..." />
+        <button type="button" class="btn btn-ghost btn-sm" onclick="importSpotifyToRelease()">Import</button>
+      </div>
+    </div>
     <div style="margin-bottom:12px;"><label>Cover Art Image URL (Optional)</label><input id="relCoverUrl" placeholder="https://..." /></div>
     <label>Select Tracks from Vault</label>
     <div class="list-stack" style="max-height:200px; overflow-y:auto; margin-bottom:16px;">
