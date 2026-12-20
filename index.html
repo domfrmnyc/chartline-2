@@ -206,6 +206,7 @@
     th {
       text-align: left; color: var(--muted); font-size: 0.7rem; text-transform: uppercase;
       letter-spacing: 0.06em; padding: 10px 8px; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; background: var(--surface); z-index: 2;
     }
     td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
     tr.clickable:hover { background: rgba(255,255,255,0.03); cursor: pointer; }
@@ -228,9 +229,7 @@
       justify-content: center; font-size: 1.5rem; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
     }
 
-    /* =========================================
-       AUTHENTIC SPOTIFY APP UI
-       ========================================= */
+    /* Spotify UI */
     .sp-shell { background: #121212; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
     .sp-hero {
       padding: 38px 26px 24px;
@@ -291,9 +290,7 @@
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
     }
 
-    /* =========================================
-       AUTHENTIC APPLE MUSIC APP UI
-       ========================================= */
+    /* Apple Music UI */
     .am-shell { background: #1c1c1e; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.09); font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif; }
     .am-hero {
       padding: 34px 26px 24px;
@@ -329,9 +326,7 @@
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
     }
 
-    /* =========================================
-       AUTHENTIC YOUTUBE / TIKTOK / X UI
-       ========================================= */
+    /* YouTube / TikTok / X */
     .yt-shell { background: #0f0f0f; border-radius: 16px; padding: 22px; border: 1px solid rgba(255,255,255,0.08); }
     .yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
     .yt-card { background: #181818; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.06); }
@@ -540,6 +535,56 @@ const NPC_SEED_ALBUMS = [
 
 const COVER_COLORS = ['#7c5cff', '#e6b85c', '#ec4899', '#10b981', '#3b82f6', '#ef4444', '#06b6d4', '#f97316'];
 
+const NPC_FIRST = ['Aria','Damon','Lyra','Jaden','Camila','Devon','Tessa','Malik','Sloane','Roman','Cleo','Zeke','Freya','Noel'];
+const NPC_LAST = ['Monroe','Vega','Cole','Sinclair','Brooks','Kerr','Reyes'];
+const NPC_SONG_A = ['Neon','Silver','Velvet','Broken','Wild','Golden','Fading','Quiet','Electric','Crimson','Shadow','Lost','Bitter','Midnight','Glass','Frozen'];
+const NPC_SONG_B = ['Echoes','Roses','Traffic','Promises','Fever','Skies','Waves','Signals','Hearts','Lights','Memories','Dreams','Silence','Drive'];
+const NPC_ALB_A = ['AFTERGLOW','ECLIPSE','MIRAGE','STATIC','HEAVEN','NOIR','GOLDEN','ECHO','DRIFT','VELVET','PHANTOM','SOLSTICE','PULSE','PRISM','EMBER','CANYON'];
+const NPC_ALB_B = ['NIGHTS','VOL. II','SESSIONS','DIARY','CITY','TAPES','HOURS','EDITION','CHAPTER','CLUB','RADIO','FEVER','MEMORIES','BLVD'];
+
+function buildNpcArtistPool() {
+  const seed = [...new Set(NPC_SEED_TRACKS.map(t => t[1]))];
+  const extra = [];
+  NPC_FIRST.forEach(f => NPC_LAST.forEach(l => extra.push(`${f} ${l}`)));
+  return [...seed, ...extra];
+}
+
+function ensureFullNpcCharts(s) {
+  s.industry.npcTracks ||= [];
+  s.industry.npcAlbums ||= [];
+  const artists = buildNpcArtistPool();
+
+  let ti = s.industry.npcTracks.length;
+  while (ti < 205) {
+    const a = NPC_SONG_A[ti % NPC_SONG_A.length];
+    const b = NPC_SONG_B[Math.floor(ti / NPC_SONG_A.length) % NPC_SONG_B.length];
+    const pts = ti < 100
+      ? Math.max(38, Math.round(115 * Math.pow(0.985, Math.max(0, ti - 23))))
+      : Math.max(8, Math.round(36 * Math.pow(0.986, ti - 99)));
+    const streams = Math.round(pts * (1350 + (ti % 7) * 90));
+    s.industry.npcTracks.push({
+      id: 'npc_' + ti, title: `${a} ${b}`, artist: artists[ti % artists.length],
+      pts, trend: rand(0.97, 1.03), lastWeek: ti + 1, peak: ti + 1,
+      gLastWeek: ti + 1, gPeak: ti + 1, woc: Math.floor(rand(1, 22)),
+      streams, ytdStreams: streams * Math.floor(rand(3, 12)),
+      sales: Math.round(pts * 0.22), radio: Math.round(pts * 0.18), mv: Math.round(pts * 0.11)
+    });
+    ti++;
+  }
+
+  let ai = s.industry.npcAlbums.length;
+  while (ai < 205) {
+    const a = NPC_ALB_A[ai % NPC_ALB_A.length];
+    const b = NPC_ALB_B[Math.floor(ai / NPC_ALB_A.length) % NPC_ALB_B.length];
+    const units = Math.max(1800, Math.round(19000 * Math.pow(0.988, Math.max(0, ai - 6))));
+    s.industry.npcAlbums.push({
+      id: 'npca_' + ai, title: `${a} ${b}`, artist: artists[ai % artists.length],
+      units, lastWeek: ai + 1, peak: ai + 1, woc: Math.floor(rand(1, 28))
+    });
+    ai++;
+  }
+}
+
 // ============================================================
 // STATE & MIGRATION
 // ============================================================
@@ -593,12 +638,15 @@ function migrateState(s) {
     t.mastersSold ||= false;
     t.totalRev ||= 0;
     t.ytdStreams = t.ytdStreams ?? (t.totalStreams || 0);
+    if (t.contractSplit === undefined) t.contractSplit = t.ownsMasters ? 100 : (s.industry.labelContract ? s.industry.labelContract.split : 65);
   });
   (s.catalog.albums || []).forEach(a => {
     if (a.ownsMasters === undefined) a.ownsMasters = !s.industry.labelContract;
     a.releasedUnder ||= (s.industry.labelContract ? s.industry.labelContract.name : 'Independent');
     a.mastersSold ||= false;
+    if (a.contractSplit === undefined) a.contractSplit = a.ownsMasters ? 100 : (s.industry.labelContract ? s.industry.labelContract.split : 65);
   });
+  ensureFullNpcCharts(s);
   return s;
 }
 
@@ -677,6 +725,11 @@ function playTrack(trackId, appName) {
   playingTrackId = t.id;
   showToast('▶ Playing "' + t.title + '" on ' + appName);
   renderAll();
+}
+
+function playAlbum(albumId, appName) {
+  const t = state.catalog.tracks.find(x => x.albumId === albumId);
+  playTrack(t ? t.id : '', appName);
 }
 
 function shuffleArtist(appName) {
@@ -845,7 +898,7 @@ function createCareer(slotIdx) {
       deepWeb: { bots: 0, payola: 0, suspicion: 0, totalPurged: 0 }, promoPushes: {},
       npcTracks: NPC_SEED_TRACKS.map((t, i) => ({
         id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
-        lastWeek: i + 1, peak: i + 1, woc: Math.floor(rand(2, 16)),
+        lastWeek: i + 1, peak: i + 1, gLastWeek: i + 1, gPeak: i + 1, woc: Math.floor(rand(2, 16)),
         streams: t[2] * 1400, ytdStreams: t[2] * 1400, sales: Math.round(t[2] * 0.2), radio: Math.round(t[2] * 0.18), mv: Math.round(t[2] * 0.12)
       })),
       npcAlbums: NPC_SEED_ALBUMS.map((a, i) => ({
@@ -856,8 +909,10 @@ function createCareer(slotIdx) {
     }
   };
 
+  ensureFullNpcCharts(state);
   currentSlot = slotIdx;
   studioState.genre = genre;
+  chartSubTab = 'official'; chartBoard = 'hot100'; catalogFilter = 'all'; appsFilter = 'all'; spDiscoFilter = 'all';
   playingTrackId = null;
   resetWeekAcc();
   computeAllCharts(true);
@@ -872,8 +927,12 @@ function loadSlot(idx) {
   state = migrateState(slots[idx]);
   currentSlot = idx;
   studioState.genre = state.artist.genre;
+  chartSubTab = 'official'; chartBoard = 'hot100'; catalogFilter = 'all'; appsFilter = 'all'; spDiscoFilter = 'all';
   playingTrackId = null;
   resetWeekAcc();
+  if (state.industry.hot100.length < 100 || state.industry.bb200.length < 200 || state.industry.global200.length < 200 || state.industry.artist100.length < 100) {
+    computeAllCharts(true);
+  }
   enterShell();
 }
 
@@ -895,12 +954,17 @@ function handleImportSave(e) {
       const parsed = migrateState(JSON.parse(r.result));
       const slots = loadAllSlots();
       let target = slots.findIndex(x => !x);
-      if (target === -1) target = 0;
+      if (target === -1) {
+        const pick = parseInt(prompt('All 4 save slots are full. Enter slot number (1–4) to overwrite:', '1'), 10);
+        if (!pick || pick < 1 || pick > 4) { e.target.value = ''; return; }
+        target = pick - 1;
+      }
       slots[target] = parsed;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
       renderLauncher();
       showToast(`Imported into Slot ${target + 1}!`);
     } catch { showToast('Invalid JSON save file.'); }
+    e.target.value = '';
   };
   r.readAsText(file);
 }
@@ -914,7 +978,7 @@ function exportCurrentSave() {
 }
 
 // ============================================================
-// TIME, WEEKLY RECAP & INTERCONNECTED SIMULATION
+// TIME, RECAPS & INTERCONNECTED SIMULATION
 // ============================================================
 function quickAdvance() {
   if (state.meta.quickStep === 'month') advanceDays(28, false, 'month');
@@ -1064,7 +1128,7 @@ function stepOneDay() {
   state.catalog.tracks.forEach(trk => {
     const isOwnLbl = ownLblName && trk.releasedUnder === ownLblName;
     const trkBoost = isOwnLbl ? 1.30 : (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name ? (1 + state.industry.labelContract.streamBonus / 100) : 1);
-    const trkCut = trk.mastersSold ? 0.15 : (trk.ownsMasters || isOwnLbl) ? 1.0 : (state.industry.labelContract ? state.industry.labelContract.split / 100 : 0.65);
+    const trkCut = trk.mastersSold ? 0.15 : (trk.ownsMasters || isOwnLbl) ? 1.0 : ((trk.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
 
     const daysOld = Math.max(0, Math.round((d - new Date(trk.releaseDate)) / 86400000));
     const decay = daysOld <= 10 ? 1.1 : Math.pow(0.975, daysOld - 10);
@@ -1215,7 +1279,7 @@ function closeTrackingWeek(d) {
     const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
     const wStreams = trks.reduce((s, t) => s + t.weekStreams, 0);
     const pureSales = Math.round((state.artist.fans * 0.05 + state.artist.hype * 80) * Math.pow(0.76, Math.max(0, state.meta.week - alb.releaseWeek - 1)));
-    const albCut = alb.mastersSold ? 0.15 : (alb.ownsMasters || (ownLbl && alb.releasedUnder === ownLbl)) ? 1.0 : (state.industry.labelContract ? state.industry.labelContract.split / 100 : 0.65);
+    const albCut = alb.mastersSold ? 0.15 : (alb.ownsMasters || (ownLbl && alb.releasedUnder === ownLbl)) ? 1.0 : ((alb.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
     const pureRev = Math.round(pureSales * 6.5 * albCut);
     alb.weekStreams = wStreams;
     alb.totalStreams += wStreams;
@@ -1313,6 +1377,7 @@ function openWeeklyRecapModal(recap) {
     if (diff < 0) return `<span style="color:var(--red); font-weight:700;">▼ ${diff}</span>`;
     return `<span class="muted">—</span>`;
   };
+  const pLower = (recap.periodWord || 'Week').toLowerCase();
 
   openModal(`
     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
@@ -1342,7 +1407,7 @@ function openWeeklyRecapModal(recap) {
 
     ${recap.ticketsSold > 0 || recap.showsPlayed > 0 ? `
       <div class="list-row" style="margin-bottom:14px; border-color:var(--accent); background:var(--accent-soft);">
-        <div><strong>🎤 Tour Update (${esc(recap.tourName)})</strong><div class="muted" style="font-size:0.78rem;">${recap.showsPlayed > 0 ? `${recap.showsPlayed} show(s) played` : 'Pre-Sale Active'} · ${fmtInt(recap.ticketsSold)} tickets moved</div></div>
+        <div><strong>🎤 Tour Update (${esc(recap.tourName || 'Tour')})</strong><div class="muted" style="font-size:0.78rem;">${recap.showsPlayed > 0 ? `${recap.showsPlayed} show(s) played` : 'Pre-Sale Active'} · ${fmtInt(recap.ticketsSold)} tickets moved</div></div>
         <strong class="mono" style="color:var(--green);">${fmtMoney(recap.tourRev)}</strong>
       </div>
     ` : ''}
@@ -1368,7 +1433,7 @@ function openWeeklyRecapModal(recap) {
     <div style="margin-bottom:18px;">
       <label>Billboard Chart Movements</label>
       <div class="list-stack">
-        ${recap.movements.length === 0 ? `<div class="muted" style="font-size:0.82rem;">No Billboard entries this week. Boost visibility via Music Videos & Socials!</div>` : recap.movements.map(m => `
+        ${recap.movements.length === 0 ? `<div class="muted" style="font-size:0.82rem;">No Billboard entries this ${pLower}. Boost visibility via Music Videos & Socials!</div>` : recap.movements.map(m => `
           <div class="list-row" style="padding:9px 12px;">
             <div><span class="badge">${m.board}</span> <strong style="margin-left:6px;">#${m.pos} ${esc(m.title)}</strong> <span class="muted" style="font-size:0.75rem;">(PK #${m.peak})</span></div>
             <div class="mono">${moveHtml(m)}</div>
@@ -1382,9 +1447,10 @@ function openWeeklyRecapModal(recap) {
 }
 
 function computeAllCharts(isInit) {
+  ensureFullNpcCharts(state);
   if (!isInit) {
     state.industry.npcTracks.forEach(n => {
-      n.pts = Math.max(110, Math.round(n.pts * n.trend * rand(0.92, 1.09)));
+      n.pts = Math.max(8, Math.round(n.pts * n.trend * rand(0.92, 1.09)));
       n.streams = Math.round(n.pts * 1400 * rand(0.95, 1.05));
       n.sales = Math.round(n.pts * 0.22);
       n.radio = Math.round(n.pts * 0.18);
@@ -1393,7 +1459,7 @@ function computeAllCharts(isInit) {
       n.woc += 1;
     });
     state.industry.npcAlbums.forEach(a => {
-      a.units = Math.max(4000, Math.round(a.units * rand(0.89, 1.08)));
+      a.units = Math.max(1400, Math.round(a.units * rand(0.89, 1.08)));
       a.woc += 1;
     });
   }
@@ -1401,7 +1467,8 @@ function computeAllCharts(isInit) {
   const hot = state.industry.npcTracks.map(n => ({
     id: n.id, title: n.title, artist: n.artist, pts: n.pts,
     streams: n.streams, ytdStreams: n.ytdStreams || n.streams, sales: n.sales, radio: n.radio, mv: n.mv,
-    isPlayer: false, lastWeek: n.lastWeek, peak: n.peak, woc: n.woc
+    isPlayer: false, lastWeek: n.lastWeek, peak: n.peak,
+    gLastWeek: n.gLastWeek || n.lastWeek, gPeak: n.gPeak || n.peak, woc: n.woc
   }));
 
   state.catalog.tracks.forEach(t => {
@@ -1411,16 +1478,18 @@ function computeAllCharts(isInit) {
     const mvViews = mvObj ? (mvObj.weekViews || mvObj.dailyViews * 7) : 0;
     const radioPts = Math.round(state.artist.popularity * 9 * (t.quality / 100) + (state.industry.deepWeb.payola || 0) * 8);
     const pts = Math.round(wStreams / 1500 + wSales * 1.2 + radioPts + mvViews / 3000);
-    if (pts >= 90) {
+    if (pts >= 25) {
       hot.push({
         id: t.id, title: t.title, artist: state.artist.name, pts,
         streams: wStreams, ytdStreams: t.ytdStreams || t.totalStreams || 0, sales: wSales, radio: radioPts, mv: mvViews,
         isPlayer: true, lastWeek: t.lastWeekHot100, peak: t.peakHot100,
+        gLastWeek: t.lastWeekG200 || null, gPeak: t.peakG200 || null,
         woc: t.woc + (isInit ? 0 : 1), ref: t
       });
     } else if (!isInit) {
       t.lastWeekHot100 = null;
       t.currentHot100 = null;
+      t.lastWeekG200 = null;
     }
   });
 
@@ -1430,26 +1499,44 @@ function computeAllCharts(isInit) {
     e.position = pos;
     e.peak = e.peak ? Math.min(e.peak, pos) : pos;
     if (e.isPlayer && e.ref) {
-      e.ref.lastWeekHot100 = pos;
-      e.ref.currentHot100 = pos;
-      e.ref.peakHot100 = e.peak;
-      e.ref.woc = e.woc;
-      if (!isInit && pos === 1 && e.ref.prevWeekHot100 !== 1) {
-        addCareerLog(`#1 Hot 100: ${e.title}`, `Hit #1 on the Billboard Hot 100 with ${fmtInt(e.pts)} pts!`);
-        pushFeed('@billboardcharts', 'Billboard Charts', `🏆 #1 ON THE HOT 100: "${e.title}" by ${state.artist.name} claims #1!`, 48000);
+      if (pos <= 100) {
+        e.ref.lastWeekHot100 = pos;
+        e.ref.currentHot100 = pos;
+        e.ref.peakHot100 = e.peak;
+        e.ref.woc = e.woc;
+        if (!isInit && pos === 1 && e.ref.prevWeekHot100 !== 1) {
+          addCareerLog(`#1 Hot 100: ${e.title}`, `Hit #1 on the Billboard Hot 100 with ${fmtInt(e.pts)} pts!`);
+          pushFeed('@billboardcharts', 'Billboard Charts', `🏆 #1 ON THE HOT 100: "${e.title}" by ${state.artist.name} claims #1!`, 48000);
+        }
+      } else {
+        e.ref.lastWeekHot100 = null;
+        e.ref.currentHot100 = null;
       }
     } else {
       const npc = state.industry.npcTracks.find(n => n.id === e.id);
       if (npc) { npc.lastWeek = pos; npc.peak = Math.min(npc.peak, pos); }
     }
   });
-  state.industry.hot100 = hot;
+  state.industry.hot100 = hot.slice(0, 100);
+
+  const gSorted = [...hot].sort((a, b) => b.streams - a.streams);
+  state.industry.global200 = gSorted.slice(0, 200).map((e, i) => {
+    const pos = i + 1;
+    const prev = e.gLastWeek || null;
+    const pk = e.gPeak ? Math.min(e.gPeak, pos) : pos;
+    if (e.isPlayer && e.ref) { e.ref.lastWeekG200 = pos; e.ref.peakG200 = pk; }
+    else {
+      const npc = state.industry.npcTracks.find(n => n.id === e.id);
+      if (npc) { npc.gLastWeek = pos; npc.gPeak = pk; }
+    }
+    return { ...e, position: pos, lastWeek: prev, peak: pk };
+  });
 
   const bb2 = state.industry.npcAlbums.map(a => ({
     id: a.id, title: a.title, artist: a.artist, units: a.units,
     isPlayer: false, lastWeek: a.lastWeek, peak: a.peak, woc: a.woc
   }));
-  state.catalog.albums.filter(a => a.weekUnits >= 3000).forEach(alb => {
+  state.catalog.albums.filter(a => a.weekUnits >= 1500).forEach(alb => {
     bb2.push({
       id: alb.id, title: alb.title, artist: state.artist.name, units: alb.weekUnits,
       isPlayer: true, lastWeek: alb.lastWeekBB200, peak: alb.peakBB200, woc: alb.woc + 1, ref: alb
@@ -1461,20 +1548,21 @@ function computeAllCharts(isInit) {
     e.position = pos;
     e.peak = e.peak ? Math.min(e.peak, pos) : pos;
     if (e.isPlayer && e.ref) {
-      e.ref.lastWeekBB200 = pos; e.ref.peakBB200 = e.peak; e.ref.woc = e.woc;
+      if (pos <= 200) { e.ref.lastWeekBB200 = pos; e.ref.peakBB200 = e.peak; e.ref.woc = e.woc; }
+      else e.ref.lastWeekBB200 = null;
     } else {
       const npc = state.industry.npcAlbums.find(n => n.id === e.id);
       if (npc) { npc.lastWeek = pos; npc.peak = Math.min(npc.peak, pos); }
     }
   });
-  state.industry.bb200 = bb2;
+  state.industry.bb200 = bb2.slice(0, 200);
 
-  state.industry.global200 = [...hot].sort((a, b) => b.streams - a.streams).map((e, i) => ({ ...e, position: i + 1 }));
   const artistMap = {};
   hot.forEach(e => { artistMap[e.artist] = (artistMap[e.artist] || 0) + e.pts; });
   state.industry.artist100 = Object.entries(artistMap)
     .map(([artist, pts]) => ({ artist, pts, isPlayer: artist === state.artist.name }))
     .sort((a, b) => b.pts - a.pts)
+    .slice(0, 100)
     .map((e, i) => ({ ...e, position: i + 1 }));
 }
 
@@ -1659,6 +1747,7 @@ function finalizeReleaseFromPreSave(ps) {
 function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters = true, releasedUnder = 'Independent', preSaveBonus = 0 }) {
   const sat = format === 'Single' ? getSaturationMultiplier().mult : 0.78;
   const hiatusMult = state.meta.hiatusMultiplier || 1;
+  const contractSplit = ownsMasters ? 100 : (state.industry.labelContract ? state.industry.labelContract.split : 65);
   state.meta.hiatusMultiplier = 1;
 
   let albumId = null;
@@ -1668,7 +1757,7 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
     state.catalog.albums.unshift({
       id: albumId, title, eraName, coverUrl, coverColor: tracks[0].coverColor,
       releaseDate: state.meta.date, releaseWeek: state.meta.week,
-      quality: avgQ, trackCount: tracks.length, ownsMasters, releasedUnder, mastersSold: false,
+      quality: avgQ, trackCount: tracks.length, ownsMasters, releasedUnder, contractSplit, mastersSold: false,
       weekStreams: 0, totalStreams: 0, weekUnits: 0, totalUnits: 0, totalRev: 0,
       peakBB200: null, lastWeekBB200: null, prevWeekBB200: null, woc: 0
     });
@@ -1688,13 +1777,14 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
       albumId, albumTitle: format === 'Album' ? title : null,
       eraName, coverUrl, coverColor: t.coverColor, quality: t.quality, duration: t.duration || 195,
       releaseDate: state.meta.date, releaseWeek: state.meta.week,
-      ownsMasters, releasedUnder, mastersSold: false,
+      ownsMasters, releasedUnder, contractSplit, mastersSold: false,
       todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
       weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
       platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0 },
       visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
       mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult,
-      peakHot100: null, lastWeekHot100: null, prevWeekHot100: null, currentHot100: null, woc: 0
+      peakHot100: null, lastWeekHot100: null, prevWeekHot100: null, currentHot100: null,
+      peakG200: null, lastWeekG200: null, woc: 0
     });
   });
 
@@ -1717,8 +1807,9 @@ function buyBackMaster(kind, id) {
   state.artist.cash -= cost;
   item.ownsMasters = true;
   item.mastersSold = false;
+  item.contractSplit = 100;
   if (kind === 'album') {
-    state.catalog.tracks.filter(t => t.albumId === item.id).forEach(t => { t.ownsMasters = true; t.mastersSold = false; });
+    state.catalog.tracks.filter(t => t.albumId === item.id).forEach(t => { t.ownsMasters = true; t.mastersSold = false; t.contractSplit = 100; });
   }
   state.artist.prestige = clamp(state.artist.prestige + 4, 0, 100);
   addCareerLog(`Bought Back Masters: ${item.title}`, `Paid ${fmtMoney(cost)} to reclaim 100% ownership!`);
@@ -1939,8 +2030,9 @@ function setCeoBudget(field, val) {
 
 function submitForAward(awardId) {
   if (state.catalog.albums.length === 0 && state.catalog.tracks.length === 0) return showToast('Release music first!');
-  if (state.industry.submittedAwards[awardId]) return showToast('Already submitted!');
-  state.industry.submittedAwards[awardId] = true;
+  const key = awardId + '_' + state.meta.year;
+  if (state.industry.submittedAwards[key]) return showToast('Already submitted for ' + state.meta.year + '!');
+  state.industry.submittedAwards[key] = true;
   const topTrack = state.catalog.tracks[0];
   const won = (topTrack.peakHot100 && topTrack.peakHot100 <= 20) || state.artist.popularity >= 45 || Math.random() > 0.45;
   if (won) {
@@ -2125,12 +2217,13 @@ function renderHome() {
         <div class="card">
           <div class="card-hd"><h3>Industry Calendar (${state.meta.year})</h3><span class="muted" style="font-size:0.78rem;">FYC Award Submissions</span></div>
           <div class="grid-2" style="gap:10px;">
-            ${[['grammy','Grammy Awards'],['vma','MTV VMAs'],['ama','American Music Awards'],['bbma','Billboard Music Awards']].map(([id, nm]) => `
-              <div class="list-row">
-                <div><strong>${nm}</strong><div class="muted" style="font-size:0.74rem;">${state.industry.submittedAwards[id] ? 'Cycle Resolved' : 'Eligible'}</div></div>
-                <button class="btn btn-sm ${state.industry.submittedAwards[id] ? 'btn-ghost' : ''}" ${state.industry.submittedAwards[id] ? 'disabled' : ''} onclick="submitForAward('${id}')">${state.industry.submittedAwards[id] ? 'Done' : 'Submit'}</button>
-              </div>
-            `).join('')}
+            ${[['grammy','Grammy Awards'],['vma','MTV VMAs'],['ama','American Music Awards'],['bbma','Billboard Music Awards']].map(([id, nm]) => {
+              const done = !!state.industry.submittedAwards[id + '_' + state.meta.year];
+              return `<div class="list-row">
+                <div><strong>${nm}</strong><div class="muted" style="font-size:0.74rem;">${done ? 'Cycle Resolved' : 'Eligible'}</div></div>
+                <button class="btn btn-sm ${done ? 'btn-ghost' : ''}" ${done ? 'disabled' : ''} onclick="submitForAward('${id}')">${done ? 'Done' : 'Submit'}</button>
+              </div>`;
+            }).join('')}
           </div>
         </div>
       </div>
@@ -2236,13 +2329,13 @@ function renderCharts() {
       <div class="card">
         <div class="card-hd">
           <div class="pill-tabs">${[['hot100','Hot 100'],['bb200','Billboard 200'],['global200','Global 200'],['artist100','Artist 100']].map(([id, nm]) => `<button class="pill-tab ${chartBoard === id ? 'active' : ''}" onclick="chartBoard='${id}'; renderAll();">${nm}</button>`).join('')}</div>
-          <span class="muted mono" style="font-size:0.78rem;">${isPred ? 'Live Mid-Week Forecast (±3%)' : `Week of ${fmtDateStr(state.meta.date)}`}</span>
+          <span class="muted mono" style="font-size:0.78rem;">${list.length} entries · ${isPred ? 'Live Mid-Week Forecast (±3%)' : `Week of ${fmtDateStr(state.meta.date)}`}</span>
         </div>
-        <div style="overflow-x:auto;">
+        <div style="overflow:auto; max-height:70vh;">
           <table>
             <thead><tr><th>#</th>${chartBoard === 'artist100' ? '<th>Artist</th><th>Points</th>' : `<th>LW</th><th>Title / Artist</th><th>PK</th><th>WOC</th>${isPred ? '<th>Sales</th><th>Streams</th>' : ''}<th>${chartBoard === 'bb200' ? 'Units' : 'Points'}</th>`}</tr></thead>
             <tbody>
-              ${list.slice(0, 50).map((r, i) => {
+              ${list.map((r, i) => {
                 if (chartBoard === 'artist100') return `<tr class="${r.isPlayer ? 'you-row' : ''}"><td class="mono"><strong>${r.position}</strong></td><td><strong>${esc(r.artist)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''}</td><td class="mono">${fmtInt(r.pts)}</td></tr>`;
                 const diff = r.lastWeek ? r.lastWeek - r.position : null;
                 const move = diff === null ? `<span class="badge badge-accent">NEW</span>` : diff > 0 ? `<span style="color:var(--green);">▲${diff}</span>` : diff < 0 ? `<span style="color:var(--red);">▼${Math.abs(diff)}</span>` : '—';
@@ -2258,8 +2351,11 @@ function renderCharts() {
   } else if (chartSubTab === 'presaves') {
     bodyHtml = `<div class="card"><div class="card-hd"><h3>Top Global Pre-Saves</h3></div><div class="list-stack">${state.catalog.preSaves.length === 0 ? `<p class="muted">No scheduled Pre-Saves.</p>` : state.catalog.preSaves.map((ps, i) => `<div class="list-row"><div><span class="mono">#${i + 1}</span> <strong>${esc(ps.title)}</strong> <span class="badge">${ps.format}</span><div class="muted" style="font-size:0.75rem;">Drops ${fmtDateStr(ps.releaseDate)}</div></div><strong class="mono" style="color:var(--green);">${fmtCompact(ps.count)} pre-saves</strong></div>`).join('')}</div></div>`;
   } else if (chartSubTab === 'yearend') {
-    const ye = [...state.industry.hot100].sort((a, b) => (b.ytdStreams || b.streams || 0) - (a.ytdStreams || a.streams || 0));
-    bodyHtml = `<div class="card"><div class="card-hd"><h3>Year-End Hot 100 · ${state.meta.year}</h3></div><div class="list-stack">${ye.slice(0, 15).map((r, i) => `<div class="list-row ${r.isPlayer ? 'you-row' : ''}"><div><strong class="mono" style="margin-right:10px;">#${i + 1}</strong> <strong>${esc(r.title)}</strong> <span class="muted">· ${esc(r.artist)}</span></div><span class="mono">${fmtCompact(r.ytdStreams || r.streams || 0)} streams</span></div>`).join('')}</div></div>`;
+    const yeAll = [
+      ...state.industry.npcTracks.map(n => ({ title: n.title, artist: n.artist, ytd: n.ytdStreams || n.streams || 0, isPlayer: false })),
+      ...state.catalog.tracks.map(t => ({ title: t.title, artist: state.artist.name, ytd: t.ytdStreams || t.totalStreams || 0, isPlayer: true }))
+    ].filter(x => x.ytd > 0).sort((a, b) => b.ytd - a.ytd).slice(0, 100);
+    bodyHtml = `<div class="card"><div class="card-hd"><h3>Year-End Hot 100 · ${state.meta.year}</h3><span class="muted mono" style="font-size:0.78rem;">${yeAll.length} songs</span></div><div class="list-stack" style="max-height:70vh; overflow-y:auto;">${yeAll.map((r, i) => `<div class="list-row ${r.isPlayer ? 'you-row' : ''}"><div><strong class="mono" style="margin-right:10px;">#${i + 1}</strong> <strong>${esc(r.title)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''} <span class="muted">· ${esc(r.artist)}</span></div><span class="mono">${fmtCompact(r.ytd)} streams</span></div>`).join('')}</div></div>`;
   } else {
     const items = catalogFilter === 'albums' ? state.catalog.albums : catalogFilter === 'singles' ? state.catalog.tracks.filter(t => t.type === 'Single') : [...state.catalog.albums, ...state.catalog.tracks];
     bodyHtml = `<div class="card"><div class="card-hd"><h3>Official Catalog (${items.length})</h3><div class="pill-tabs">${['all','singles','albums'].map(f => `<button class="pill-tab ${catalogFilter===f?'active':''}" onclick="catalogFilter='${f}'; renderAll();">${f.toUpperCase()}</button>`).join('')}</div></div><div class="list-stack">${items.length === 0 ? `<p class="muted">No releases yet.</p>` : items.map(it => { const units = Math.floor((it.totalStreams || 0) / 150) + (it.totalSales || 0); const cert = units >= 10000000 ? '💎 Diamond' : units >= 1000000 ? '💿 Platinum' : units >= 500000 ? '🥇 Gold' : ''; return `<div class="list-row"><div><strong>${esc(it.title)}</strong> <span class="badge">${it.type || 'Album'}</span> ${cert ? `<span class="badge badge-accent">${cert}</span>` : ''}<div class="muted" style="font-size:0.75rem;">Peak: ${it.peakHot100 ? '#' + it.peakHot100 : it.peakBB200 ? '#' + it.peakBB200 : '—'} · Q: ${it.quality}</div></div><div class="mono" style="text-align:right;"><div><strong>${fmtCompact(it.totalStreams || 0)}</strong> streams</div><div style="color:var(--green); font-size:0.78rem;">${fmtMoney(it.totalRev || Math.round((it.totalStreams || 0)*0.0038 + (it.totalSales || 0)*0.72))}</div></div></div>`; }).join('')}</div></div>`;
@@ -2294,7 +2390,7 @@ function openChartBreakdown(index) {
 }
 
 // ============================================================
-// APPS ECOSYSTEM (AUTHENTIC SPOTIFY, APPLE MUSIC, TOURING, ETC.)
+// APPS ECOSYSTEM
 // ============================================================
 const APPS_LIST = [
   { id: 'spotify', name: 'Spotify', cat: 'Streaming', icon: '🎧', bg: '#1db954', fg: '#04140a' },
@@ -2339,7 +2435,6 @@ function renderSingleApp(id) {
   const tour = state.industry.activeTour;
   let inner = '';
 
-  // 1. REAL SPOTIFY UI
   if (id === 'spotify') {
     const latest = state.catalog.tracks[0];
     const artistRank = state.industry.artist100.find(e => e.isPlayer)?.position;
@@ -2424,7 +2519,7 @@ function renderSingleApp(id) {
             </div>
             <div class="sp-disco-grid">
               ${discoItems.length === 0 ? `<p class="muted" style="font-size:0.84rem;">No releases in this category yet.</p>` : discoItems.slice(0, 8).map(item => `
-                <div class="sp-card" onclick="playTrack('${item.trackCount ? '' : item.id}','Spotify')">
+                <div class="sp-card" onclick="${item.trackCount ? `playAlbum('${item.id}','Spotify')` : `playTrack('${item.id}','Spotify')`}">
                   <div class="sp-card-art" style="background:${item.coverColor};">${fbImg(item.coverUrl, item.title[0])}</div>
                   <div style="font-weight:700; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(item.title)}</div>
                   <div class="muted" style="font-size:0.74rem; margin-top:3px;">${new Date(item.releaseDate).getFullYear()} · ${item.trackCount ? 'Album' : 'Single'}</div>
@@ -2453,10 +2548,7 @@ function renderSingleApp(id) {
         ` : ''}
       </div>
     `;
-  }
-
-  // 2. REAL APPLE MUSIC UI
-  else if (id === 'apple_music') {
+  } else if (id === 'apple_music') {
     const latest = state.catalog.albums[0] || state.catalog.tracks[0];
     const mvs = state.industry.videos || [];
     inner = `
@@ -2480,7 +2572,7 @@ function renderSingleApp(id) {
           ${latest ? `
             <div>
               <h3 style="color:#fff; margin-bottom:10px;">Latest Release</h3>
-              <div class="am-latest" onclick="playTrack('${latest.trackCount ? '' : latest.id}','Apple Music')">
+              <div class="am-latest" onclick="${latest.trackCount ? `playAlbum('${latest.id}','Apple Music')` : `playTrack('${latest.id}','Apple Music')`}">
                 <div class="cover-art" style="width:94px; height:94px; border-radius:8px; background:${latest.coverColor}; color:#09090d;">${fbImg(latest.coverUrl, latest.title[0])}</div>
                 <div style="min-width:0;">
                   <div class="muted" style="font-size:0.72rem; text-transform:uppercase;">${fmtDateStr(latest.releaseDate)}</div>
@@ -2518,7 +2610,7 @@ function renderSingleApp(id) {
             <h3 style="color:#fff; margin-bottom:10px;">Albums & Essentials</h3>
             <div class="sp-disco-grid">
               ${(state.catalog.albums.length ? state.catalog.albums : state.catalog.tracks).slice(0, 6).map(item => `
-                <div onclick="playTrack('${item.trackCount ? '' : item.id}','Apple Music')" style="cursor:pointer;">
+                <div onclick="${item.trackCount ? `playAlbum('${item.id}','Apple Music')` : `playTrack('${item.id}','Apple Music')`}" style="cursor:pointer;">
                   <div class="sp-card-art" style="background:${item.coverColor}; border-radius:10px;">${fbImg(item.coverUrl, item.title[0])}</div>
                   <div style="font-weight:600; font-size:0.84rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(item.title)}</div>
                   <div class="muted" style="font-size:0.72rem;">${new Date(item.releaseDate).getFullYear()} · ${item.trackCount ? 'Album' : 'Single'}</div>
@@ -2560,10 +2652,7 @@ function renderSingleApp(id) {
         ` : ''}
       </div>
     `;
-  }
-
-  // 3. TOURING & TICKETMASTER PRE-SALE APP
-  else if (id === 'touring') {
+  } else if (id === 'touring') {
     inner = `
       ${tour ? `
         <div class="card" style="border-color:#026cdf; background:linear-gradient(120deg, #0b1629, var(--surface)); margin-bottom:16px;">
@@ -2621,10 +2710,7 @@ function renderSingleApp(id) {
         </div>
       </div>
     `;
-  }
-
-  // 4. YOUTUBE STUDIO UI
-  else if (id === 'youtube') {
+  } else if (id === 'youtube') {
     const eligible = state.catalog.tracks.filter(t => !t.hasMV);
     inner = `
       <div class="yt-shell">
@@ -2650,10 +2736,7 @@ function renderSingleApp(id) {
         </div>
       </div>
     `;
-  }
-
-  // 5. TIKTOK / IG / X
-  else if (id === 'tiktok' || id === 'instagram' || id === 'twitter') {
+  } else if (id === 'tiktok' || id === 'instagram' || id === 'twitter') {
     const cooled = state.industry.socialCooldowns[id] >= state.meta.week;
     inner = `
       <div class="card" style="margin-bottom:16px;">
@@ -2676,10 +2759,7 @@ function renderSingleApp(id) {
         </div>
       </div>
     `;
-  }
-
-  // 6. LABELS / MASTERS VAULT / CEO LABEL / CRITICS / AWARDS / SECURITY
-  else if (id === 'labels') {
+  } else if (id === 'labels') {
     const c = state.industry.labelContract;
     const items = [...state.catalog.albums.map(a => ({ ...a, kind: 'album' })), ...state.catalog.tracks.filter(t => t.type === 'Single').map(t => ({ ...t, kind: 'track' }))];
     inner = `
