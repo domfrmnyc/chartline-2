@@ -712,6 +712,60 @@ function openModal(html) {
 }
 function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
 
+function fetchSpotifyLink(rawUrl) {
+  return new Promise((resolve, reject) => {
+    const clean = String(rawUrl || '').split('?')[0].trim();
+    if (!/^https?:\/\/open\.spotify\.com\/(intl-[a-z-]+\/)?(track|album)\/[A-Za-z0-9]+/i.test(clean)) {
+      return reject(new Error('Paste a valid open.spotify.com track or album link.'));
+    }
+    const cb = 'sp_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const script = document.createElement('script');
+    const cleanup = () => { clearTimeout(timer); delete window[cb]; script.remove(); };
+    const timer = setTimeout(() => { cleanup(); reject(new Error('Spotify lookup timed out. Try again.')); }, 7000);
+    window[cb] = (data) => {
+      cleanup();
+      if (!data || data.error || !data.title) return reject(new Error('Could not read that Spotify link.'));
+      resolve({ title: data.title.trim(), coverUrl: data.thumbnail_url || '' });
+    };
+    script.onerror = () => { cleanup(); reject(new Error('Lookup failed (network or service down).')); };
+    script.src = 'https://noembed.com/embed?url=' + encodeURIComponent(clean) + '&callback=' + cb;
+    document.head.appendChild(script);
+  });
+}
+
+async function importSpotifyToStudio() {
+  const inp = document.getElementById('spStudioLink');
+  if (!inp) return;
+  try {
+    showToast('Fetching Spotify info...');
+    const info = await fetchSpotifyLink(inp.value);
+    const titleEl = document.getElementById('trkTitleInput');
+    if (titleEl) titleEl.value = info.title;
+    studioState.pendingCoverUrl = info.coverUrl;
+    const prev = document.getElementById('spStudioPreview');
+    if (prev) prev.innerHTML = info.coverUrl ? `<img src="${esc(info.coverUrl)}" style="width:42px;height:42px;border-radius:6px;object-fit:cover;">` : '';
+    showToast(info.coverUrl ? `✅ Imported "${info.title}" + cover art!` : `✅ Imported "${info.title}" (no cover found).`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function importSpotifyToRelease() {
+  const inp = document.getElementById('spReleaseLink');
+  if (!inp) return;
+  try {
+    showToast('Fetching Spotify info...');
+    const info = await fetchSpotifyLink(inp.value);
+    const covEl = document.getElementById('relCoverUrl');
+    const albEl = document.getElementById('relAlbTitle');
+    if (covEl && info.coverUrl) covEl.value = info.coverUrl;
+    if (albEl && !albEl.value.trim()) albEl.value = info.title;
+    showToast(info.coverUrl ? `✅ Imported "${info.title}" + cover art!` : `✅ Imported "${info.title}" (no cover found).`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
 function applyTheme(themeId) {
   const t = THEMES.find(x => x.id === themeId) || THEMES[0];
   document.documentElement.style.setProperty('--accent', t.hex);
