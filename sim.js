@@ -703,8 +703,8 @@ function closeTrackingWeek(d, allowTourShows = true) {
   }
   state.meta.year = d.getFullYear();
 
-  if (state.meta.difficulty === 'Sandbox') state.artist.energy = 100;
-  else state.artist.energy = clamp(state.artist.energy + 45, -100, 100);
+ if (state.meta.difficulty === 'Sandbox') state.artist.energy = 100;
+  else state.artist.energy = 100;
 
   const tour = state.industry.activeTour;
   const tourNameSnapshot = (tour || state.industry.pastTours[0])?.name || null;
