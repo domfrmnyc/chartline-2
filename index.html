@@ -1999,6 +1999,12 @@ function openReleaseModal(preSelectedId) {
   const sat = getSaturationMultiplier();
   const c = state.industry.labelContract;
   const o = state.industry.ownedLabel;
+  const gameDate = new Date(state.meta.date);
+  const minReleaseDate = new Date(gameDate);
+  minReleaseDate.setDate(minReleaseDate.getDate() + 1);
+  const suggestedReleaseDate = new Date(gameDate);
+  suggestedReleaseDate.setDate(suggestedReleaseDate.getDate() + 7);
+  const dateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
   let imprintOpts = '';
   if (o) imprintOpts += `<option value="own:${esc(o.name)}">👑 ${esc(o.name)} (Own Label · 100% Masters + 30% Boost)</option>`;
@@ -2016,7 +2022,12 @@ function openReleaseModal(preSelectedId) {
     </div>
     <div class="grid-2" style="gap:10px; margin-bottom:12px;">
       <div><label>Album Title (for Album)</label><input id="relAlbTitle" placeholder="Album Title" /></div>
-      <div><label>Release Mode</label><select id="relMode"><option value="now">Drop Immediately</option><option value="presave">Schedule Pre-Save (+1 Week)</option></select></div>
+      <div><label>Release Mode</label><select id="relMode" onchange="toggleReleaseDatePicker()"><option value="now">Drop Immediately</option><option value="presave">Schedule Pre-Save</option></select></div>
+    </div>
+    <div id="relDatePicker" style="display:none; margin-bottom:12px;">
+      <label for="relDate">Scheduled Release Date</label>
+      <input id="relDate" type="date" min="${dateInputValue(minReleaseDate)}" value="${dateInputValue(suggestedReleaseDate)}" />
+      <div class="muted" style="font-size:0.76rem; margin-top:4px;">Choose any future date on your in-game calendar.</div>
     </div>
     <div style="margin-bottom:12px;">
       <label>Import Cover / Title From Spotify Link (Optional)</label>
@@ -2045,6 +2056,11 @@ function openReleaseModal(preSelectedId) {
   `);
 }
 
+function toggleReleaseDatePicker() {
+  const picker = document.getElementById('relDatePicker');
+  if (picker) picker.style.display = document.getElementById('relMode').value === 'presave' ? 'block' : 'none';
+}
+
 function executeRelease() {
   const format = document.getElementById('relFormat').value;
   const eraName = document.getElementById('relEra').value.trim() || state.meta.eraName;
@@ -2057,6 +2073,17 @@ function executeRelease() {
   if (format === 'Single' && ids.length !== 1) return showToast('Select exactly 1 track for a Single.');
   if (format === 'Album' && (ids.length < 3 || !albTitle)) return showToast('Select 3+ tracks and enter an Album Title.');
 
+  let scheduledReleaseDate = null;
+  if (mode === 'presave') {
+    const releaseDate = document.getElementById('relDate').value;
+    const currentGameDate = new Date(state.meta.date);
+    const minReleaseDate = new Date(currentGameDate);
+    minReleaseDate.setDate(minReleaseDate.getDate() + 1);
+    const minDateValue = `${minReleaseDate.getFullYear()}-${String(minReleaseDate.getMonth() + 1).padStart(2, '0')}-${String(minReleaseDate.getDate()).padStart(2, '0')}`;
+    if (!releaseDate || releaseDate < minDateValue) return showToast('Choose a future release date.');
+    scheduledReleaseDate = new Date(`${releaseDate}T12:00:00`);
+  }
+
   const ownsMasters = !imprintRaw.startsWith('contract:');
   const releasedUnder = imprintRaw === 'indie' ? 'Independent' : imprintRaw.split(':').slice(1).join(':');
 
@@ -2066,15 +2093,13 @@ function executeRelease() {
   const finalCover = coverUrl || (picked[0] && picked[0].coverUrl) || '';
 
   if (mode === 'presave') {
-    const rDate = new Date(state.meta.date);
-    rDate.setDate(rDate.getDate() + 7);
     state.catalog.preSaves.push({
       id: 'ps_' + Date.now(), format, title: format === 'Single' ? picked[0].title : albTitle,
       eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder,
-      releaseDate: rDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500)
+      releaseDate: scheduledReleaseDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500)
     });
     closeModal(); saveCurrentSlot(); renderAll();
-    return showToast('Pre-Save scheduled for next week!');
+    return showToast(`Pre-Save scheduled for ${fmtDateStr(scheduledReleaseDate.toISOString())}!`);
   }
 
   publishProject({ format, title: format === 'Single' ? picked[0].title : albTitle, eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder });
