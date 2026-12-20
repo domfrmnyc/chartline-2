@@ -525,6 +525,19 @@ const BRAND_DEALS = [
   { id: 'louis_vuitton', name: 'Louis Vuitton', minPop: 85, minListeners: 10000000, basePayout: 850000 }
 ];
 
+const PRE_SAVE_PROMOS = [
+  { id: 'tracklist', name: 'Tracklist (-6% En)', cost: 0, energy: 6, countFactor: 0.08, countFlat: 100, launchBoost: 0.03 },
+  { id: 'trailer', name: 'Trailer ($3.5K)', cost: 3500, energy: 0, countFactor: 0.2, countFlat: 250, launchBoost: 0.08 },
+  { id: 'presave', name: 'Pre-Save ($2K)', cost: 2000, energy: 0, countFactor: 0.25, countFlat: 300, launchBoost: 0.1 },
+  { id: 'listening_party', name: 'Listening Party ($4.5K)', cost: 4500, energy: 10, countFactor: 0.35, countFlat: 500, launchBoost: 0.12, hype: 14 }
+];
+
+const RIAA_TIERS = [
+  { id: 'gold', name: 'Gold', units: 500000, fee: 7500, icon: '🥇', color: '#d9a51b' },
+  { id: 'platinum', name: 'Platinum', units: 1000000, fee: 20000, icon: '💿', color: '#aab4c3' },
+  { id: 'diamond', name: 'Diamond', units: 10000000, fee: 75000, icon: '💎', color: '#68c7f1' }
+];
+
 const RADIO_FORMATS = [
   { id: 'pop', name: 'Pop / Top 40', genres: ['Pop', 'K-Pop'], adjacent: ['Latin', 'R&B'] },
   { id: 'rhythmic', name: 'Rhythmic', genres: ['Hip-Hop/Rap', 'R&B', 'Latin'], adjacent: ['Pop', 'K-Pop'] },
@@ -639,7 +652,7 @@ let weekAcc = null;
 
 function resetWeekAcc() {
   weekAcc = {
-    streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0, managerCosts: 0,
+    streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0, managerCosts: 0, certificationCosts: 0,
     ticketsSold: 0, showsPlayed: 0, newCerts: [], fansStart: state ? state.artist.fans : 0,
     listenersStart: state ? state.artist.monthlyListeners : 0, popStart: state ? state.artist.popularity : 0
   };
@@ -666,6 +679,11 @@ function resetManagementMonth(management, monthKey) {
 function migrateState(s) {
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
   s.industry.radioCampaigns ||= [];
+  s.catalog.preSaves ||= [];
+  s.catalog.preSaves.forEach(ps => {
+    ps.promos ||= {};
+    ps.launchBoost ||= 0;
+  });
   s.industry.management ||= {};
   const management = s.industry.management;
   management.managerId ??= null;
@@ -1314,6 +1332,7 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
     labelNet: Math.round(sum('labelNet')),
     brandRev: Math.round(sum('brandRev')),
     managerCosts: Math.round(sum('managerCosts')),
+    certificationCosts: Math.round(sum('certificationCosts')),
     totalEarned: Math.round(sum('totalEarned')),
     fansGained: Math.max(0, state.artist.fans - startFans),
     listenersDelta: state.artist.monthlyListeners - startListeners,
@@ -1441,6 +1460,7 @@ function stepOneDay() {
     const trkCut = trk.mastersSold ? 0.15 : (trk.ownsMasters || isOwnLbl) ? 1.0 : ((trk.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
 
     const daysOld = Math.max(0, Math.round((d - new Date(trk.releaseDate)) / 86400000));
+    const isFirstWeek = daysOld < 7;
     const decay = daysOld <= 10 ? 1.1 : Math.pow(0.975, daysOld - 10);
     const demand =
       (900 + state.artist.fans * 0.36 + state.artist.popularity * 850) *
@@ -1449,10 +1469,12 @@ function stepOneDay() {
       (1 + (trk.visBoost || 0) / 55) *
       (1 + (trk.mvBoost || 0) / 80) *
       (trk.satMult || 1) * trkBoost * tourStreamBoost *
-      (trk.distributionWeeks > 0 ? 1.15 : 1);
+      (trk.distributionWeeks > 0 ? 1.15 : 1) *
+      (isFirstWeek ? 1 + (trk.firstWeekStreamBoost || 0) : 1);
 
     const dStreams = Math.max(80, Math.round(demand * decay * rand(0.88, 1.15) + botDay / Math.max(1, state.catalog.tracks.length)));
-    const dSales = Math.round((dStreams / 1400) * (0.45 + state.artist.hype / 140) * (trk.discountActive ? 2.4 : 1) * (trk.signedCopies ? 1.6 : 1));
+    const firstWeekSalesBoost = isFirstWeek ? 1 + (trk.firstWeekSalesBoost || 0) : 1;
+    const dSales = Math.round((dStreams / 1400) * (0.45 + state.artist.hype / 140) * (trk.discountActive ? 2.4 : 1) * (trk.signedCopies ? 1.6 : 1) * firstWeekSalesBoost);
     const dYouTube = Math.round(dStreams * (trk.hasMV ? 0.32 : 0.08));
 
     trk.todayStreams = dStreams;
@@ -1479,11 +1501,6 @@ function stepOneDay() {
     weekAcc.salesRev += pRev;
     dayRevTotal += sRev + pRev;
 
-    // RIAA Check
-    const units = Math.floor(trk.totalStreams / 150) + trk.totalSales;
-    if (units >= 10000000 && !trk.certs.includes('Diamond')) { trk.certs.push('Diamond'); weekAcc.newCerts.push(`💎 ${trk.title} (Diamond)`); }
-    else if (units >= 1000000 && !trk.certs.includes('Platinum')) { trk.certs.push('Platinum'); weekAcc.newCerts.push(`💿 ${trk.title} (Platinum)`); }
-    else if (units >= 500000 && !trk.certs.includes('Gold')) { trk.certs.push('Gold'); weekAcc.newCerts.push(`🥇 ${trk.title} (Gold)`); }
   });
 
   state.industry.videos.forEach(v => {
@@ -1670,7 +1687,8 @@ function closeTrackingWeek(d) {
     labelNet: Math.round(weekAcc.labelNet),
     brandRev: Math.round(weekAcc.brandRev),
     managerCosts: Math.round(weekAcc.managerCosts),
-    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev - weekAcc.managerCosts),
+    certificationCosts: Math.round(weekAcc.certificationCosts),
+    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev - weekAcc.managerCosts - weekAcc.certificationCosts),
     fansGained: Math.max(0, state.artist.fans - weekAcc.fansStart),
     listenersDelta: state.artist.monthlyListeners - weekAcc.listenersStart,
     popDelta: state.artist.popularity - weekAcc.popStart,
@@ -1721,10 +1739,11 @@ function openWeeklyRecapModal(recap) {
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">YOUTUBE ADS</span><strong class="mono">${fmtMoney(recap.ytRev)}</strong></div>
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">TOUR / LABEL</span><strong class="mono">${fmtMoney(recap.tourRev + recap.labelNet)}</strong></div>
     </div>
-    ${recap.brandRev || recap.managerCosts ? `
+    ${recap.brandRev || recap.managerCosts || recap.certificationCosts ? `
       <div class="list-row" style="margin-bottom:16px; padding:10px;">
-        <span>Brand deals <strong class="mono" style="color:var(--green);">+${fmtMoney(recap.brandRev || 0)}</strong></span>
-        <span>Manager retainers <strong class="mono" style="color:var(--red);">-${fmtMoney(recap.managerCosts || 0)}</strong></span>
+        ${recap.brandRev ? `<span>Brand deals <strong class="mono" style="color:var(--green);">+${fmtMoney(recap.brandRev)}</strong></span>` : ''}
+        ${recap.managerCosts ? `<span>Manager retainers <strong class="mono" style="color:var(--red);">-${fmtMoney(recap.managerCosts)}</strong></span>` : ''}
+        ${recap.certificationCosts ? `<span>RIAA certifications <strong class="mono" style="color:var(--red);">-${fmtMoney(recap.certificationCosts)}</strong></span>` : ''}
       </div>
     ` : ''}
 
@@ -2096,7 +2115,8 @@ function executeRelease() {
     state.catalog.preSaves.push({
       id: 'ps_' + Date.now(), format, title: format === 'Single' ? picked[0].title : albTitle,
       eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder,
-      releaseDate: scheduledReleaseDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500)
+      releaseDate: scheduledReleaseDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500),
+      launchBoost: 0, promos: {}
     });
     closeModal(); saveCurrentSlot(); renderAll();
     return showToast(`Pre-Save scheduled for ${fmtDateStr(scheduledReleaseDate.toISOString())}!`);
@@ -2107,11 +2127,15 @@ function executeRelease() {
 }
 
 function finalizeReleaseFromPreSave(ps) {
-  publishProject({ ...ps, preSaveBonus: Math.min(80, Math.round(ps.count / 5000)) });
+  publishProject({
+    ...ps,
+    preSaveBonus: Math.min(80, Math.round(ps.count / 5000)),
+    preSaveLaunchBoost: getPreSaveLaunchBoost(ps)
+  });
   showToast(`📅 Pre-Save Released: "${ps.title}" is now out!`);
 }
 
-function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters = true, releasedUnder = 'Independent', preSaveBonus = 0 }) {
+function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters = true, releasedUnder = 'Independent', preSaveBonus = 0, preSaveLaunchBoost = 0 }) {
   const sat = format === 'Single' ? getSaturationMultiplier().mult : 0.78;
   const hiatusMult = state.meta.hiatusMultiplier || 1;
   const contractSplit = ownsMasters ? 100 : (state.industry.labelContract ? state.industry.labelContract.split : 65);
@@ -2153,6 +2177,8 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
       woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
       peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
       visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
+      firstWeekStreamBoost: preSaveLaunchBoost,
+      firstWeekSalesBoost: Math.min(0.4, preSaveLaunchBoost * 0.6),
       mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult
     });
   });
@@ -2383,9 +2409,54 @@ function launchDistributionPush(trackId) {
   showToast(`Distribution push started for "${track.title}".`);
 }
 
+function usePreSavePromo(preSaveId, promoId) {
+  const campaign = state.catalog.preSaves.find(ps => ps.id === preSaveId);
+  const promo = PRE_SAVE_PROMOS.find(p => p.id === promoId);
+  if (!campaign || !promo) return;
+  campaign.promos ||= {};
+  if (campaign.promos[promo.id]) return showToast('This campaign action has already been used.');
+  if (state.artist.cash < promo.cost) return showToast(`Need ${fmtMoney(promo.cost)}.`);
+  if (promo.energy && state.meta.difficulty !== 'Sandbox' && state.artist.energy < promo.energy) return showToast(`Need ${promo.energy}% energy.`);
+
+  state.artist.cash -= promo.cost;
+  if (state.meta.difficulty !== 'Sandbox') state.artist.energy -= promo.energy;
+  if (promo.hype) state.artist.hype = clamp(state.artist.hype + promo.hype, 0, 100);
+  const added = Math.round(state.artist.fans * promo.countFactor + promo.countFlat);
+  campaign.count += added;
+  campaign.launchBoost = Math.min(0.5, (campaign.launchBoost || 0) + promo.launchBoost);
+  campaign.promos[promo.id] = true;
+  addCareerLog(`Pre-Save Promo: ${promo.name}`, `"${campaign.title}" gained ${fmtCompact(added)} pre-saves.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`${promo.name} boosted "${campaign.title}" by ${fmtCompact(added)} pre-saves.`);
+}
+
+function boostPreSavesFromSocial(platform, viral) {
+  const boosts = {
+    tiktok: { factor: viral ? 0.35 : 0.12, flat: viral ? 500 : 100, launch: viral ? 0.05 : 0.025 },
+    instagram: { factor: 0.1, flat: 120, launch: 0.03 },
+    twitter: { factor: 0.08, flat: 90, launch: 0.025 },
+    discord: { factor: 0.06, flat: 60, launch: 0.02 },
+    patreon: { factor: 0.04, flat: 30, launch: 0.015 },
+    twitch: { factor: 0.08, flat: 80, launch: 0.025 }
+  };
+  const boost = boosts[platform];
+  if (!boost || !state.catalog.preSaves.length) return 0;
+  return state.catalog.preSaves.reduce((total, campaign) => {
+    campaign.promos ||= {};
+    const added = Math.round(state.artist.fans * boost.factor + boost.flat);
+    campaign.count += added;
+    campaign.launchBoost = Math.min(0.5, (campaign.launchBoost || 0) + boost.launch);
+    return total + added;
+  }, 0);
+}
+
+function getPreSaveLaunchBoost(campaign) {
+  return Math.min(0.65, (campaign.launchBoost || 0) + Math.min(0.25, (campaign.count || 0) / 200000));
+}
+
 function postSocial(platform) {
   if (state.industry.socialCooldowns[platform] >= state.meta.week) return showToast(`Already posted on ${platform} this week.`);
-  if (state.catalog.tracks.length === 0 && !state.industry.activeTour) return showToast('Release a song or start a Tour Pre-Sale first!');
+  if (state.catalog.tracks.length === 0 && !state.industry.activeTour && !state.catalog.preSaves.length) return showToast('Release a song, schedule a Pre-Save, or start a Tour Pre-Sale first!');
   if (state.meta.difficulty !== 'Sandbox' && state.artist.energy < 8) return showToast('Need 8% energy.');
 
   if (state.meta.difficulty !== 'Sandbox') state.artist.energy -= 8;
@@ -2393,6 +2464,7 @@ function postSocial(platform) {
 
   const trk = state.catalog.tracks[0];
   const tour = state.industry.activeTour;
+  const upcomingPreSave = state.catalog.preSaves[0];
   const cFactor = 0.75 + state.artist.skills.charisma / 70;
   let viral = false, vis = 22, fans = 550, hype = 7;
 
@@ -2403,7 +2475,7 @@ function postSocial(platform) {
     hype = viral ? 18 : 6;
     const ttViews = Math.round(fans * rand(6, 18));
     state.industry.tiktokClips.unshift({
-      caption: trk ? `${trk.title} snippet ${viral ? '🔥 #Viral' : ''}` : `${tour.name} backstage`,
+      caption: trk ? `${trk.title} snippet ${viral ? '🔥 #Viral' : ''}` : upcomingPreSave ? `${upcomingPreSave.title} pre-save ${viral ? '🔥 #Viral' : ''}` : `${tour.name} backstage`,
       views: ttViews, likes: Math.round(ttViews * 0.14)
     });
     pushFeed('@TikTokMusic', 'TikTok Trending', viral ? `🔥 VIRAL SOUND: ${state.artist.name}'s snippet exploded on For You Pages!` : `🎵 ${state.artist.name} posted a new TikTok clip.`, fans * 2);
@@ -2441,12 +2513,14 @@ function postSocial(platform) {
     pushFeed('@ChartData', 'Chart Data', `💬 ${state.artist.name} rallied ${state.artist.fandom} on X${tour ? ` ahead of "${tour.name}"` : ''}!`, fans * 1.3);
   }
 
+  const preSavesGained = boostPreSavesFromSocial(platform, viral);
   if (trk) trk.visBoost += vis;
   if (tour) tour.socialBoost = (tour.socialBoost || 0) + (viral ? 45 : 20);
   state.artist.fans += fans;
   state.artist.hype = clamp(state.artist.hype + hype, 0, 100);
   saveCurrentSlot(); renderAll();
-  showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `${platform} update posted! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
+  const preSaveNote = preSavesGained ? ` · +${fmtCompact(preSavesGained)} pre-saves` : '';
+  showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged${preSaveNote}!` : `${platform} update posted! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}${preSaveNote}.`);
 }
 
 function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = null, managerPitch = false) {
@@ -2588,6 +2662,45 @@ function getBrandDealBoost(brand) {
     listeners: Math.round(brand.basePayout * 0.1),
     popularity: Math.max(1, Math.floor(brand.minPop / 25) + 1)
   };
+}
+
+function getTrackRiaaUnits(track) {
+  return Math.floor((track.totalStreams || 0) / 150) + (track.totalSales || 0);
+}
+
+function getRiaaCostMultiplier() {
+  const contract = state.industry.labelContract;
+  if (!contract) return state.industry.ownedLabel ? 0.8 : 1;
+  return ({
+    awal: 0.9, empire: 0.85, bmg: 0.75, virgin: 0.7,
+    republic: 0.6, interscope: 0.62, columbia: 0.6, atlantic: 0.65, hybe: 0.58
+  })[contract.id] ?? 1;
+}
+
+function getRiaaCertificationCost(tier) {
+  return Math.round(tier.fee * getRiaaCostMultiplier());
+}
+
+function certifyTrack(trackId, tierId) {
+  const track = state.catalog.tracks.find(t => t.id === trackId);
+  const tier = RIAA_TIERS.find(t => t.id === tierId);
+  if (!track || !tier) return;
+  track.certs ||= [];
+  if (track.certs.includes(tier.name)) return showToast(`"${track.title}" already has a ${tier.name} plaque.`);
+  if (getTrackRiaaUnits(track) < tier.units) return showToast(`"${track.title}" needs ${fmtCompact(tier.units)} certified units for ${tier.name}.`);
+  const cost = getRiaaCertificationCost(tier);
+  if (state.artist.cash < cost) return showToast(`Need ${fmtMoney(cost)} for the ${tier.name} certification.`);
+
+  state.artist.cash -= cost;
+  state.meta.lastDayRev = (state.meta.lastDayRev || 0) - cost;
+  if (weekAcc) {
+    weekAcc.certificationCosts += cost;
+    weekAcc.newCerts.push(`${tier.icon} ${track.title} (${tier.name})`);
+  }
+  track.certs.push(tier.name);
+  addCareerLog(`RIAA ${tier.name} Plaque`, `"${track.title}" certified at ${fmtCompact(getTrackRiaaUnits(track))} units for ${fmtMoney(cost)}.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`${tier.icon} ${tier.name} plaque earned for "${track.title}"!`);
 }
 
 function signBrandDeal(brandId) {
@@ -2772,6 +2885,54 @@ function renderAll() {
   else if (activeTab === 'profile') mc.innerHTML = renderProfile();
 }
 
+function renderPreSaveCampaigns() {
+  const campaigns = state.catalog.preSaves || [];
+  if (!campaigns.length) return '';
+
+  const dayMs = 86400000;
+  return `
+    <div class="card" style="margin:16px 0; border-color:rgba(230,184,92,0.5); background:linear-gradient(120deg, var(--surface), rgba(230,184,92,0.06));">
+      <div class="card-hd">
+        <h3 style="color:var(--accent);">⏱ Countdown & Pre-Saves (${campaigns.length})</h3>
+        <span class="muted">Post on TikTok, Instagram, X and more to grow pre-saves</span>
+      </div>
+      <div class="grid-2">
+        ${campaigns.map(campaign => {
+          campaign.promos ||= {};
+          const target = Math.max(1000, Math.round(state.artist.fans * 0.5));
+          const progress = Math.min(100, Math.round((campaign.count / target) * 100));
+          const daysLeft = Math.max(0, Math.ceil((new Date(campaign.releaseDate) - new Date(state.meta.date)) / dayMs));
+          return `
+            <div class="card" style="padding:14px; border-color:var(--border); background:var(--surface);">
+              <div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">
+                <strong>${esc(campaign.format)}: ${esc(campaign.title)}</strong>
+                <span class="mono" style="color:var(--accent);">In ${daysLeft}d</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; gap:10px; margin-top:10px;">
+                <span class="muted mono" style="font-size:0.78rem;">${fmtDateStr(campaign.releaseDate)}</span>
+                <strong class="mono" style="color:var(--accent);">${fmtCompact(campaign.count)} Pre-Saves</strong>
+              </div>
+              <div class="bar-bg" style="margin:10px 0 12px;"><div class="bar-fill" style="width:${progress}%; background:var(--accent);"></div></div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+                <span class="muted" style="font-size:0.76rem;">Pre-drop boost · +${Math.round(getPreSaveLaunchBoost(campaign) * 100)}% first-week streams</span>
+                <span class="badge">${progress}% of ${fmtCompact(target)} target</span>
+              </div>
+              <div class="grid-2" style="gap:6px;">
+                ${PRE_SAVE_PROMOS.map(promo => {
+                  const used = !!campaign.promos[promo.id];
+                  const noCash = state.artist.cash < promo.cost;
+                  const noEnergy = promo.energy > 0 && state.meta.difficulty !== 'Sandbox' && state.artist.energy < promo.energy;
+                  return `<button class="btn btn-ghost btn-sm" ${used || noCash || noEnergy ? 'disabled' : ''} onclick="usePreSavePromo('${campaign.id}','${promo.id}')">${used ? `${promo.name} · Done` : promo.name}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function renderHome() {
   const a = state.artist;
   const lead = state.catalog.tracks[0];
@@ -2809,6 +2970,8 @@ function renderHome() {
         </div>
       ` : ''}
     </div>
+
+    ${renderPreSaveCampaigns()}
 
     <div class="grid-4">
       <div class="kpi"><div class="lbl">Balance</div><div class="val mono" style="color:var(--green);">${fmtMoney(a.cash)}</div><div class="sub mono">${state.meta.lastDayRev >= 0 ? '+' : ''}${fmtMoney(state.meta.lastDayRev)} last day</div></div>
@@ -3153,6 +3316,7 @@ const APPS_LIST = [
   { id: 'distribution', name: 'Distribution', cat: 'Career', icon: '📡', bg: '#0f766e', fg: '#ffffff' },
   { id: 'merch_store', name: 'Merch Store', cat: 'Career', icon: '🛍️', bg: '#e6b85c', fg: '#09090d' },
   { id: 'management', name: 'Management', cat: 'Career', icon: '🤝', bg: '#8b5cf6', fg: '#ffffff' },
+  { id: 'riaa', name: 'RIAA Plaques', cat: 'Career', icon: '🏆', bg: '#d9a51b', fg: '#17120a' },
   { id: 'touring', name: 'Ticketmaster', cat: 'Career', icon: '🎟️', bg: '#026cdf', fg: '#ffffff' },
   { id: 'labels', name: 'Labels', cat: 'Career', icon: '🏛️', bg: '#3b82f6', fg: '#ffffff' },
   { id: 'ceo_label', name: 'CEO Label', cat: 'Career', icon: '👑', bg: '#e6b85c', fg: '#09090d' },
@@ -3665,6 +3829,41 @@ function renderSingleApp(id) {
           ${state.industry.feed.slice(0, 12).map(f => `<div class="list-row" style="flex-direction:column; align-items:flex-start; gap:4px;"><div style="font-size:0.82rem;"><strong>${esc(f.name)}</strong> <span class="badge badge-blue" style="padding:1px 5px;">✓</span> <span class="muted">${esc(f.handle)}</span></div><div style="font-size:0.88rem;">${esc(f.text)}</div><div class="muted mono" style="font-size:0.74rem;">♥ ${fmtCompact(f.likes)}</div></div>`).join('')}
         </div>
       </div>
+    `;
+  } else if (id === 'riaa') {
+    const labelName = state.industry.labelContract?.name || (state.industry.ownedLabel ? state.industry.ownedLabel.name : 'Independent');
+    const discount = Math.round((1 - getRiaaCostMultiplier()) * 100);
+    const tracks = state.catalog.tracks;
+    inner = `
+      <div class="card" style="margin-bottom:16px; border-color:rgba(217,165,27,0.5); background:linear-gradient(120deg,var(--surface),rgba(217,165,27,0.06));">
+        <div class="card-hd"><div><span class="badge" style="background:#d9a51b;color:#17120a;">CERTIFICATION OFFICE</span><h3 style="margin-top:6px;">RIAA Gold, Platinum & Diamond</h3></div><span class="muted">${esc(labelName)} · ${discount}% label discount</span></div>
+        <p class="muted" style="font-size:0.8rem;">Tracks earn 1 unit per 150 streams or 1 sale. Eligible tracks must be submitted and paid for to receive a plaque.</p>
+        <div class="grid-3">
+          ${RIAA_TIERS.map(tier => `<div class="list-row"><span>${tier.icon} ${tier.name} · ${fmtCompact(tier.units)} units</span><strong class="mono">${fmtMoney(getRiaaCertificationCost(tier))}</strong></div>`).join('')}
+        </div>
+      </div>
+      ${tracks.length ? `<div class="list-stack">
+        ${tracks.map(track => {
+          const units = getTrackRiaaUnits(track);
+          track.certs ||= [];
+          return `<div class="card" style="margin-bottom:12px;">
+            <div class="card-hd"><div><h3>${esc(track.title)}</h3><span class="muted">${esc(track.type)} · ${fmtCompact(units)} certified units</span></div>${track.certs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${track.certs.map(cert => { const tier = RIAA_TIERS.find(t => t.name === cert); return tier ? `<span class="badge" style="background:${tier.color};color:#111;">${tier.icon} RIAA ${tier.name}</span>` : ''; }).join('')}</div>` : `<span class="badge">No plaques yet</span>`}</div>
+            <div class="grid-3">
+              ${RIAA_TIERS.map(tier => {
+                const certified = track.certs.includes(tier.name);
+                const eligible = units >= tier.units;
+                const cost = getRiaaCertificationCost(tier);
+                const status = certified ? 'Certified' : eligible ? `Certify · ${fmtMoney(cost)}` : `Need ${fmtCompact(tier.units - units)} more units`;
+                return `<div style="border:1px solid ${tier.color};border-radius:12px;padding:12px;text-align:center;background:linear-gradient(135deg,${tier.color}22,transparent);">
+                  <div style="font-size:1.55rem;">${tier.icon}</div><strong style="color:${tier.color};">RIAA ${tier.name}</strong>
+                  <div class="muted" style="font-size:0.7rem;margin:5px 0 8px;">${fmtCompact(tier.units)} units</div>
+                  <button class="btn btn-sm" ${certified || !eligible || a.cash < cost ? 'disabled' : ''} onclick="certifyTrack('${track.id}','${tier.id}')">${certified ? 'Plaque Earned' : eligible && a.cash < cost ? `Need ${fmtMoney(cost)}` : status}</button>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>` : `<div class="card"><p class="muted">Release music to track RIAA-certified units and apply for plaques.</p></div>`}
     `;
   } else if (id === 'labels') {
     const c = state.industry.labelContract;
