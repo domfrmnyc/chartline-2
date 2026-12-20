@@ -1,0 +1,2479 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHARTLINE — Music Career Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #08090d;
+      --surface: #101218;
+      --surface-2: #171a23;
+      --surface-3: #1e222e;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f6fb;
+      --muted: #8a93a8;
+      --accent: #e6b85c;
+      --accent-fg: #0b0c10;
+      --accent-soft: rgba(230, 184, 92, 0.14);
+      --green: #10b981;
+      --red: #ef4444;
+      --pink: #ec4899;
+      --blue: #3b82f6;
+      --cyan: #06b6d4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, .outfit { font-family: 'Outfit', sans-serif; letter-spacing: -0.02em; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: #262b38; border-radius: 99px; }
+
+    .btn {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border: none;
+      padding: 9px 15px;
+      border-radius: 10px;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: transform 0.12s, opacity 0.15s, filter 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-3); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .btn-sm { padding: 6px 11px; font-size: 0.78rem; border-radius: 8px; }
+
+    input, select, textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    label {
+      display: block; font-size: 0.72rem; font-weight: 700;
+      color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px;
+    }
+
+    /* Launcher */
+    .launcher {
+      min-height: 100vh; max-width: 1040px; margin: 0 auto; padding: 40px 20px;
+      display: flex; flex-direction: column; gap: 24px;
+    }
+    .launcher-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
+    .slots-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .slot-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+    }
+    .slot-card.filled { border-color: var(--border-strong); }
+
+    /* Shell */
+    .shell { display: none; min-height: 100vh; }
+    .shell.active { display: grid; grid-template-columns: 230px 1fr; }
+
+    .sidebar {
+      background: #0b0c11; border-right: 1px solid var(--border); padding: 18px 14px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      position: sticky; top: 0; height: 100vh;
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 18px; }
+    .brand-dot {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--accent-fg);
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-family: 'Outfit', sans-serif;
+    }
+    .nav-list { display: flex; flex-direction: column; gap: 5px; }
+    .nav-item {
+      width: 100%; background: transparent; border: 1px solid transparent; color: var(--muted);
+      padding: 10px 12px; border-radius: 10px; font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 600; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 10px; text-align: left; transition: 0.14s;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+    .nav-item.active { background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+
+    .sidebar-footer { border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .mini-artist { display: flex; align-items: center; gap: 10px; }
+
+    .content-col { display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: rgba(11, 12, 17, 0.88); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); padding: 12px 24px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      position: sticky; top: 0; z-index: 40;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .main-pad { padding: 22px 24px 60px; max-width: 1280px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+    @media (max-width: 880px) {
+      .shell.active { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .nav-list { flex-direction: row; overflow-x: auto; }
+      .nav-item { white-space: nowrap; }
+    }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .card-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .home-split { display: grid; grid-template-columns: 1.75fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .home-split { grid-template-columns: 1fr; } }
+
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 15px 16px; }
+    .kpi .lbl { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 1.38rem; font-weight: 700; margin-top: 4px; }
+    .kpi .sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+
+    .bar-bg { width: 100%; height: 6px; background: var(--surface-3); border-radius: 99px; overflow: hidden; margin-top: 7px; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.25s; }
+
+    .avatar {
+      width: 40px; height: 40px; border-radius: 99px;
+      background: linear-gradient(135deg, var(--accent), #ec4899);
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Outfit', sans-serif; font-weight: 800; color: #09090d; overflow: hidden; flex-shrink: 0;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .cover-art {
+      width: 56px; height: 56px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 1.1rem;
+      overflow: hidden; flex-shrink: 0; border: 1px solid var(--border-strong);
+    }
+    .cover-art img { width: 100%; height: 100%; object-fit: cover; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px;
+      font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      background: rgba(255,255,255,0.08); color: var(--text);
+    }
+    .badge-accent { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(255,255,255,0.1); }
+    .badge-green { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+    .badge-red { background: rgba(239,68,68,0.16); color: #fca5a5; }
+    .badge-blue { background: rgba(59,130,246,0.18); color: #93c5fd; }
+
+    .pill-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-tab {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+      padding: 7px 13px; border-radius: 9px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    }
+    .pill-tab.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700; }
+
+    .list-row {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px;
+      padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .list-stack { display: flex; flex-direction: column; gap: 9px; }
+
+    .opt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .opt-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px;
+      padding: 12px; cursor: pointer; text-align: left; color: var(--text); transition: 0.12s;
+    }
+    .opt-card:hover { border-color: var(--border-strong); }
+    .opt-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th {
+      text-align: left; color: var(--muted); font-size: 0.7rem; text-transform: uppercase;
+      letter-spacing: 0.06em; padding: 10px 8px; border-bottom: 1px solid var(--border);
+    }
+    td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr.clickable:hover { background: rgba(255,255,255,0.03); cursor: pointer; }
+    tr.you-row { background: var(--accent-soft); }
+
+    .ticker {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 14px; font-size: 0.8rem; display: flex; gap: 16px; overflow-x: auto; white-space: nowrap;
+    }
+
+    .apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px; }
+    .app-tile {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px 12px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+      cursor: pointer; transition: transform 0.14s, border-color 0.14s; text-align: center; color: var(--text);
+    }
+    .app-tile:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .app-icon {
+      width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center;
+      justify-content: center; font-size: 1.5rem; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    }
+
+    /* =========================================
+       AUTHENTIC SPOTIFY APP UI
+       ========================================= */
+    .sp-shell { background: #121212; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); }
+    .sp-hero {
+      padding: 36px 26px 24px;
+      background: linear-gradient(180deg, rgba(29,185,84,0.35) 0%, #121212 100%);
+      display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap;
+    }
+    .sp-portrait {
+      width: 120px; height: 120px; border-radius: 999px; overflow: hidden; flex-shrink: 0;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55); background: #282828;
+      display: flex; align-items: center; justify-content: center; font-size: 2.5rem; font-weight: 800;
+    }
+    .sp-portrait img { width: 100%; height: 100%; object-fit: cover; }
+    .sp-verified { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 600; color: #fff; margin-bottom: 6px; }
+    .sp-check { width: 18px; height: 18px; border-radius: 99px; background: #3d91f4; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; }
+    .sp-controls { padding: 14px 26px; display: flex; align-items: center; gap: 16px; }
+    .sp-play {
+      width: 50px; height: 50px; border-radius: 99px; background: #1db954; color: #000;
+      border: none; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .sp-follow {
+      border: 1px solid rgba(255,255,255,0.35); background: transparent; color: #fff;
+      padding: 6px 16px; border-radius: 99px; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.04em;
+    }
+    .sp-body { padding: 6px 26px 28px; display: flex; flex-direction: column; gap: 26px; }
+    .sp-track-row {
+      display: grid; grid-template-columns: 28px 42px 1fr auto 70px; align-items: center; gap: 12px;
+      padding: 8px 10px; border-radius: 6px; transition: background 0.12s;
+    }
+    .sp-track-row:hover { background: rgba(255,255,255,0.08); }
+    .sp-disco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+    .sp-card {
+      background: #181818; padding: 14px; border-radius: 10px; transition: background 0.15s;
+    }
+    .sp-card:hover { background: #242424; }
+    .sp-card-art {
+      width: 100%; aspect-ratio: 1; border-radius: 6px; margin-bottom: 10px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; color: #09090d;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    }
+    .sp-card-art img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* =========================================
+       AUTHENTIC APPLE MUSIC APP UI
+       ========================================= */
+    .am-shell { background: #1c1c1e; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.09); font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif; }
+    .am-hero {
+      padding: 32px 26px 24px;
+      background: linear-gradient(180deg, rgba(250,36,60,0.22) 0%, #1c1c1e 100%);
+      display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+    }
+    .am-avatar {
+      width: 108px; height: 108px; border-radius: 999px; overflow: hidden;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.5); background: #2c2c2e;
+      display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 800;
+    }
+    .am-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .am-btn {
+      background: #fa243c; color: #fff; border: none; border-radius: 8px;
+      padding: 8px 18px; font-weight: 700; font-size: 0.84rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .am-btn-soft { background: rgba(250,36,60,0.16); color: #ff455b; }
+    .am-body { padding: 4px 26px 28px; display: flex; flex-direction: column; gap: 24px; }
+    .am-latest {
+      background: #2c2c2e; border-radius: 12px; padding: 14px; display: flex; gap: 14px; align-items: center; max-width: 480px;
+    }
+    .am-badge { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.12); color: #d1d1d6; }
+    .am-songs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 22px; }
+    .am-song-row {
+      display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .am-star { color: #fa243c; font-size: 0.72rem; width: 14px; text-align: center; }
+
+    /* =========================================
+       AUTHENTIC YOUTUBE / TIKTOK / X UI
+       ========================================= */
+    .yt-shell { background: #0f0f0f; border-radius: 16px; padding: 22px; border: 1px solid rgba(255,255,255,0.08); }
+    .yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+    .yt-card { background: #181818; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.06); }
+    .yt-thumb {
+      aspect-ratio: 16 / 9; background: linear-gradient(135deg, #27272a, #18181b);
+      display: flex; align-items: center; justify-content: center; position: relative; padding: 14px; text-align: center;
+    }
+    .yt-pill { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.85); color: #fff; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; }
+
+    .tt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; }
+    .tt-card {
+      aspect-ratio: 9 / 14; background: linear-gradient(160deg, #161823, #090b10); border-radius: 14px;
+      border: 1px solid rgba(34,211,238,0.22); padding: 14px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+
+    /* Modals & Toasts */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border-strong); border-radius: 18px;
+      max-width: 660px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    }
+    .toast {
+      position: fixed; bottom: 22px; right: 22px; z-index: 200;
+      background: #171b26; border: 1px solid var(--accent); color: var(--text);
+      padding: 12px 16px; border-radius: 12px; font-size: 0.86rem; max-width: 360px;
+      box-shadow: 0 14px 35px rgba(0,0,0,0.55); display: none;
+    }
+    .warn-banner {
+      background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35);
+      color: #fecaca; padding: 10px 14px; border-radius: 10px; font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LAUNCHER -->
+  <div id="launcherView" class="launcher">
+    <div class="launcher-head">
+      <div>
+        <div class="badge badge-accent" style="margin-bottom:8px;">MUSIC CAREER SIMULATOR</div>
+        <h1 style="font-size:2.3rem;">CHARTLINE</h1>
+        <p class="muted" style="margin-top:4px;">Interconnected music industry sim: Spotify, Apple Music, Billboard charts, YouTube MVs, Ticketmaster Touring & Pre-Sales, and Record Labels.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-ghost btn-sm" onclick="triggerImportSave()">Import JSON</button>
+        <input id="importFileInput" type="file" accept=".json" style="display:none;" onchange="handleImportSave(event)" />
+      </div>
+    </div>
+    <div id="slotsGrid" class="slots-grid"></div>
+  </div>
+
+  <!-- MAIN SHELL -->
+  <div id="shellView" class="shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand-row">
+          <div class="brand-dot">C</div>
+          <div>
+            <div class="outfit" style="font-weight:800; font-size:1.05rem;">CHARTLINE</div>
+            <div class="muted" style="font-size:0.7rem;">Music Industry Sim</div>
+          </div>
+        </div>
+        <nav class="nav-list">
+          <button class="nav-item active" data-tab="home" onclick="setTab('home')">🏠 Home</button>
+          <button class="nav-item" data-tab="studio" onclick="setTab('studio')">🎙️ Studio</button>
+          <button class="nav-item" data-tab="charts" onclick="setTab('charts')">📊 Charts</button>
+          <button class="nav-item" data-tab="apps" onclick="setTab('apps')">📱 Apps</button>
+          <button class="nav-item" data-tab="profile" onclick="setTab('profile')">👤 Profile</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="mini-artist">
+          <div id="sideAvatar" class="avatar" style="width:36px; height:36px; font-size:0.9rem;">A</div>
+          <div style="min-width:0;">
+            <div id="sideName" style="font-weight:700; font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Artist</div>
+            <div id="sideSub" class="muted" style="font-size:0.72rem;">Pop · Slot 1</div>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="openLauncher()">💾 Saves / Menu</button>
+      </div>
+    </aside>
+
+    <div class="content-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div id="topAvatar" class="avatar" style="width:38px; height:38px;">A</div>
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong id="topName" class="outfit" style="font-size:1rem;">Artist</strong>
+              <span class="badge badge-blue">✓</span>
+              <span id="topCash" class="mono" style="color:var(--green); font-weight:700; font-size:0.9rem;">$0</span>
+              <span id="topLabelTag" class="badge">Independent</span>
+            </div>
+            <div id="topDate" class="muted mono" style="font-size:0.76rem; margin-top:2px;">Fri, Jan 1, 2027</div>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button id="recapBtn" class="btn btn-ghost btn-sm" style="display:none;" onclick="openWeeklyRecapModal(state.industry.lastWeeklyRecap)">📊 Last Recap</button>
+          <button class="btn btn-ghost btn-sm" onclick="advanceDays(1)">+1 Day</button>
+          <button id="quickAdvanceBtn" class="btn btn-sm" onclick="quickAdvance()">+1 Week (Fri)</button>
+        </div>
+      </header>
+
+      <main id="mainContent" class="main-pad"></main>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div id="modalBody" class="modal"></div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+<script>
+// ============================================================
+// CONSTANTS & SEED DATA
+// ============================================================
+const STORAGE_KEY = 'chartline_saves_v1';
+
+const THEMES = [
+  { id: 'gold', name: 'Champagne Gold', hex: '#e6b85c', fg: '#0b0c10' },
+  { id: 'blue', name: 'Royal Blue', hex: '#3b82f6', fg: '#ffffff' },
+  { id: 'emerald', name: 'Emerald', hex: '#10b981', fg: '#031910' },
+  { id: 'pink', name: 'Neon Pink', hex: '#ec4899', fg: '#ffffff' },
+  { id: 'crimson', name: 'Crimson Red', hex: '#ef4444', fg: '#ffffff' },
+  { id: 'cyan', name: 'Electric Cyan', hex: '#06b6d4', fg: '#04181d' },
+  { id: 'violet', name: 'Violet', hex: '#8b5cf6', fg: '#ffffff' }
+];
+
+const PROD_TIERS = [
+  { id: 'bedroom', name: 'Bedroom Demo', cost: 0, energy: 10, bonus: 4 },
+  { id: 'indie', name: 'Indie Studio', cost: 2500, energy: 15, bonus: 16 },
+  { id: 'pro', name: 'Pro Production', cost: 10000, energy: 20, bonus: 28 },
+  { id: 'blockbuster', name: 'Blockbuster Studio', cost: 40000, energy: 25, bonus: 38 }
+];
+
+const SUPER_PRODUCERS = [
+  { id: 'none', name: 'Self-Produced', fee: 0, floor: 20, bonus: 0 },
+  { id: 'max', name: 'Max M.', fee: 35000, floor: 84, bonus: 16 },
+  { id: 'jack', name: 'Jack A.', fee: 30000, floor: 82, bonus: 14 },
+  { id: 'metro', name: 'Metro B.', fee: 32000, floor: 83, bonus: 15 },
+  { id: 'teddy', name: 'TEDDY', fee: 36000, floor: 85, bonus: 16 },
+  { id: 'pharrell', name: 'Pharrell W.', fee: 34000, floor: 84, bonus: 15 }
+];
+
+const SONGWRITERS = [
+  { id: 'solo', name: 'Self-Written (Solo)', fee: 0, bonus: 0 },
+  { id: 'hit', name: 'Hitmaker Co-Writers', fee: 12000, bonus: 8 },
+  { id: 'poet', name: 'Acclaimed Lyricists', fee: 18000, bonus: 11 },
+  { id: 'camp', name: 'Global Songwriting Camp', fee: 30000, bonus: 15 }
+];
+
+const MV_TIERS = [
+  { id: 'viz', name: 'Lyric / Visualizer', cost: 2000, energy: 10, boost: 26, hype: 6 },
+  { id: 'indie', name: 'Indie Director Shoot', cost: 18000, energy: 18, boost: 58, hype: 14 },
+  { id: 'studio', name: 'High-Concept Studio MV', cost: 65000, energy: 24, boost: 95, hype: 22 },
+  { id: 'cinema', name: 'Blockbuster Cinema MV', cost: 200000, energy: 32, boost: 150, hype: 32 }
+];
+
+const TOUR_TIERS = [
+  { id: 'club', name: 'Club Run', cost: 15000, cap: 900, price: 38, minPop: 5, showsMin: 6, showsMax: 12, merchPerTicket: 12 },
+  { id: 'theater', name: 'Theater Tour', cost: 65000, cap: 3400, price: 68, minPop: 20, showsMin: 8, showsMax: 16, merchPerTicket: 18 },
+  { id: 'arena', name: 'Arena World Tour', cost: 350000, cap: 17000, price: 128, minPop: 42, showsMin: 10, showsMax: 24, merchPerTicket: 26 },
+  { id: 'stadium', name: 'Stadium Mega-Tour', cost: 1200000, cap: 54000, price: 185, minPop: 68, showsMin: 8, showsMax: 20, merchPerTicket: 35 }
+];
+
+const LABELS = [
+  { id: 'awal', name: 'AWAL', group: 'Sony Indie', tier: 'Indie', streamBonus: 12, advance: 15000, split: 80, minListeners: 10000, minPop: 10, minFans: 5000, albumsReq: 1, singlesReq: 2, mvReq: 1 },
+  { id: 'empire', name: 'EMPIRE', group: 'Independent Dist.', tier: 'Indie', streamBonus: 20, advance: 65000, split: 75, minListeners: 75000, minPop: 20, minFans: 20000, albumsReq: 1, singlesReq: 2, mvReq: 1 },
+  { id: 'bmg', name: 'BMG', group: 'Bertelsmann', tier: 'Mid-Major', streamBonus: 35, advance: 250000, split: 68, minListeners: 500000, minPop: 32, minFans: 80000, albumsReq: 2, singlesReq: 3, mvReq: 1 },
+  { id: 'virgin', name: 'Virgin Music', group: 'UMG Mid-Major', tier: 'Mid-Major', streamBonus: 42, advance: 400000, split: 65, minListeners: 1200000, minPop: 40, minFans: 150000, albumsReq: 2, singlesReq: 3, mvReq: 2 },
+  { id: 'republic', name: 'Republic Records', group: 'Big 3 · UMG', tier: 'Big 3 Major', streamBonus: 75, advance: 2200000, split: 60, minListeners: 8000000, minPop: 58, minFans: 600000, albumsReq: 3, singlesReq: 4, mvReq: 2 },
+  { id: 'interscope', name: 'Interscope', group: 'Big 3 · UMG', tier: 'Big 3 Major', streamBonus: 68, advance: 1800000, split: 62, minListeners: 6000000, minPop: 54, minFans: 450000, albumsReq: 3, singlesReq: 4, mvReq: 2 },
+  { id: 'columbia', name: 'Columbia Records', group: 'Big 3 · SME', tier: 'Big 3 Major', streamBonus: 72, advance: 2000000, split: 60, minListeners: 7000000, minPop: 56, minFans: 500000, albumsReq: 3, singlesReq: 4, mvReq: 2 },
+  { id: 'atlantic', name: 'Atlantic Records', group: 'Big 3 · WMG', tier: 'Big 3 Major', streamBonus: 64, advance: 1500000, split: 62, minListeners: 5000000, minPop: 50, minFans: 350000, albumsReq: 2, singlesReq: 3, mvReq: 2 },
+  { id: 'hybe', name: 'HYBE Labels', group: 'K-Pop Major', tier: 'K-Pop Major', streamBonus: 78, advance: 2100000, split: 58, minListeners: 7500000, minPop: 55, minFans: 550000, albumsReq: 3, singlesReq: 4, mvReq: 2 }
+];
+
+const NPC_SEED_TRACKS = [
+  ['Mirage Avenue', 'Kairo', 4200], ['Birds Of A Feather', 'Vespera', 3850],
+  ['Luther', 'Dante V & Sora', 3500], ['Midnight Highway', 'Sable', 3180],
+  ['Glass Halo', 'Elena Cruz', 2840], ['Chrome Hearts', 'Lil Mirage', 2520],
+  ['Electric Tide', 'Mila Ray', 2240], ['Velvet Static', 'Tate Lennox', 1980],
+  ['Paper Crown', 'Zaynora', 1760], ['Fuego Lento', 'Mateo Sol', 1550],
+  ['Daydreamer', 'Nora Park', 1360], ['Gold Dust', 'Jett Mercer', 1190],
+  ['Summer Echo', 'Chloe & Jax', 1020], ['Silk & Tears', 'Aurelia', 880],
+  ['100 MPH', 'Rico Blaze', 760], ['Orbiting You', 'The Hollows', 650],
+  ['Afterhours', 'Sienna Blu', 540], ['Runaway Train', 'Koda', 440],
+  ['Cold Coffee', 'Lyric', 350], ['Starlight Blur', 'Vex', 280],
+  ['Diamond Rain', 'Arielle', 220], ['No Mercy', 'Cobra', 175],
+  ['Sunlit Fever', 'Luna V', 140], ['Quiet Storm', 'Julian Vance', 115]
+];
+
+const NPC_SEED_ALBUMS = [
+  ['CELESTIAL (Deluxe)', 'Vespera', 148000], ['NIGHTSHIFT', 'Kairo', 106000],
+  ['NO MERCY', 'Lil Mirage', 79000], ['SOLARIS', 'Elena Cruz', 58000],
+  ['MONARCH', 'Tate Lennox', 41000], ['STARLIGHT EP', 'Nora Park', 26000],
+  ['VELVET ECHOES', 'Sable', 19500]
+];
+
+const COVER_COLORS = ['#7c5cff', '#e6b85c', '#ec4899', '#10b981', '#3b82f6', '#ef4444', '#06b6d4', '#f97316'];
+
+// ============================================================
+// STATE & MIGRATION
+// ============================================================
+let state = null;
+let currentSlot = null;
+let activeTab = 'home';
+let chartSubTab = 'official';
+let chartBoard = 'hot100';
+let catalogFilter = 'all';
+let appsFilter = 'all';
+let activeAppId = null;
+
+let studioState = {
+  mode: 'single', prodId: 'indie', superProdId: 'none', writerId: 'solo',
+  genre: 'Pop', theme: 'Standard', mins: 3, secs: 15
+};
+
+let weekAcc = null; // accumulates money/events across days until Friday close
+
+function resetWeekAcc() {
+  weekAcc = {
+    streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0,
+    ticketsSold: 0, showsPlayed: 0, newCerts: [], fansStart: state ? state.artist.fans : 0,
+    listenersStart: state ? state.artist.monthlyListeners : 0, popStart: state ? state.artist.popularity : 0
+  };
+}
+
+function migrateState(s) {
+  if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
+  s.industry.pastTours ||= [];
+  s.industry.tiktokClips ||= [];
+  s.industry.lastWeeklyRecap ||= null;
+  s.industry.lastRestWeek ||= 0;
+  s.industry.promoPushes ||= {};
+  s.industry.submittedAwards ||= {};
+  s.industry.awardsWon ||= [];
+  s.industry.reviews ||= [];
+  s.industry.security ||= { encryption: 0, twoFA: false, vault: false, leakedTitles: [] };
+  s.industry.deepWeb ||= { bots: 0, payola: 0, suspicion: 0, totalPurged: 0 };
+(s.catalog.tracks || []).forEach(t => {
+    t.certs ||= [];
+    t.duration ||= 195;
+    t.platforms ||= { spotify: 0, youtube: 0, apple: 0, asia: 0 };
+    if (t.ownsMasters === undefined) t.ownsMasters = !s.industry.labelContract;
+    t.releasedUnder ||= (s.industry.labelContract ? s.industry.labelContract.name : 'Independent');
+    t.mastersSold ||= false;
+  });
+  (s.catalog.albums || []).forEach(a => {
+    if (a.ownsMasters === undefined) a.ownsMasters = !s.industry.labelContract;
+    a.releasedUnder ||= (s.industry.labelContract ? s.industry.labelContract.name : 'Independent');
+    a.mastersSold ||= false;
+  });
+  return s;
+}
+
+function loadAllSlots() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[null,null,null,null]'); }
+  catch { return [null, null, null, null]; }
+}
+
+function saveCurrentSlot() {
+  if (currentSlot === null || !state) return;
+  const slots = loadAllSlots();
+  slots[currentSlot] = state;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+}
+
+// ============================================================
+// UTILITIES
+// ============================================================
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const rand = (min, max) => Math.random() * (max - min) + min;
+const fmtInt = (n) => Math.round(n || 0).toLocaleString('en-US');
+const fmtMoney = (n) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n || 0)).toLocaleString('en-US');
+
+function fmtDur(secs) {
+  const s = Math.max(60, Math.round(secs || 195));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function fmtCompact(n) {
+  const v = Number(n || 0);
+  if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return String(Math.round(v));
+}
+
+function fmtDateStr(iso) {
+  return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function getFridayForYear(year) {
+  const d = new Date(year, 0, 1, 12, 0, 0);
+  while (d.getDay() !== 5) d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window.__tTimer);
+  window.__tTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
+
+function openModal(html) {
+  document.getElementById('modalBody').innerHTML = html;
+  document.getElementById('modalBackdrop').classList.add('open');
+}
+function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+
+function applyTheme(themeId) {
+  const t = THEMES.find(x => x.id === themeId) || THEMES[0];
+  document.documentElement.style.setProperty('--accent', t.hex);
+  document.documentElement.style.setProperty('--accent-fg', t.fg);
+  document.documentElement.style.setProperty('--accent-soft', t.hex + '24');
+}
+
+// ============================================================
+// LAUNCHER & NEW CAREER
+// ============================================================
+function openLauncher() {
+  saveCurrentSlot();
+  document.getElementById('shellView').classList.remove('active');
+  document.getElementById('launcherView').style.display = 'flex';
+  renderLauncher();
+}
+
+function renderLauncher() {
+  const slots = loadAllSlots();
+  document.getElementById('slotsGrid').innerHTML = slots.map((s, idx) => {
+    if (!s) {
+      return `
+        <div class="slot-card">
+          <div>
+            <div class="muted mono" style="font-size:0.72rem;">SLOT ${idx + 1} · EMPTY</div>
+            <h3 style="margin-top:6px;">New Music Career</h3>
+            <p class="muted" style="font-size:0.84rem; margin-top:4px;">Start a solo era with custom photo, Friday calendar, touring, and label deals.</p>
+          </div>
+          <button class="btn" onclick="openNewCareerModal(${idx})">+ Create In Slot ${idx + 1}</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="slot-card filled">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="badge badge-accent">SLOT ${idx + 1} · ${esc(s.meta.difficulty)}</span>
+            <span class="muted mono" style="font-size:0.74rem;">${fmtDateStr(s.meta.date)}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px; margin-top:14px;">
+            <div class="avatar">${s.artist.photoUrl ? `<img src="${esc(s.artist.photoUrl)}" onerror="this.remove()">` : esc(s.artist.name[0])}</div>
+            <div>
+              <h3>${esc(s.artist.name)}</h3>
+              <div class="muted" style="font-size:0.82rem;">${esc(s.artist.genre)} · ${fmtCompact(s.artist.monthlyListeners)} listeners</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:16px; margin-top:14px;" class="mono">
+            <div><div class="muted" style="font-size:0.68rem;">BALANCE</div><strong style="color:var(--green);">${fmtMoney(s.artist.cash)}</strong></div>
+            <div><div class="muted" style="font-size:0.68rem;">POPULARITY</div><strong>${s.artist.popularity}/100</strong></div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" style="flex:1;" onclick="loadSlot(${idx})">Load Career</button>
+          <button class="btn btn-ghost btn-sm" onclick="openNewCareerModal(${idx})">Overwrite</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteSlot(${idx})">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function deleteSlot(idx) {
+  const slots = loadAllSlots();
+  slots[idx] = null;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+  renderLauncher();
+}
+
+function openNewCareerModal(slotIdx) {
+  openModal(`
+    <h2 style="margin-bottom:4px;">Launch New Career (Slot ${slotIdx + 1})</h2>
+    <p class="muted" style="font-size:0.84rem; margin-bottom:18px;">Customize your artist identity and starting era.</p>
+    <div class="grid-2" style="gap:12px; margin-bottom:12px;">
+      <div><label>Stage Name</label><input id="ncName" value="Nova Vance" /></div>
+      <div><label>Fandom Name</label><input id="ncFandom" value="Novas" /></div>
+    </div>
+    <div style="margin-bottom:12px;"><label>Artist Photo URL (Optional)</label><input id="ncPhoto" placeholder="https://... (leave blank for avatar)" /></div>
+    <div class="grid-2" style="gap:12px; margin-bottom:12px;">
+      <div>
+        <label>Primary Genre</label>
+        <select id="ncGenre"><option>Pop</option><option>Hip-Hop/Rap</option><option>R&B</option><option>Indie/Alt</option><option>Latin</option><option>K-Pop</option></select>
+      </div>
+      <div><label>Starting Year</label><input id="ncYear" type="number" min="2005" max="2030" value="2027" /></div>
+    </div>
+    <div class="grid-2" style="gap:12px; margin-bottom:18px;">
+      <div>
+        <label>Origin Story</label>
+        <select id="ncOrigin">
+          <option value="underground">Underground ($5K · 500 Fans)</option>
+          <option value="viral">Viral Hit ($20K · 35K Fans)</option>
+          <option value="industry">Industry Backed ($100K · 140K Fans)</option>
+          <option value="comeback">Comeback Icon ($250K · 350K Fans)</option>
+        </select>
+      </div>
+      <div>
+        <label>Difficulty</label>
+        <select id="ncDiff">
+          <option value="Realistic">Realistic</option>
+          <option value="Easy">Easy</option>
+          <option value="Sandbox">Sandbox (Unlimited Energy + $5M)</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="createCareer(${slotIdx})">Start Career →</button>
+    </div>
+  `);
+}
+
+function createCareer(slotIdx) {
+  const name = document.getElementById('ncName').value.trim() || 'Nova Vance';
+  const fandom = document.getElementById('ncFandom').value.trim() || 'Fans';
+  const photoUrl = document.getElementById('ncPhoto').value.trim();
+  const genre = document.getElementById('ncGenre').value;
+  const year = clamp(parseInt(document.getElementById('ncYear').value, 10) || 2027, 2000, 2035);
+  const origin = document.getElementById('ncOrigin').value;
+  const difficulty = document.getElementById('ncDiff').value;
+
+  const origins = {
+    underground: { cash: 5000, fans: 500, listeners: 1500, pop: 6, hype: 15, prestige: 10 },
+    viral: { cash: 20000, fans: 35000, listeners: 120000, pop: 24, hype: 42, prestige: 22 },
+    industry: { cash: 100000, fans: 140000, listeners: 450000, pop: 38, hype: 52, prestige: 35 },
+    comeback: { cash: 250000, fans: 350000, listeners: 1200000, pop: 48, hype: 60, prestige: 62 }
+  };
+  const o = origins[origin];
+  const isSandbox = difficulty === 'Sandbox';
+  const startIso = getFridayForYear(year);
+
+  state = {
+    meta: {
+      date: startIso, week: 1, year, difficulty, theme: 'gold', quickStep: 'week',
+      lastDayRev: 0, eraName: 'Debut Era', hiatusMultiplier: 1
+    },
+    artist: {
+      name, fandom, photoUrl, genre, origin,
+      cash: isSandbox ? 5000000 : o.cash, energy: 100,
+      popularity: o.pop, hype: o.hype, prestige: o.prestige, reputation: 55,
+      monthlyListeners: o.listeners, fans: o.fans,
+      skills: { vocals: isSandbox ? 80 : 18, songwriting: isSandbox ? 80 : 18, charisma: isSandbox ? 80 : 18 },
+      regions: {
+        'North America': Math.round(o.pop * 0.9), 'Europe': Math.round(o.pop * 0.75),
+        'Latin America': Math.round(o.pop * 0.6), 'Asia': Math.round(o.pop * 0.55), 'Oceania': Math.round(o.pop * 0.45)
+      }
+    },
+    catalog: { unreleased: [], tracks: [], albums: [], preSaves: [] },
+    industry: {
+      videos: [], tiktokClips: [], socialCooldowns: {},
+      feed: [{ handle: '@PopBase', name: 'Pop Base', date: startIso, text: `NEW ERA: ${name} officially enters the ${genre} landscape. All eyes are on their upcoming debut.`, likes: Math.round(o.fans * 0.1) + 120 }],
+      careerLog: [{ title: 'Career Launched', date: startIso, desc: `${name} debuted in ${year} (${genre} · ${origin}).` }],
+      labelContract: null, ownedLabel: null, activeTour: null, pastTours: [],
+      reviews: [], awardsWon: [], submittedAwards: {}, lastRestWeek: 0, lastWeeklyRecap: null,
+      security: { encryption: 0, twoFA: false, vault: false, leakedTitles: [] },
+      deepWeb: { bots: 0, payola: 0, suspicion: 0, totalPurged: 0 }, promoPushes: {},
+      npcTracks: NPC_SEED_TRACKS.map((t, i) => ({
+        id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
+        lastWeek: i + 1, peak: i + 1, woc: Math.floor(rand(2, 16)),
+        streams: t[2] * 1400, sales: Math.round(t[2] * 0.2), radio: Math.round(t[2] * 0.18), mv: Math.round(t[2] * 0.12)
+      })),
+      npcAlbums: NPC_SEED_ALBUMS.map((a, i) => ({
+        id: 'npca_' + i, title: a[0], artist: a[1], units: a[2],
+        lastWeek: i + 1, peak: i + 1, woc: Math.floor(rand(2, 12))
+      })),
+      hot100: [], bb200: [], global200: [], artist100: []
+    }
+  };
+
+  currentSlot = slotIdx;
+  studioState.genre = genre;
+  resetWeekAcc();
+  computeAllCharts(true);
+  saveCurrentSlot();
+  closeModal();
+  enterShell();
+}
+
+function loadSlot(idx) {
+  const slots = loadAllSlots();
+  if (!slots[idx]) return;
+  state = migrateState(slots[idx]);
+  currentSlot = idx;
+  studioState.genre = state.artist.genre;
+  resetWeekAcc();
+  enterShell();
+}
+
+function enterShell() {
+  applyTheme(state.meta.theme);
+  document.getElementById('launcherView').style.display = 'none';
+  document.getElementById('shellView').classList.add('active');
+  activeAppId = null;
+  setTab('home');
+}
+
+function triggerImportSave() { document.getElementById('importFileInput').click(); }
+function handleImportSave(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const parsed = migrateState(JSON.parse(r.result));
+      const slots = loadAllSlots();
+      let target = slots.findIndex(x => !x);
+      if (target === -1) target = 0;
+      slots[target] = parsed;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+      renderLauncher();
+      showToast(`Imported into Slot ${target + 1}!`);
+    } catch { showToast('Invalid JSON save file.'); }
+  };
+  r.readAsText(file);
+}
+
+function exportCurrentSave() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${state.artist.name.replace(/\s+/g, '_')}_chartline.json`;
+  a.click();
+}
+
+// ============================================================
+// TIME, WEEKLY RECAP & INTERCONNECTED SIMULATION
+// ============================================================
+function quickAdvance() {
+  if (state.meta.quickStep === 'month') advanceDays(28, true);
+  else if (state.meta.quickStep === 'year') advanceDays(364, true);
+  else {
+    const cur = new Date(state.meta.date);
+    const day = cur.getDay();
+    const diff = day === 5 ? 7 : ((5 - day + 7) % 7) || 7;
+    advanceDays(diff, false);
+  }
+}
+
+function advanceDays(days, suppressMultiModal) {
+  if (!weekAcc) resetWeekAcc();
+  let latestRecap = null;
+  for (let i = 0; i < days; i++) {
+    const r = stepOneDay();
+    if (r) latestRecap = r;
+  }
+  saveCurrentSlot();
+  renderAll();
+  if (latestRecap && !suppressMultiModal) {
+    openWeeklyRecapModal(latestRecap);
+  } else if (latestRecap && suppressMultiModal) {
+    openWeeklyRecapModal(latestRecap);
+  }
+}
+
+function stepOneDay() {
+  const d = new Date(state.meta.date);
+  d.setDate(d.getDate() + 1);
+  state.meta.date = d.toISOString();
+
+  let dayRevTotal = 0;
+
+  // Pre-Saves
+  state.catalog.preSaves = state.catalog.preSaves.filter(ps => {
+    if (new Date(ps.releaseDate) <= d) { finalizeReleaseFromPreSave(ps); return false; }
+    ps.count += Math.round((state.artist.fans * 0.04 + state.artist.hype * 120) * rand(0.7, 1.3));
+    return true;
+  });
+
+  // Active Tour Pre-Sale daily tickets!
+  const tour = state.industry.activeTour;
+  if (tour && tour.stage === 'presale') {
+    const totalCap = tour.totalShows * tour.capacityPerShow;
+    const remaining = Math.max(0, totalCap - tour.ticketsSoldPresale);
+    const demandBoost = 1 + (tour.socialBoost || 0) / 50 + (state.artist.hype / 100);
+    const dailyTix = Math.min(remaining, Math.round((state.artist.fans * 0.06 + state.artist.popularity * 120) * demandBoost * rand(0.7, 1.3)));
+    if (dailyTix > 0) {
+      const presaleRev = Math.round(dailyTix * tour.ticketPrice);
+      tour.ticketsSoldPresale += dailyTix;
+      tour.totalTicketsSold += dailyTix;
+      tour.grossRevenue += presaleRev;
+      weekAcc.ticketsSold += dailyTix;
+      weekAcc.tourRev += presaleRev;
+      dayRevTotal += presaleRev;
+    }
+    tour.socialBoost = Math.max(0, (tour.socialBoost || 0) * 0.85);
+    tour.presaleDaysLeft -= 1;
+    if (tour.presaleDaysLeft <= 0) {
+      tour.stage = 'active';
+      addCareerLog(`Tour Kickoff: ${tour.name}`, `Pre-sale closed with ${fmtInt(tour.ticketsSoldPresale)} tickets sold! World Tour officially begins.`);
+      pushFeed('@Ticketmaster', 'Ticketmaster', `🎟️ SOLD OUT ENERGY: ${state.artist.name}'s "${tour.name}" wrapped Pre-Sale with ${fmtCompact(tour.ticketsSoldPresale)} tickets snapped up!`, Math.round(tour.ticketsSoldPresale * 0.25) + 400);
+    }
+  }
+
+  // Touring setlist synergy: active tours boost catalog streams by +22%!
+  const tourStreamBoost = (tour && tour.stage === 'active') ? 1.22 : 1;
+  const ownLblName = state.industry.ownedLabel ? state.industry.ownedLabel.name : null;
+  const botDay = state.industry.deepWeb.bots || 0;
+
+  state.catalog.tracks.forEach(trk => {
+    const isOwnLbl = ownLblName && trk.releasedUnder === ownLblName;
+    const trkBoost = isOwnLbl ? 1.30 : (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name ? (1 + state.industry.labelContract.streamBonus / 100) : 1);
+    const trkCut = trk.mastersSold ? 0.15 : (trk.ownsMasters || isOwnLbl) ? 1.0 : (state.industry.labelContract ? state.industry.labelContract.split / 100 : 0.65);
+
+    const daysOld = Math.max(0, Math.round((d - new Date(trk.releaseDate)) / 86400000));
+    const decay = daysOld <= 10 ? 1.1 : Math.pow(0.975, daysOld - 10);
+    const demand =
+      (900 + state.artist.fans * 0.36 + state.artist.popularity * 850) *
+      (0.42 + trk.quality / 92) *
+      (1 + state.artist.hype / 110) *
+      (1 + (trk.visBoost || 0) / 55) *
+      (1 + (trk.mvBoost || 0) / 80) *
+      (trk.satMult || 1) * trkBoost * tourStreamBoost;
+
+    const dStreams = Math.max(80, Math.round(demand * decay * rand(0.88, 1.15) + botDay / Math.max(1, state.catalog.tracks.length)));
+    const dSales = Math.round((dStreams / 1400) * (0.45 + state.artist.hype / 140) * (trk.discountActive ? 2.4 : 1) * (trk.signedCopies ? 1.6 : 1));
+    const dYouTube = Math.round(dStreams * (trk.hasMV ? 0.32 : 0.08));
+
+    trk.todayStreams = dStreams;
+    trk.weekStreams += dStreams;
+    trk.totalStreams += dStreams;
+    trk.weekSales += dSales;
+    trk.totalSales += dSales;
+    trk.platforms.spotify += Math.round(dStreams * 0.56);
+    trk.platforms.youtube += dYouTube;
+    trk.platforms.apple += Math.round(dStreams * 0.24);
+    trk.platforms.asia += Math.round(dStreams * 0.12);
+
+    trk.visBoost = Math.max(0, (trk.visBoost || 0) * 0.92);
+    trk.mvBoost = Math.max(0, (trk.mvBoost || 0) * 0.95);
+
+    const sRev = dStreams * 0.0038 * trkCut;
+    const pRev = dSales * 0.72 * trkCut;
+    weekAcc.streamRev += sRev;
+    weekAcc.salesRev += pRev;
+    dayRevTotal += sRev + pRev;
+
+    // RIAA Check
+    const units = Math.floor(trk.totalStreams / 150) + trk.totalSales;
+    if (units >= 10000000 && !trk.certs.includes('Diamond')) { trk.certs.push('Diamond'); weekAcc.newCerts.push(`💎 ${trk.title} (Diamond)`); }
+    else if (units >= 1000000 && !trk.certs.includes('Platinum')) { trk.certs.push('Platinum'); weekAcc.newCerts.push(`💿 ${trk.title} (Platinum)`); }
+    else if (units >= 500000 && !trk.certs.includes('Gold')) { trk.certs.push('Gold'); weekAcc.newCerts.push(`🥇 ${trk.title} (Gold)`); }
+  });
+
+  state.industry.videos.forEach(v => {
+    const newV = Math.max(120, Math.round(v.dailyViews * 0.94 * rand(0.9, 1.12)));
+    v.dailyViews = newV; v.weekViews += newV; v.totalViews += newV;
+    const yRev = newV * 0.0018;
+    weekAcc.ytRev += yRev;
+    dayRevTotal += yRev;
+  });
+
+  if (state.industry.ownedLabel) {
+    const lbl = state.industry.ownedLabel;
+    let lblRev = 0;
+    lbl.roster.forEach(act => {
+      const mktMult = 1 + (lbl.marketingBudget / 50000) * 0.4 + (lbl.playlistBudget / 50000) * 0.5;
+      const streams = Math.round(act.baseDailyStreams * mktMult * rand(0.85, 1.15));
+      act.totalStreams += streams;
+      lblRev += streams * 0.0038 * 0.45;
+    });
+    const net = lblRev - (lbl.marketingBudget + lbl.playlistBudget) / 7;
+    lbl.totalProfit += net;
+    weekAcc.labelNet += net;
+    dayRevTotal += net;
+  }
+
+  state.artist.cash += Math.round(dayRevTotal);
+  state.meta.lastDayRev = Math.round(dayRevTotal);
+
+  // Security leak check
+  if (state.catalog.unreleased.length > 0 && Math.random() < 0.007 && !state.industry.security.vault) {
+    const secScore = (state.industry.security.encryption * 25) + (state.industry.security.twoFA ? 30 : 0);
+    if (Math.random() * 100 > secScore + 35) {
+      const leaked = state.catalog.unreleased[0];
+      if (!state.industry.security.leakedTitles.includes(leaked.title)) {
+        state.industry.security.leakedTitles.push(leaked.title);
+        state.artist.hype = clamp(state.artist.hype - 6, 0, 100);
+        addCareerLog('Demo Leaked!', `"${leaked.title}" leaked online. Upgrade Drive Security!`);
+      }
+    }
+  }
+
+  if (d.getDay() === 5) return closeTrackingWeek(d);
+  return null;
+}
+
+function closeTrackingWeek(d) {
+  state.meta.week += 1;
+  state.meta.year = d.getFullYear();
+
+  if (state.meta.difficulty === 'Sandbox') state.artist.energy = 100;
+  else state.artist.energy = clamp(state.artist.energy + 45, -100, 100);
+
+  // Execute Tour Shows if Active Tour!
+  const tour = state.industry.activeTour;
+  if (tour && tour.stage === 'active') {
+    const showsThisWeek = Math.min(2, tour.totalShows - tour.showsCompleted);
+    if (showsThisWeek > 0) {
+      const totalCap = tour.totalShows * tour.capacityPerShow;
+      const fillRate = clamp(0.45 + (state.artist.popularity / 130) + (state.artist.hype / 220) + (tour.socialBoost || 0) / 80, 0.35, 1.0);
+      let wTix = 0, wGross = 0;
+      for (let s = 0; s < showsThisWeek; s++) {
+        const capLeft = Math.max(0, tour.capacityPerShow - Math.floor(tour.ticketsSoldPresale / tour.totalShows));
+        const genTix = Math.round(capLeft * fillRate * rand(0.88, 1.0));
+        const showTix = Math.floor(tour.ticketsSoldPresale / tour.totalShows) + genTix;
+        const genGross = genTix * tour.ticketPrice + showTix * tour.merchPerTicket;
+        wTix += genTix;
+        wGross += genGross;
+      }
+      tour.showsCompleted += showsThisWeek;
+      tour.totalTicketsSold += wTix;
+      tour.grossRevenue += Math.round(wGross);
+      tour.lastShowGross = Math.round(wGross);
+      state.artist.cash += Math.round(wGross);
+      weekAcc.tourRev += wGross;
+      weekAcc.ticketsSold += wTix;
+      weekAcc.showsPlayed += showsThisWeek;
+      // Tour boosts regional pop!
+      Object.keys(state.artist.regions).forEach(r => {
+        state.artist.regions[r] = clamp(state.artist.regions[r] + 2, 1, 100);
+      });
+
+      if (tour.showsCompleted >= tour.totalShows) {
+        addCareerLog(`Tour Wrapped: ${tour.name}`, `${tour.totalShows} shows completed · ${fmtMoney(tour.grossRevenue)} total Boxscore!`);
+        pushFeed('@TouringData', 'Touring Data', `🎤 BOXSCORE WRAP: ${state.artist.name}'s "${tour.name}" finishes with ${fmtMoney(tour.grossRevenue)} gross across ${tour.totalShows} sold shows!`, Math.round(tour.totalTicketsSold * 0.15) + 800);
+        state.industry.pastTours.unshift({ ...tour, finishedDate: d.toISOString() });
+        state.industry.activeTour = null;
+      }
+    }
+  }
+
+  // Snapshot old chart positions for Weekly Recap movement display
+  state.catalog.tracks.forEach(t => {
+    t.prevWeekHot100 = t.lastWeekHot100;
+    t.lastClosedWeekStreams = t.weekStreams;
+    t.discountActive = false;
+    t.signedCopies = false;
+    if (t.debutStreams === 0 && t.weekStreams > 0) t.debutStreams = t.weekStreams;
+  });
+  state.catalog.albums.forEach(a => { a.prevWeekBB200 = a.lastWeekBB200; });
+
+  const weekStreamsSum = state.catalog.tracks.reduce((s, t) => s + t.weekStreams, 0);
+
+  // Albums weekly units
+  state.catalog.albums.forEach(alb => {
+    const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
+    const wStreams = trks.reduce((s, t) => s + t.weekStreams, 0);
+    const pureSales = Math.round((state.artist.fans * 0.05 + state.artist.hype * 80) * Math.pow(0.76, Math.max(0, state.meta.week - alb.releaseWeek - 1)));
+    alb.weekStreams = wStreams;
+    alb.totalStreams += wStreams;
+    alb.weekUnits = Math.round(wStreams / 1250 + pureSales);
+    alb.totalUnits += alb.weekUnits;
+    alb.totalRev += Math.round(wStreams * 0.0038 + pureSales * 6.5);
+  });
+
+  // Growth
+  const listenerTarget = Math.round(weekStreamsSum * 0.48 + state.artist.fans * 1.15);
+  state.artist.monthlyListeners = Math.round(state.artist.monthlyListeners * 0.55 + listenerTarget * 0.45);
+  state.artist.fans += Math.round(weekStreamsSum / 420);
+  const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
+  state.artist.popularity = clamp(state.artist.popularity + popDelta, 1, 100);
+  state.artist.hype = clamp(Math.round(state.artist.hype * 0.9 + 3), 10, 100);
+
+  Object.keys(state.artist.regions).forEach(reg => {
+    state.artist.regions[reg] = clamp(Math.round(state.artist.regions[reg] + popDelta * rand(0.6, 1.2)), 1, 100);
+  });
+
+  // Update charts
+  computeAllCharts(false);
+
+  // Build Weekly Recap Object!
+  const topSongs = [...state.catalog.tracks]
+    .sort((a, b) => b.lastClosedWeekStreams - a.lastClosedWeekStreams)
+    .slice(0, 4)
+    .map(t => ({ title: t.title, weekStreams: t.lastClosedWeekStreams, totalStreams: t.totalStreams, pos: t.currentHot100 }));
+
+  const hotMoves = state.industry.hot100
+    .filter(e => e.isPlayer)
+    .map(e => ({
+      board: 'Hot 100', title: e.title, pos: e.position,
+      prev: e.ref ? e.ref.prevWeekHot100 : null, peak: e.peak, pts: e.pts
+    }));
+
+  const bbMoves = state.industry.bb200
+    .filter(e => e.isPlayer)
+    .map(e => ({
+      board: 'Billboard 200', title: e.title, pos: e.position,
+      prev: e.ref ? e.ref.prevWeekBB200 : null, peak: e.peak, pts: e.units
+    }));
+
+  const recap = {
+    week: state.meta.week - 1,
+    date: d.toISOString(),
+    totalStreams: weekStreamsSum,
+    streamRev: Math.round(weekAcc.streamRev),
+    salesRev: Math.round(weekAcc.salesRev),
+    ytRev: Math.round(weekAcc.ytRev),
+    tourRev: Math.round(weekAcc.tourRev),
+    labelNet: Math.round(weekAcc.labelNet),
+    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet),
+    fansGained: Math.max(0, state.artist.fans - weekAcc.fansStart),
+    listenersDelta: state.artist.monthlyListeners - weekAcc.listenersStart,
+    popDelta: state.artist.popularity - weekAcc.popStart,
+    ticketsSold: weekAcc.ticketsSold,
+    showsPlayed: weekAcc.showsPlayed,
+    tourName: (state.industry.activeTour || state.industry.pastTours[0])?.name || null,
+    topSongs,
+    movements: [...hotMoves, ...bbMoves],
+    newCerts: [...weekAcc.newCerts]
+  };
+
+  state.industry.lastWeeklyRecap = recap;
+
+  // Reset weekly accumulators & counters
+  state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; });
+  state.industry.videos.forEach(v => { v.weekViews = 0; });
+  resetWeekAcc();
+
+  return recap;
+}
+
+function openWeeklyRecapModal(recap) {
+  if (!recap) return;
+  const moveHtml = (m) => {
+    if (!m.prev) return `<span class="badge badge-accent">NEW</span>`;
+    const diff = m.prev - m.pos;
+    if (diff > 0) return `<span style="color:var(--green); font-weight:700;">▲ +${diff}</span>`;
+    if (diff < 0) return `<span style="color:var(--red); font-weight:700;">▼ ${diff}</span>`;
+    return `<span class="muted">—</span>`;
+  };
+
+  openModal(`
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
+      <div>
+        <div class="badge badge-accent" style="margin-bottom:6px;">WEEKLY RECAP · WEEK ${recap.week}</div>
+        <h2>${fmtDateStr(recap.date)}</h2>
+        <div class="muted" style="font-size:0.82rem;">Here's how ${esc(state.artist.name)} performed this tracking week.</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="muted" style="font-size:0.68rem; text-transform:uppercase;">NET WEEKLY EARNINGS</div>
+        <div class="mono" style="font-size:1.45rem; font-weight:800; color:var(--green);">${fmtMoney(recap.totalEarned)}</div>
+      </div>
+    </div>
+
+    <div class="grid-4" style="gap:8px; margin-bottom:16px;">
+      <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">STREAMING</span><strong class="mono">${fmtMoney(recap.streamRev)}</strong></div>
+      <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">PURE SALES</span><strong class="mono">${fmtMoney(recap.salesRev)}</strong></div>
+      <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">YOUTUBE ADS</span><strong class="mono">${fmtMoney(recap.ytRev)}</strong></div>
+      <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">TOUR / LABEL</span><strong class="mono">${fmtMoney(recap.tourRev + recap.labelNet)}</strong></div>
+    </div>
+
+    <div class="grid-3" style="gap:8px; margin-bottom:16px;">
+      <div class="list-row" style="padding:10px;"><span>Total Streams</span><strong class="mono">${fmtCompact(recap.totalStreams)}</strong></div>
+      <div class="list-row" style="padding:10px;"><span>Fans Gained</span><strong class="mono" style="color:var(--green);">+${fmtCompact(recap.fansGained)}</strong></div>
+      <div class="list-row" style="padding:10px;"><span>Listeners</span><strong class="mono">${recap.listenersDelta >= 0 ? '+' : ''}${fmtCompact(recap.listenersDelta)}</strong></div>
+    </div>
+
+    ${recap.ticketsSold > 0 || recap.showsPlayed > 0 ? `
+      <div class="list-row" style="margin-bottom:14px; border-color:var(--accent); background:var(--accent-soft);">
+        <div><strong>🎤 Tour Update (${esc(recap.tourName)})</strong><div class="muted" style="font-size:0.78rem;">${recap.showsPlayed > 0 ? `${recap.showsPlayed} show(s) played` : 'Pre-Sale Active'} · ${fmtInt(recap.ticketsSold)} tickets moved</div></div>
+        <strong class="mono" style="color:var(--green);">${fmtMoney(recap.tourRev)}</strong>
+      </div>
+    ` : ''}
+
+    ${recap.newCerts.length ? `
+      <div class="list-row" style="margin-bottom:14px; border-color:rgba(16,185,129,0.4);">
+        <div><strong>🏆 New Certifications Unlocked!</strong><div style="font-size:0.82rem; margin-top:4px;">${recap.newCerts.map(c => esc(c)).join(' · ')}</div></div>
+      </div>
+    ` : ''}
+
+    <div style="margin-bottom:14px;">
+      <label>Highest Streamed Songs This Week</label>
+      <div class="list-stack">
+        ${recap.topSongs.length === 0 ? `<div class="muted" style="font-size:0.82rem;">No tracks streaming yet. Record & release music in Studio!</div>` : recap.topSongs.map((s, i) => `
+          <div class="list-row" style="padding:9px 12px;">
+            <div><strong class="mono" style="margin-right:8px;">#${i + 1}</strong> <strong>${esc(s.title)}</strong> ${s.pos ? `<span class="badge">Hot 100 #${s.pos}</span>` : ''}</div>
+            <div class="mono" style="font-size:0.82rem;"><strong>+${fmtCompact(s.weekStreams)}</strong> <span class="muted">(${fmtCompact(s.totalStreams)} total)</span></div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div style="margin-bottom:18px;">
+      <label>Billboard Chart Movements</label>
+      <div class="list-stack">
+        ${recap.movements.length === 0 ? `<div class="muted" style="font-size:0.82rem;">No Billboard entries this week. Boost visibility via Music Videos & Socials!</div>` : recap.movements.map(m => `
+          <div class="list-row" style="padding:9px 12px;">
+            <div><span class="badge">${m.board}</span> <strong style="margin-left:6px;">#${m.pos} ${esc(m.title)}</strong> <span class="muted" style="font-size:0.75rem;">(PK #${m.peak})</span></div>
+            <div class="mono">${moveHtml(m)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <button class="btn" style="width:100%;" onclick="closeModal()">Continue Career →</button>
+  `);
+}
+
+function computeAllCharts(isInit) {
+  if (!isInit) {
+    state.industry.npcTracks.forEach(n => {
+      n.pts = Math.max(110, Math.round(n.pts * n.trend * rand(0.92, 1.09)));
+      n.streams = Math.round(n.pts * 1400 * rand(0.95, 1.05));
+      n.sales = Math.round(n.pts * 0.22);
+      n.radio = Math.round(n.pts * 0.18);
+      n.mv = Math.round(n.pts * 0.1);
+      n.woc += 1;
+    });
+    state.industry.npcAlbums.forEach(a => {
+      a.units = Math.max(4000, Math.round(a.units * rand(0.89, 1.08)));
+      a.woc += 1;
+    });
+  }
+
+  const hot = state.industry.npcTracks.map(n => ({
+    id: n.id, title: n.title, artist: n.artist, pts: n.pts,
+    streams: n.streams, sales: n.sales, radio: n.radio, mv: n.mv,
+    isPlayer: false, lastWeek: n.lastWeek, peak: n.peak, woc: n.woc
+  }));
+
+  state.catalog.tracks.forEach(t => {
+    const wStreams = t.lastClosedWeekStreams || t.weekStreams || 0;
+    const wSales = t.weekSales || 0;
+    const mvObj = state.industry.videos.find(v => v.trackId === t.id);
+    const mvViews = mvObj ? (mvObj.weekViews || mvObj.dailyViews * 7) : 0;
+    const radioPts = Math.round(state.artist.popularity * 9 * (t.quality / 100) + (state.industry.deepWeb.payola || 0) * 8);
+    const pts = Math.round(wStreams / 1500 + wSales * 1.2 + radioPts + mvViews / 3000);
+    if (pts >= 90) {
+      hot.push({
+        id: t.id, title: t.title, artist: state.artist.name, pts,
+        streams: wStreams, sales: wSales, radio: radioPts, mv: mvViews,
+        isPlayer: true, lastWeek: t.lastWeekHot100, peak: t.peakHot100,
+        woc: t.woc + (isInit ? 0 : 1), ref: t
+      });
+    } else if (!isInit) {
+      t.lastWeekHot100 = null;
+      t.currentHot100 = null;
+    }
+  });
+
+  hot.sort((a, b) => b.pts - a.pts);
+  hot.forEach((e, idx) => {
+    const pos = idx + 1;
+    e.position = pos;
+    e.peak = e.peak ? Math.min(e.peak, pos) : pos;
+    if (e.isPlayer && e.ref) {
+      e.ref.lastWeekHot100 = pos;
+      e.ref.currentHot100 = pos;
+      e.ref.peakHot100 = e.peak;
+      e.ref.woc = e.woc;
+      if (!isInit && pos === 1 && e.ref.prevWeekHot100 !== 1) {
+        addCareerLog(`#1 Hot 100: ${e.title}`, `Hit #1 on the Billboard Hot 100 with ${fmtInt(e.pts)} pts!`);
+        pushFeed('@billboardcharts', 'Billboard Charts', `🏆 #1 ON THE HOT 100: "${e.title}" by ${state.artist.name} claims #1!`, 48000);
+      }
+    } else {
+      const npc = state.industry.npcTracks.find(n => n.id === e.id);
+      if (npc) { npc.lastWeek = pos; npc.peak = Math.min(npc.peak, pos); }
+    }
+  });
+  state.industry.hot100 = hot;
+
+  const bb2 = state.industry.npcAlbums.map(a => ({
+    id: a.id, title: a.title, artist: a.artist, units: a.units,
+    isPlayer: false, lastWeek: a.lastWeek, peak: a.peak, woc: a.woc
+  }));
+  state.catalog.albums.filter(a => a.weekUnits >= 3000).forEach(alb => {
+    bb2.push({
+      id: alb.id, title: alb.title, artist: state.artist.name, units: alb.weekUnits,
+      isPlayer: true, lastWeek: alb.lastWeekBB200, peak: alb.peakBB200, woc: alb.woc + 1, ref: alb
+    });
+  });
+  bb2.sort((a, b) => b.units - a.units);
+  bb2.forEach((e, idx) => {
+    const pos = idx + 1;
+    e.position = pos;
+    e.peak = e.peak ? Math.min(e.peak, pos) : pos;
+    if (e.isPlayer && e.ref) {
+      e.ref.lastWeekBB200 = pos; e.ref.peakBB200 = e.peak; e.ref.woc = e.woc;
+    } else {
+      const npc = state.industry.npcAlbums.find(n => n.id === e.id);
+      if (npc) { npc.lastWeek = pos; npc.peak = Math.min(npc.peak, pos); }
+    }
+  });
+  state.industry.bb200 = bb2;
+
+  state.industry.global200 = [...hot].sort((a, b) => b.streams - a.streams).map((e, i) => ({ ...e, position: i + 1 }));
+  const artistMap = {};
+  hot.forEach(e => { artistMap[e.artist] = (artistMap[e.artist] || 0) + e.pts; });
+  state.industry.artist100 = Object.entries(artistMap)
+    .map(([artist, pts]) => ({ artist, pts, isPlayer: artist === state.artist.name }))
+    .sort((a, b) => b.pts - a.pts)
+    .map((e, i) => ({ ...e, position: i + 1 }));
+}
+
+function addCareerLog(title, desc) {
+  state.industry.careerLog.unshift({ title, desc, date: state.meta.date });
+  state.industry.careerLog = state.industry.careerLog.slice(0, 30);
+}
+
+function pushFeed(handle, name, text, likes) {
+  state.industry.feed.unshift({ handle, name, text, likes, date: state.meta.date });
+  state.industry.feed = state.industry.feed.slice(0, 40);
+}
+
+// ============================================================
+// STUDIO & RELEASE ACTIONS
+// ============================================================
+function trainSkill(sk) {
+  if (state.artist.cash < 1200) return showToast('Need $1,200 to train.');
+  if (state.meta.difficulty !== 'Sandbox' && state.artist.energy < 15) return showToast('Need 15% energy.');
+  if (state.artist.skills[sk] >= 100) return showToast('Already 100/100!');
+  state.artist.cash -= 1200;
+  if (state.meta.difficulty !== 'Sandbox') state.artist.energy -= 15;
+  state.artist.skills[sk] = clamp(state.artist.skills[sk] + (state.artist.skills[sk] >= 80 ? 2 : 4), 0, 100);
+  saveCurrentSlot(); renderAll();
+  showToast(`${sk.toUpperCase()} trained to ${state.artist.skills[sk]}/100!`);
+}
+
+function restArtist() {
+  if (state.industry.lastRestWeek === state.meta.week) return showToast('Already rested this week!');
+  state.industry.lastRestWeek = state.meta.week;
+  state.artist.energy = clamp(state.artist.energy + 35, -100, 100);
+  saveCurrentSlot(); renderAll();
+  showToast('Rested! Energy +35%.');
+}
+
+function calcLiveQualityRange() {
+  const prod = PROD_TIERS.find(p => p.id === studioState.prodId);
+  const sup = SUPER_PRODUCERS.find(s => s.id === studioState.superProdId);
+  const wr = SONGWRITERS.find(w => w.id === studioState.writerId);
+  const base = state.artist.skills.songwriting * 0.45 + state.artist.skills.vocals * 0.35 + prod.bonus + sup.bonus + wr.bonus;
+  const minQ = Math.max(sup.floor, clamp(Math.round(base - 5), 22, 100));
+  const maxQ = clamp(Math.round(base + 7), minQ, 100);
+  return { minQ, maxQ, cost: prod.cost + sup.fee + wr.fee, energy: prod.energy };
+}
+
+function recordStudio() {
+  const prod = PROD_TIERS.find(p => p.id === studioState.prodId);
+  const sup = SUPER_PRODUCERS.find(s => s.id === studioState.superProdId);
+  const wr = SONGWRITERS.find(w => w.id === studioState.writerId);
+  const calc = calcLiveQualityRange();
+
+  let titles = [];
+  if (studioState.mode === 'single') {
+    const t = document.getElementById('trkTitleInput').value.trim();
+    if (!t) return showToast('Enter a track title!');
+    titles = [{ title: t, secs: studioState.mins * 60 + studioState.secs }];
+  } else {
+    const lines = document.getElementById('batchInput').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (!lines.length) return showToast('Enter at least 1 track line.');
+    titles = lines.slice(0, 20).map(l => {
+      const m = l.match(/^(.+?)\s*[-–]\s*(\d+):(\d{2})$/);
+      return m ? { title: m[1].trim(), secs: parseInt(m[2],10)*60 + parseInt(m[3],10) } : { title: l, secs: 195 };
+    });
+  }
+
+  const totalCost = prod.cost * titles.length + sup.fee + wr.fee;
+  const totalEnergy = Math.round(prod.energy * (titles.length === 1 ? 1 : titles.length * 0.65));
+  if (state.artist.cash < totalCost) return showToast(`Need ${fmtMoney(totalCost)}.`);
+  if (state.meta.difficulty !== 'Sandbox' && state.artist.energy - totalEnergy < -100) return showToast('Too exhausted (-100% limit). Rest or advance week!');
+
+  state.artist.cash -= totalCost;
+  if (state.meta.difficulty !== 'Sandbox') state.artist.energy = clamp(state.artist.energy - totalEnergy, -100, 100);
+
+  titles.forEach(item => {
+    const q = clamp(Math.round(rand(calc.minQ, calc.maxQ + 1)), sup.floor, 100);
+    state.catalog.unreleased.unshift({
+      id: 'u_' + Date.now() + Math.random().toString(16).slice(2, 6),
+      title: item.title, genre: studioState.genre, theme: studioState.theme, duration: item.secs,
+      quality: q, producer: sup.name, prodTier: prod.name,
+      coverColor: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)]
+    });
+  });
+
+  saveCurrentSlot(); renderAll();
+  showToast(`Recorded ${titles.length} track(s)! Added to Vault.`);
+}
+
+function getSaturationMultiplier() {
+  if (state.meta.difficulty === 'Easy' || state.meta.difficulty === 'Sandbox') return { mult: 1, pct: 0 };
+  const recent = state.catalog.tracks.filter(t => t.type === 'Single' && (state.meta.week - t.releaseWeek) <= 2).length;
+  if (recent >= 2) return { mult: 0.3, pct: 70 };
+  if (recent === 1) return { mult: 0.6, pct: 40 };
+  return { mult: 1, pct: 0 };
+}
+
+function openReleaseModal(preSelectedId) {
+  if (state.catalog.unreleased.length === 0) return showToast('Record at least 1 track first!');
+  const sat = getSaturationMultiplier();
+  const c = state.industry.labelContract;
+  const o = state.industry.ownedLabel;
+
+  let imprintOpts = '';
+  if (o) imprintOpts += `<option value="own:${esc(o.name)}">👑 ${esc(o.name)} (Own Label · 100% Masters + 30% Boost)</option>`;
+  if (c) imprintOpts += `<option value="contract:${esc(c.name)}">🏛️ ${esc(c.name)} (Label Owns Masters · +${c.streamBonus}% Boost)</option>`;
+  if (!c) imprintOpts += `<option value="indie">🎵 Independent (Own 100% Masters)</option>`;
+
+  openModal(`
+    <h2 style="margin-bottom:6px;">Launch Project / Release</h2>
+    <p class="muted" style="font-size:0.84rem; margin-bottom:14px;">Drop immediately or schedule a Pre-Save campaign.</p>
+    ${sat.pct > 0 ? `<div class="warn-banner" style="margin-bottom:12px;">⚠️ Single Saturation: Dropping another standalone single now gives a <strong>-${sat.pct}% debut stream penalty</strong>.</div>` : ''}
+    <div style="margin-bottom:12px;"><label>Release Under (Label / Imprint)</label><select id="relImprint">${imprintOpts}</select></div>
+    <div class="grid-2" style="gap:10px; margin-bottom:12px;">
+      <div><label>Format</label><select id="relFormat"><option value="Single">Single (1 Track)</option><option value="Album">EP / Album (3+ Tracks)</option></select></div>
+      <div><label>Era Name</label><input id="relEra" value="${esc(state.meta.eraName)}" /></div>
+    </div>
+    <div class="grid-2" style="gap:10px; margin-bottom:12px;">
+      <div><label>Album Title (for Album)</label><input id="relAlbTitle" placeholder="Album Title" /></div>
+      <div><label>Release Mode</label><select id="relMode"><option value="now">Drop Immediately</option><option value="presave">Schedule Pre-Save (+1 Week)</option></select></div>
+    </div>
+    <div style="margin-bottom:12px;"><label>Cover Art Image URL (Optional)</label><input id="relCoverUrl" placeholder="https://..." /></div>
+    <label>Select Tracks from Vault</label>
+    <div class="list-stack" style="max-height:200px; overflow-y:auto; margin-bottom:16px;">
+      ${state.catalog.unreleased.map(u => `
+        <label class="list-row" style="text-transform:none; letter-spacing:0; cursor:pointer; margin:0;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <input type="checkbox" class="rel-trk-cb" value="${u.id}" ${preSelectedId === u.id ? 'checked' : ''} style="width:auto;" />
+            <div><strong>${esc(u.title)}</strong> <span class="muted">(${esc(u.producer)})</span></div>
+          </div>
+          <span class="badge badge-green">Q: ${u.quality}</span>
+        </label>
+      `).join('')}
+    </div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="executeRelease()">Confirm Release →</button>
+    </div>
+  `);
+}
+
+function executeRelease() {
+  const format = document.getElementById('relFormat').value;
+  const eraName = document.getElementById('relEra').value.trim() || state.meta.eraName;
+  const albTitle = document.getElementById('relAlbTitle').value.trim();
+  const mode = document.getElementById('relMode').value;
+  const coverUrl = document.getElementById('relCoverUrl').value.trim();
+  const imprintRaw = document.getElementById('relImprint').value;
+  const ids = [...document.querySelectorAll('.rel-trk-cb:checked')].map(c => c.value);
+
+  if (format === 'Single' && ids.length !== 1) return showToast('Select exactly 1 track for a Single.');
+  if (format === 'Album' && (ids.length < 3 || !albTitle)) return showToast('Select 3+ tracks and enter an Album Title.');
+
+  const ownsMasters = !imprintRaw.startsWith('contract:');
+  const releasedUnder = imprintRaw === 'indie' ? 'Independent' : imprintRaw.split(':').slice(1).join(':');
+
+  const picked = state.catalog.unreleased.filter(u => ids.includes(u.id));
+  state.catalog.unreleased = state.catalog.unreleased.filter(u => !ids.includes(u.id));
+  state.meta.eraName = eraName;
+
+  if (mode === 'presave') {
+    const rDate = new Date(state.meta.date);
+    rDate.setDate(rDate.getDate() + 7);
+    state.catalog.preSaves.push({
+      id: 'ps_' + Date.now(), format, title: format === 'Single' ? picked[0].title : albTitle,
+      eraName, coverUrl, tracks: picked, ownsMasters, releasedUnder,
+      releaseDate: rDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500)
+    });
+    closeModal(); saveCurrentSlot(); renderAll();
+    return showToast('Pre-Save scheduled for next week!');
+  }
+
+  publishProject({ format, title: format === 'Single' ? picked[0].title : albTitle, eraName, coverUrl, tracks: picked, ownsMasters, releasedUnder });
+  closeModal(); saveCurrentSlot(); renderAll();
+}
+
+function finalizeReleaseFromPreSave(ps) {
+  publishProject({ ...ps, preSaveBonus: Math.min(80, Math.round(ps.count / 5000)) });
+  showToast(`📅 Pre-Save Released: "${ps.title}" is now out!`);
+}
+
+function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters = true, releasedUnder = 'Independent', preSaveBonus = 0 }) {
+  const sat = format === 'Single' ? getSaturationMultiplier().mult : 0.78;
+  const hiatusMult = state.meta.hiatusMultiplier || 1;
+  state.meta.hiatusMultiplier = 1;
+
+  let albumId = null;
+  if (format === 'Album') {
+    albumId = 'alb_' + Date.now();
+    const avgQ = Math.round(tracks.reduce((s, t) => s + t.quality, 0) / tracks.length);
+    state.catalog.albums.unshift({
+      id: albumId, title, eraName, coverUrl, coverColor: tracks[0].coverColor,
+      releaseDate: state.meta.date, releaseWeek: state.meta.week,
+      quality: avgQ, trackCount: tracks.length, ownsMasters, releasedUnder, mastersSold: false,
+      weekStreams: 0, totalStreams: 0, weekUnits: 0, totalUnits: 0, totalRev: 0,
+      peakBB200: null, lastWeekBB200: null, prevWeekBB200: null, woc: 0
+    });
+    const score = clamp(Math.round(avgQ * 0.78 + rand(8, 22)), 35, 98);
+    state.industry.reviews.unshift({
+      title, score, outlet: 'Pitchfork / Metacritic',
+      verdict: score >= 85 ? 'Universal Acclaim' : score >= 70 ? 'Generally Favorable' : 'Mixed Reviews', date: state.meta.date
+    });
+    if (state.industry.labelContract && releasedUnder === state.industry.labelContract.name) state.industry.labelContract.albumsDone += 1;
+  } else if (state.industry.labelContract && releasedUnder === state.industry.labelContract.name) {
+    state.industry.labelContract.singlesDone += 1;
+  }
+
+  tracks.forEach((t, idx) => {
+    state.catalog.tracks.unshift({
+      id: t.id, title: t.title, type: format === 'Single' ? 'Single' : 'Album Track',
+      albumId, albumTitle: format === 'Album' ? title : null,
+      eraName, coverUrl, coverColor: t.coverColor, quality: t.quality, duration: t.duration || 195,
+      releaseDate: state.meta.date, releaseWeek: state.meta.week,
+      ownsMasters, releasedUnder, mastersSold: false,
+      todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, debutStreams: 0,
+      weekSales: 0, totalSales: 0, certs: [],
+      platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0 },
+      visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
+      mvBoost: 0, hasMV: false, satMult: sat * hiatusMult,
+      peakHot100: null, lastWeekHot100: null, prevWeekHot100: null, currentHot100: null, woc: 0
+    });
+  });
+
+  addCareerLog(`Released ${format}: ${title}`, `Via ${releasedUnder} (${ownsMasters ? 'Masters Owned' : 'Label-Owned Masters'}).`);
+  pushFeed('@PopBase', 'Pop Base', `🚨 OUT NOW: ${state.artist.name} released "${title}" via ${releasedUnder}!`, Math.round(state.artist.fans * 0.14) + 180);
+  showToast(`Released "${title}" under ${releasedUnder}!`);
+}
+
+function getMasterValuation(item) {
+  const base = Math.max(25000, Math.round((item.totalStreams || 50000) * 0.012 + (item.quality || 50) * 1200));
+  return item.trackCount ? Math.round(base * 1.35) : base;
+}
+
+function buyBackMaster(kind, id) {
+  const list = kind === 'album' ? state.catalog.albums : state.catalog.tracks;
+  const item = list.find(x => x.id === id);
+  if (!item || item.ownsMasters) return;
+  const cost = Math.round(getMasterValuation(item) * 1.25);
+  if (state.artist.cash < cost) return showToast(`Need ${fmtMoney(cost)} to buy back masters.`);
+  state.artist.cash -= cost;
+  item.ownsMasters = true;
+  item.mastersSold = false;
+  if (kind === 'album') {
+    state.catalog.tracks.filter(t => t.albumId === item.id).forEach(t => { t.ownsMasters = true; t.mastersSold = false; });
+  }
+  state.artist.prestige = clamp(state.artist.prestige + 4, 0, 100);
+  addCareerLog(`Bought Back Masters: ${item.title}`, `Paid ${fmtMoney(cost)} to reclaim 100% ownership!`);
+  pushFeed('@PopBase', 'Pop Base', `👑 OWNERSHIP: ${state.artist.name} officially bought back the masters to "${item.title}"!`, Math.round(state.artist.fans * 0.2) + 500);
+  saveCurrentSlot(); renderAll();
+  showToast(`👑 Reclaimed 100% masters for "${item.title}"!`);
+}
+
+function sellMaster(kind, id) {
+  const list = kind === 'album' ? state.catalog.albums : state.catalog.tracks;
+  const item = list.find(x => x.id === id);
+  if (!item || item.mastersSold || !item.ownsMasters) return;
+  const payout = getMasterValuation(item);
+  state.artist.cash += payout;
+  item.ownsMasters = false;
+  item.mastersSold = true;
+  item.releasedUnder = 'Shamrock / Private Equity';
+  if (kind === 'album') {
+    state.catalog.tracks.filter(t => t.albumId === item.id).forEach(t => { t.ownsMasters = false; t.mastersSold = true; t.releasedUnder = 'Shamrock / Private Equity'; });
+  }
+  addCareerLog(`Sold Masters: ${item.title}`, `Sold master rights for ${fmtMoney(payout)} (retains 15% residuals).`);
+  pushFeed('@Billboard', 'Billboard', `💼 CATALOG DEAL: ${state.artist.name} sells master rights to "${item.title}" in a ${fmtMoney(payout)} deal!`, Math.round(state.artist.fans * 0.12) + 350);
+  saveCurrentSlot(); renderAll();
+  showToast(`💼 Sold masters for ${fmtMoney(payout)}!`);
+}
+// ============================================================
+// TOURING & PRE-SALE ACTIONS
+// ============================================================
+function startTourPresale(tierId) {
+  if (state.industry.activeTour) return showToast('You already have an active tour or pre-sale running!');
+  const tier = TOUR_TIERS.find(t => t.id === tierId);
+  if (!tier) return;
+  if (state.artist.popularity < tier.minPop) return showToast(`Requires Popularity ${tier.minPop}/100.`);
+  if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)} production setup fee.`);
+
+  const tourName = document.getElementById('tourNameInput').value.trim() || `${state.meta.eraName} Tour`;
+  const shows = clamp(parseInt(document.getElementById('tourShowsInput').value, 10) || tier.showsMin, tier.showsMin, tier.showsMax);
+
+  state.artist.cash -= tier.cost;
+  state.industry.activeTour = {
+    id: 'tour_' + Date.now(), name: tourName, tierId: tier.id, tierName: tier.name,
+    stage: 'presale', presaleDaysLeft: 7,
+    totalShows: shows, showsCompleted: 0,
+    ticketPrice: tier.price, capacityPerShow: tier.cap, merchPerTicket: tier.merchPerTicket,
+    ticketsSoldPresale: 0, totalTicketsSold: 0, grossRevenue: 0, socialBoost: 15, lastShowGross: 0
+  };
+  state.artist.hype = clamp(state.artist.hype + 14, 0, 100);
+  addCareerLog(`Pre-Sale Started: ${tourName}`, `${shows}-date ${tier.name} opened for Ticketmaster Pre-Sale!`);
+  pushFeed('@Ticketmaster', 'Ticketmaster', `🎟️ PRESALE LIVE: Register now for ${state.artist.name}'s "${tourName}" (${shows} dates)!`, Math.round(state.artist.fans * 0.18) + 300);
+  saveCurrentSlot(); renderAll();
+  showToast(`🎟️ "${tourName}" Pre-Sale is LIVE! Post on Socials to spike ticket sales!`);
+}
+
+function kickoffTourNow() {
+  const t = state.industry.activeTour;
+  if (!t || t.stage !== 'presale') return;
+  t.stage = 'active';
+  t.presaleDaysLeft = 0;
+  addCareerLog(`Tour Kickoff: ${t.name}`, `Opened General Sale with ${fmtInt(t.ticketsSoldPresale)} pre-sale tickets sold!`);
+  saveCurrentSlot(); renderAll();
+  showToast(`🎤 ${t.name} General Sale & Tour Kickoff is LIVE!`);
+}
+
+// ============================================================
+// MVs, SOCIALS, LABELS, CEO LABEL, AWARDS
+// ============================================================
+function shootMV(trackId, tierId) {
+  const trk = state.catalog.tracks.find(t => t.id === trackId);
+  const tier = MV_TIERS.find(m => m.id === tierId);
+  if (!trk || !tier || trk.hasMV) return;
+  if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)}.`);
+  if (state.meta.difficulty !== 'Sandbox' && state.artist.energy < tier.energy) return showToast(`Need ${tier.energy}% energy.`);
+
+  state.artist.cash -= tier.cost;
+  if (state.meta.difficulty !== 'Sandbox') state.artist.energy -= tier.energy;
+  state.artist.hype = clamp(state.artist.hype + tier.hype, 0, 100);
+  trk.hasMV = true;
+  trk.mvBoost += tier.boost;
+  trk.visBoost += Math.round(tier.boost * 0.45);
+  if (state.industry.labelContract) state.industry.labelContract.mvsDone += 1;
+
+  const debutViews = Math.round((12000 + state.artist.fans * 1.5 + state.artist.popularity * 3000) * (tier.boost / 40) * rand(0.9, 1.25));
+  state.industry.videos.unshift({
+    id: 'mv_' + Date.now(), trackId: trk.id, title: `${state.artist.name} - ${trk.title} (Official Music Video)`,
+    tier: tier.name, dailyViews: Math.round(debutViews * 0.35), weekViews: debutViews, totalViews: debutViews,
+    duration: fmtDur(trk.duration)
+  });
+  addCareerLog(`Music Video: ${trk.title}`, `${tier.name} premiered with ${fmtCompact(debutViews)} views.`);
+  pushFeed('@YouTubeMusic', 'YouTube Music', `🎬 PREMIERE: ${state.artist.name}'s "${trk.title}" video hits ${fmtCompact(debutViews)} views!`, Math.round(debutViews * 0.05));
+  saveCurrentSlot(); renderAll();
+  showToast(`Music Video dropped! +${fmtCompact(debutViews)} views.`);
+}
+
+function postSocial(platform) {
+  if (state.industry.socialCooldowns[platform] >= state.meta.week) return showToast(`Already posted on ${platform} this week.`);
+  if (state.catalog.tracks.length === 0 && !state.industry.activeTour) return showToast('Release a song or start a Tour Pre-Sale first!');
+  if (state.meta.difficulty !== 'Sandbox' && state.artist.energy < 8) return showToast('Need 8% energy.');
+
+  if (state.meta.difficulty !== 'Sandbox') state.artist.energy -= 8;
+  state.industry.socialCooldowns[platform] = state.meta.week;
+
+  const trk = state.catalog.tracks[0];
+  const tour = state.industry.activeTour;
+  const cFactor = 0.75 + state.artist.skills.charisma / 70;
+  let viral = false, vis = 22, fans = 550, hype = 7;
+
+  if (platform === 'tiktok') {
+    viral = Math.random() > (0.7 - state.artist.skills.charisma * 0.0025);
+    vis = Math.round((viral ? 85 : 28) * cFactor);
+    fans = Math.round((viral ? 18000 : 850) + state.artist.fans * (viral ? 0.16 : 0.03));
+    hype = viral ? 18 : 6;
+    const ttViews = Math.round(fans * rand(6, 18));
+    state.industry.tiktokClips.unshift({
+      caption: trk ? `${trk.title} snippet ${viral ? '🔥 #Viral' : ''}` : `${tour.name} backstage`,
+      views: ttViews, likes: Math.round(ttViews * 0.14)
+    });
+    pushFeed('@TikTokMusic', 'TikTok Trending', viral ? `🔥 VIRAL SOUND: ${state.artist.name}'s snippet exploded on For You Pages!` : `🎵 ${state.artist.name} posted a new TikTok clip.`, fans * 2);
+  } else if (platform === 'instagram') {
+    vis = Math.round(24 * cFactor);
+    fans = Math.round(620 + state.artist.fans * 0.025);
+    hype = 8;
+    const tourNote = tour ? ` + dropped ${tour.stage === 'presale' ? 'Pre-Sale' : 'Tour'} ticket links in bio!` : '';
+    pushFeed('@PopCrave', 'Pop Crave', `📸 ${state.artist.name} shared era visuals on Instagram${tourNote}`, fans * 1.4);
+  } else {
+    vis = Math.round(20 * cFactor);
+    fans = Math.round(480 + state.artist.fans * 0.02);
+    hype = 6;
+    pushFeed('@ChartData', 'Chart Data', `💬 ${state.artist.name} rallied ${state.artist.fandom} on X${tour ? ` ahead of "${tour.name}"` : ''}!`, fans * 1.3);
+  }
+
+  if (trk) trk.visBoost += vis;
+  if (tour) tour.socialBoost = (tour.socialBoost || 0) + (viral ? 45 : 20);
+  state.artist.fans += fans;
+  state.artist.hype = clamp(state.artist.hype + hype, 0, 100);
+  saveCurrentSlot(); renderAll();
+  showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `Posted on ${platform}! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
+}
+
+function triggerChartPromo(kind) {
+  const top = state.catalog.tracks[0];
+  if (!top) return showToast('Release a track first!');
+  const key = `${kind}_${state.meta.week}`;
+  if (state.industry.promoPushes[key]) return showToast('Already ran this promo push this week!');
+  const cost = kind === 'signed' ? 15000 : kind === 'remix' ? 5000 : 2500;
+  if (state.artist.cash < cost) return showToast(`Need ${fmtMoney(cost)}.`);
+  state.artist.cash -= cost;
+  state.industry.promoPushes[key] = true;
+  if (kind === 'discount') top.discountActive = true;
+  if (kind === 'signed') top.signedCopies = true;
+  if (kind === 'remix') top.visBoost += 32;
+  saveCurrentSlot(); renderAll();
+  showToast('Chart battle boost activated for this tracking week!');
+}
+
+function signLabel(labelId) {
+  if (state.industry.labelContract) return showToast('Terminate your current deal first.');
+  const l = LABELS.find(x => x.id === labelId);
+  if (!l) return;
+  if (state.artist.monthlyListeners < l.minListeners || state.artist.popularity < l.minPop || state.artist.fans < l.minFans) {
+    return showToast('Requirements not met yet.');
+  }
+  state.artist.cash += l.advance;
+  state.industry.labelContract = {
+    id: l.id, name: l.name, group: l.group, tier: l.tier,
+    streamBonus: l.streamBonus, split: l.split, freedom: 82,
+    albumsReq: l.albumsReq, albumsDone: 0, singlesReq: l.singlesReq, singlesDone: 0, mvsReq: l.mvReq, mvsDone: 0,
+    terminationFee: Math.round(l.advance * 0.55)
+  };
+  addCareerLog(`Signed to ${l.name}`, `Received ${fmtMoney(l.advance)} advance (${l.split}% artist split, +${l.streamBonus}% streams).`);
+  saveCurrentSlot(); renderAll();
+  showToast(`Signed with ${l.name}! +${fmtMoney(l.advance)} advance!`);
+}
+
+function terminateLabel() {
+  const c = state.industry.labelContract;
+  if (!c) return;
+  if (state.artist.cash < c.terminationFee) return showToast(`Need ${fmtMoney(c.terminationFee)} to buy out contract.`);
+  state.artist.cash -= c.terminationFee;
+  state.industry.labelContract = null;
+  saveCurrentSlot(); renderAll();
+  showToast('Contract terminated. Independent again!');
+}
+
+function foundCeoLabel() {
+  const name = document.getElementById('ceoLblName').value.trim();
+  if (!name) return showToast('Enter a label name.');
+  if (state.artist.cash < 500000) return showToast('Need $500,000 capital.');
+  state.artist.cash -= 500000;
+  state.industry.ownedLabel = { name, marketingBudget: 15000, playlistBudget: 10000, totalProfit: 0, roster: [] };
+  addCareerLog(`Founded ${name}`, 'Launched your own record label!');
+  saveCurrentSlot(); renderAll();
+  showToast(`🏢 ${name} launched!`);
+}
+
+function signNpcToLabel(idx) {
+  const prospects = [
+    { name: 'Kira Sol', genre: 'Pop', fee: 120000, daily: 48000 },
+    { name: 'Drixx', genre: 'Hip-Hop/Rap', fee: 180000, daily: 66000 },
+    { name: 'Velvet Moon', genre: 'R&B', fee: 95000, daily: 35000 },
+    { name: 'Hana Kim', genre: 'K-Pop', fee: 260000, daily: 92000 }
+  ];
+  const p = prospects[idx];
+  if (!p || state.industry.ownedLabel.roster.some(r => r.name === p.name)) return;
+  if (state.artist.cash < p.fee) return showToast(`Need ${fmtMoney(p.fee)}.`);
+  state.artist.cash -= p.fee;
+  state.industry.ownedLabel.roster.push({ name: p.name, genre: p.genre, baseDailyStreams: p.daily, totalStreams: 0 });
+  saveCurrentSlot(); renderAll();
+  showToast(`Signed ${p.name}!`);
+}
+
+function setCeoBudget(field, val) {
+  state.industry.ownedLabel[field] = Math.max(0, Number(val) || 0);
+  saveCurrentSlot(); renderAll();
+}
+
+function submitForAward(awardId) {
+  if (state.catalog.albums.length === 0 && state.catalog.tracks.length === 0) return showToast('Release music first!');
+  if (state.industry.submittedAwards[awardId]) return showToast('Already submitted!');
+  state.industry.submittedAwards[awardId] = true;
+  const topTrack = state.catalog.tracks[0];
+  const won = (topTrack.peakHot100 && topTrack.peakHot100 <= 20) || state.artist.popularity >= 45 || Math.random() > 0.45;
+  if (won) {
+    const labelMap = { grammy: 'Grammy Award', vma: 'MTV VMA', ama: 'American Music Award', bbma: 'Billboard Music Award' };
+    state.industry.awardsWon.unshift({ show: labelMap[awardId], work: topTrack.title, year: state.meta.year });
+    state.artist.prestige = clamp(state.artist.prestige + 6, 0, 100);
+    addCareerLog(`Won ${labelMap[awardId]}!`, `"${topTrack.title}" took home major hardware.`);
+    showToast(`🏆 WINNER! ${labelMap[awardId]} for "${topTrack.title}"!`);
+  } else showToast('Submitted FYC! Tough competition—no win this cycle.');
+  saveCurrentSlot(); renderAll();
+}
+
+function upgradeSecurity(type) {
+  const s = state.industry.security;
+  if (type === 'enc' && s.encryption < 2) {
+    if (state.artist.cash < 5000) return showToast('Need $5,000.');
+    state.artist.cash -= 5000; s.encryption += 1;
+  } else if (type === '2fa' && !s.twoFA) {
+    if (state.artist.cash < 2000) return showToast('Need $2,000.');
+    state.artist.cash -= 2000; s.twoFA = true;
+  } else if (type === 'vault' && !s.vault) {
+    if (state.artist.cash < 25000) return showToast('Need $25,000.');
+    state.artist.cash -= 25000; s.vault = true;
+  }
+  saveCurrentSlot(); renderAll(); showToast('Drive Security upgraded!');
+}
+
+function buyDeepWeb(kind) {
+  if (kind === 'bots') {
+    if (state.artist.cash < 8000) return showToast('Need $8,000.');
+    state.artist.cash -= 8000; state.industry.deepWeb.bots += 35000;
+    state.industry.deepWeb.suspicion = clamp(state.industry.deepWeb.suspicion + 22, 0, 100);
+    showToast('Bot farm active (+35K daily streams).');
+  } else {
+    if (state.artist.cash < 15000) return showToast('Need $15,000.');
+    state.artist.cash -= 15000; state.industry.deepWeb.payola += 25;
+    state.industry.deepWeb.suspicion = clamp(state.industry.deepWeb.suspicion + 18, 0, 100);
+    showToast('Shadow radio payola active!');
+  }
+  saveCurrentSlot(); renderAll();
+}
+
+function startHiatus(months) {
+  advanceDays(months * 28, true);
+  state.artist.energy = 100;
+  state.meta.hiatusMultiplier = months >= 12 ? 1.65 : 1.35;
+  state.artist.hype = clamp(state.artist.hype + (months >= 12 ? 32 : 18), 0, 100);
+  addCareerLog(`Returned from ${months}-Month Hiatus`, `Comeback surge active!`);
+  saveCurrentSlot(); renderAll();
+  showToast('Welcome back! Comeback Era hype surge active!');
+}
+
+// ============================================================
+// RENDERING
+// ============================================================
+function setTab(tab) {
+  activeTab = tab;
+  if (tab !== 'apps') activeAppId = null;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  renderAll();
+}
+
+function openAppDirect(appId) {
+  activeTab = 'apps';
+  activeAppId = appId;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === 'apps'));
+  renderAll();
+}
+
+function renderAll() {
+  if (!state) return;
+  const a = state.artist;
+  const avHtml = a.photoUrl ? `<img src="${esc(a.photoUrl)}" onerror="this.remove()">` : esc(a.name[0]);
+  document.getElementById('sideAvatar').innerHTML = avHtml;
+  document.getElementById('topAvatar').innerHTML = avHtml;
+  document.getElementById('sideName').textContent = a.name;
+  document.getElementById('sideSub').textContent = `${a.genre} · Slot ${currentSlot + 1}`;
+  document.getElementById('topName').textContent = a.name;
+  document.getElementById('topCash').textContent = fmtMoney(a.cash);
+  document.getElementById('topDate').textContent = `${fmtDateStr(state.meta.date)} · Week ${state.meta.week}`;
+  document.getElementById('topLabelTag').textContent = state.industry.labelContract ? state.industry.labelContract.name : 'Independent';
+  document.getElementById('recapBtn').style.display = state.industry.lastWeeklyRecap ? 'inline-flex' : 'none';
+
+  const qMap = { week: '+1 Week (Fri)', month: '+1 Month', year: '+1 Year' };
+  document.getElementById('quickAdvanceBtn').textContent = qMap[state.meta.quickStep] || '+1 Week (Fri)';
+
+  const mc = document.getElementById('mainContent');
+  if (activeTab === 'home') mc.innerHTML = renderHome();
+  else if (activeTab === 'studio') mc.innerHTML = renderStudio();
+  else if (activeTab === 'charts') mc.innerHTML = renderCharts();
+  else if (activeTab === 'apps') mc.innerHTML = activeAppId ? renderSingleApp(activeAppId) : renderAppsGrid();
+  else if (activeTab === 'profile') mc.innerHTML = renderProfile();
+}
+
+function renderHome() {
+  const a = state.artist;
+  const lead = state.catalog.tracks[0];
+  const rival = state.industry.hot100[0] || { title: 'Mirage Avenue', artist: 'Kairo', pts: 4200 };
+  const yourChart = state.industry.hot100.find(e => e.isPlayer);
+  const tour = state.industry.activeTour;
+
+  return `
+    <div class="card" style="background:linear-gradient(120deg, var(--surface) 45%, var(--accent-soft)); border-color:var(--border-strong);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+        <div style="display:flex; align-items:center; gap:14px;">
+          <div class="cover-art" style="background:${lead ? lead.coverColor : 'var(--accent)'}; color:#09090d;">
+            ${lead && lead.coverUrl ? `<img src="${esc(lead.coverUrl)}" onerror="this.remove()">` : esc((lead ? lead.title : state.meta.eraName)[0])}
+          </div>
+          <div>
+            <div class="badge badge-accent">CURRENT ERA · ${esc(state.meta.eraName)}</div>
+            <h2 style="margin-top:4px;">${lead ? esc(lead.title) : 'Ready for Debut'}</h2>
+            <div class="muted mono" style="font-size:0.8rem;">${lead ? `${fmtCompact(lead.totalStreams)} total streams` : 'Record your first track in the Studio'}</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-ghost btn-sm" onclick="setTab('studio')">🎙️ Studio</button>
+          <button class="btn btn-sm" onclick="openAppDirect('touring')">🎟️ Touring</button>
+          <button class="btn btn-ghost btn-sm" onclick="setTab('apps')">📱 Apps</button>
+        </div>
+      </div>
+      ${tour ? `
+        <div class="list-row" style="margin-top:14px; border-color:rgba(59,130,246,0.35); background:rgba(59,130,246,0.08);">
+          <div>
+            <span class="badge badge-blue">${tour.stage === 'presale' ? 'TICKETMASTER PRE-SALE LIVE' : 'ACTIVE WORLD TOUR'}</span>
+            <strong style="margin-left:8px;">${esc(tour.name)}</strong>
+            <span class="muted mono" style="font-size:0.78rem; margin-left:8px;">${tour.stage === 'presale' ? `${fmtInt(tour.ticketsSoldPresale)} pre-sale tickets · ${tour.presaleDaysLeft}d left` : `${tour.showsCompleted}/${tour.totalShows} shows · ${fmtMoney(tour.grossRevenue)} gross`}</span>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openAppDirect('touring')">Boxscore →</button>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="grid-4">
+      <div class="kpi"><div class="lbl">Balance</div><div class="val mono" style="color:var(--green);">${fmtMoney(a.cash)}</div><div class="sub mono">${state.meta.lastDayRev >= 0 ? '+' : ''}${fmtMoney(state.meta.lastDayRev)} last day</div></div>
+      <div class="kpi"><div class="lbl">Energy</div><div class="val mono">${a.energy}%</div><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(0, a.energy)}%; background:var(--green);"></div></div></div>
+      <div class="kpi"><div class="lbl">Monthly Listeners</div><div class="val mono">${fmtCompact(a.monthlyListeners)}</div><div class="sub">${fmtCompact(a.fans)} ${esc(a.fandom)}</div></div>
+      <div class="kpi"><div class="lbl">Global Popularity</div><div class="val mono">${a.popularity} <span class="muted" style="font-size:0.85rem;">/ 100</span></div><div class="sub">Hype ${a.hype} · Prestige ${a.prestige}</div></div>
+    </div>
+
+    <div class="home-split">
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="card">
+          <div class="card-hd"><h3>Chart Battle for #1 · Billboard Hot 100</h3><span class="badge badge-accent">${yourChart ? `Projected #${yourChart.position}` : 'Uncharted'}</span></div>
+          <div class="grid-2" style="gap:10px; margin-bottom:12px;">
+            <div class="list-row"><div><div class="muted" style="font-size:0.7rem;">YOUR TOP SONG</div><strong>${yourChart ? esc(yourChart.title) : (lead ? esc(lead.title) : 'None')}</strong></div><div class="mono" style="font-weight:700;">${yourChart ? fmtInt(yourChart.pts) : 0} pts</div></div>
+            <div class="list-row"><div><div class="muted" style="font-size:0.7rem;">TOP #1 RIVAL</div><strong>${esc(rival.title)} (${esc(rival.artist)})</strong></div><div class="mono" style="font-weight:700; color:var(--accent);">${fmtInt(rival.pts)} pts</div></div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="triggerChartPromo('discount')">$0.69 Discount ($2.5K)</button>
+            <button class="btn btn-ghost btn-sm" onclick="triggerChartPromo('remix')">Sped Up / Slowed ($5K)</button>
+            <button class="btn btn-ghost btn-sm" onclick="triggerChartPromo('signed')">Signed Copies ($15K)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><h3>Release Spotlight</h3><span class="badge">${lead && lead.peakHot100 ? `Peak #${lead.peakHot100}` : 'Catalog'}</span></div>
+          ${!lead ? `<p class="muted">No active release yet. Record & drop a track in Studio!</p>` : `
+            <div style="display:flex; gap:14px; align-items:center; margin-bottom:14px;">
+              <div class="cover-art" style="width:68px; height:68px; background:${lead.coverColor}; color:#09090d;">${lead.coverUrl ? `<img src="${esc(lead.coverUrl)}">` : esc(lead.title[0])}</div>
+              <div>
+                <div class="muted" style="font-size:0.75rem;">${esc(lead.type)} · Quality ${lead.quality}/100</div>
+                <h3>${esc(lead.title)}</h3>
+                <div class="muted mono" style="font-size:0.78rem;">Today ${fmtCompact(lead.todayStreams)} · Total ${fmtCompact(lead.totalStreams)}</div>
+              </div>
+            </div>
+            <div class="grid-4">
+              <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">SPOTIFY</span><strong class="mono">${fmtCompact(lead.platforms.spotify)}</strong></div>
+              <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">YOUTUBE</span><strong class="mono">${fmtCompact(lead.platforms.youtube)}</strong></div>
+              <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">APPLE MUSIC</span><strong class="mono">${fmtCompact(lead.platforms.apple)}</strong></div>
+              <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">ASIA</span><strong class="mono">${fmtCompact(lead.platforms.asia)}</strong></div>
+            </div>
+          `}
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><h3>Industry Calendar (${state.meta.year})</h3><span class="muted" style="font-size:0.78rem;">FYC Award Submissions</span></div>
+          <div class="grid-2" style="gap:10px;">
+            ${[['grammy','Grammy Awards'],['vma','MTV VMAs'],['ama','American Music Awards'],['bbma','Billboard Music Awards']].map(([id, nm]) => `
+              <div class="list-row">
+                <div><strong>${nm}</strong><div class="muted" style="font-size:0.74rem;">${state.industry.submittedAwards[id] ? 'Cycle Resolved' : 'Eligible'}</div></div>
+                <button class="btn btn-sm ${state.industry.submittedAwards[id] ? 'btn-ghost' : ''}" ${state.industry.submittedAwards[id] ? 'disabled' : ''} onclick="submitForAward('${id}')">${state.industry.submittedAwards[id] ? 'Done' : 'Submit'}</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="card">
+          <div class="card-hd"><h3>Regional Popularity</h3></div>
+          <div class="list-stack">
+            ${Object.entries(a.regions).map(([reg, val]) => `
+              <div><div style="display:flex; justify-content:space-between; font-size:0.8rem;"><span>${reg}</span><strong class="mono">${val}%</strong></div><div class="bar-bg"><div class="bar-fill" style="width:${val}%;"></div></div></div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><h3>Career Log</h3></div>
+          <div class="list-stack" style="max-height:310px; overflow-y:auto;">
+            ${state.industry.careerLog.slice(0, 8).map(l => `
+              <div class="list-row" style="flex-direction:column; align-items:flex-start; gap:4px;">
+                <div style="display:flex; width:100%; justify-content:space-between; font-size:0.8rem;"><strong>${esc(l.title)}</strong><span class="muted mono" style="font-size:0.7rem;">${fmtDateStr(l.date).slice(5)}</span></div>
+                <div class="muted" style="font-size:0.78rem;">${esc(l.desc)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderStudio() {
+  const calc = calcLiveQualityRange();
+  return `
+    <div class="card">
+      <div class="card-hd">
+        <div><h2>Recording & Mixing Studio</h2><div class="muted" style="font-size:0.82rem;">Craft singles, stack your unreleased vault, and launch your next era.</div></div>
+        <button class="btn" onclick="openReleaseModal(null)">🚀 Launch Project (${state.catalog.unreleased.length})</button>
+      </div>
+      <div class="grid-3">
+        <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">LIVE QUALITY METER</span><strong class="mono" style="font-size:1.2rem; color:var(--green);">${calc.minQ}–${calc.maxQ} / 100</strong></div>
+        <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">ARTIST ENERGY</span><strong class="mono" style="font-size:1.2rem;">${state.artist.energy}%</strong></div>
+        <div class="list-row" style="flex-direction:column; align-items:flex-start;"><span class="muted" style="font-size:0.7rem;">SESSION COST</span><strong class="mono" style="font-size:1.2rem; color:var(--accent);">${fmtMoney(calc.cost)}</strong></div>
+      </div>
+    </div>
+
+    <div class="home-split">
+      <div class="card">
+        <div class="card-hd">
+          <h3>Write & Record Song</h3>
+          <div class="pill-tabs">
+            <button class="pill-tab ${studioState.mode === 'single' ? 'active' : ''}" onclick="studioState.mode='single'; renderAll();">Single Track</button>
+            <button class="pill-tab ${studioState.mode === 'batch' ? 'active' : ''}" onclick="studioState.mode='batch'; renderAll();">Batch (Per Line)</button>
+          </div>
+        </div>
+        ${studioState.mode === 'single' ? `<div style="margin-bottom:12px;"><label>Track Title</label><input id="trkTitleInput" placeholder="e.g., Midnight Neon" /></div>` : `<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label><textarea id="batchInput" rows="4" placeholder="Midnight Neon - 3:18&#10;Velvet Sky - 2:54"></textarea></div>`}
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div><label>Genre</label><select onchange="studioState.genre=this.value">${['Pop','Hip-Hop/Rap','R&B','Indie/Alt','Latin','K-Pop'].map(g => `<option ${studioState.genre===g?'selected':''}>${g}</option>`).join('')}</select></div>
+          <div><label>Theme</label><select onchange="studioState.theme=this.value">${['Standard','Love / Romance','Club Anthem','Heartbreak','Diss Track'].map(t => `<option ${studioState.theme===t?'selected':''}>${t}</option>`).join('')}</select></div>
+          <div><label>Duration</label><div style="display:flex; gap:6px;"><input type="number" min="1" max="9" value="${studioState.mins}" onchange="studioState.mins=Number(this.value)" /><input type="number" min="0" max="59" value="${studioState.secs}" onchange="studioState.secs=Number(this.value)" /></div></div>
+        </div>
+        <label>Production Investment</label>
+        <div class="opt-grid" style="margin-bottom:14px;">
+          ${PROD_TIERS.map(p => `<button class="opt-card ${studioState.prodId === p.id ? 'selected' : ''}" onclick="studioState.prodId='${p.id}'; renderAll();"><div style="display:flex; justify-content:space-between;"><strong>${p.name}</strong><span class="mono" style="color:var(--accent);">${fmtMoney(p.cost)}</span></div><div class="muted" style="font-size:0.74rem; margin-top:4px;">-${p.energy}% Energy · +${p.bonus} Qual</div></button>`).join('')}
+        </div>
+        <label>Super Producer (Optional)</label>
+        <div class="opt-grid" style="margin-bottom:14px;">
+          ${SUPER_PRODUCERS.map(s => `<button class="opt-card ${studioState.superProdId === s.id ? 'selected' : ''}" onclick="studioState.superProdId='${s.id}'; renderAll();"><div style="display:flex; justify-content:space-between;"><strong>${s.name}</strong><span class="mono" style="color:var(--accent);">${fmtMoney(s.fee)}</span></div><div class="muted" style="font-size:0.74rem; margin-top:4px;">Floor ${s.floor}+ · +${s.bonus} Qual</div></button>`).join('')}
+        </div>
+        <label>Songwriters & Lyric Room</label>
+        <div class="opt-grid" style="margin-bottom:16px;">
+          ${SONGWRITERS.map(w => `<button class="opt-card ${studioState.writerId === w.id ? 'selected' : ''}" onclick="studioState.writerId='${w.id}'; renderAll();"><div style="display:flex; justify-content:space-between;"><strong>${w.name}</strong><span class="mono" style="color:var(--accent);">${fmtMoney(w.fee)}</span></div><div class="muted" style="font-size:0.74rem; margin-top:4px;">+${w.bonus} Qual</div></button>`).join('')}
+        </div>
+        <button class="btn" style="width:100%;" onclick="recordStudio()">Record Track(s)</button>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="card">
+          <div class="card-hd"><h3>Train Skills</h3><button class="btn btn-ghost btn-sm" onclick="restArtist()">😴 Rest (+35%)</button></div>
+          <div class="list-stack">
+            ${['vocals','songwriting','charisma'].map(sk => `<div class="list-row"><div><strong style="text-transform:capitalize;">${sk}</strong><div class="muted mono">${state.artist.skills[sk]}/100</div></div><button class="btn btn-ghost btn-sm" onclick="trainSkill('${sk}')">Train ($1.2K)</button></div>`).join('')}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><h3>Unreleased Vault</h3><span class="badge">${state.catalog.unreleased.length} tracks</span></div>
+          <div class="list-stack" style="max-height:360px; overflow-y:auto;">
+            ${state.catalog.unreleased.length === 0 ? `<p class="muted">No unreleased tracks yet.</p>` : state.catalog.unreleased.map(u => `<div class="list-row"><div><strong>${esc(u.title)}</strong><div class="muted" style="font-size:0.76rem;">${esc(u.producer)} · Q: <span class="mono" style="color:var(--green);">${u.quality}</span></div></div><button class="btn btn-sm" onclick="openReleaseModal('${u.id}')">Release</button></div>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCharts() {
+  const playerCharting = state.industry.hot100.filter(e => e.isPlayer);
+  const tickerText = playerCharting.length ? playerCharting.map(e => `#${e.position} ${esc(e.title)} (PK #${e.peak})`).join(' · ') : 'No active Hot 100 entries yet — release a track and advance to Friday!';
+
+  let bodyHtml = '';
+  if (chartSubTab === 'official' || chartSubTab === 'predictions') {
+    const isPred = chartSubTab === 'predictions';
+    const list = chartBoard === 'bb200' ? state.industry.bb200 : chartBoard === 'global200' ? state.industry.global200 : chartBoard === 'artist100' ? state.industry.artist100 : state.industry.hot100;
+    bodyHtml = `
+      <div class="card">
+        <div class="card-hd">
+          <div class="pill-tabs">${[['hot100','Hot 100'],['bb200','Billboard 200'],['global200','Global 200'],['artist100','Artist 100']].map(([id, nm]) => `<button class="pill-tab ${chartBoard === id ? 'active' : ''}" onclick="chartBoard='${id}'; renderAll();">${nm}</button>`).join('')}</div>
+          <span class="muted mono" style="font-size:0.78rem;">${isPred ? 'Live Mid-Week Forecast (±3%)' : `Week of ${fmtDateStr(state.meta.date)}`}</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>#</th>${chartBoard === 'artist100' ? '<th>Artist</th><th>Points</th>' : `<th>LW</th><th>Title / Artist</th><th>PK</th><th>WOC</th>${isPred ? '<th>Sales</th><th>Streams</th>' : ''}<th>${chartBoard === 'bb200' ? 'Units' : 'Points'}</th>`}</tr></thead>
+            <tbody>
+              ${list.slice(0, 50).map((r, i) => {
+                if (chartBoard === 'artist100') return `<tr class="${r.isPlayer ? 'you-row' : ''}"><td class="mono"><strong>${r.position}</strong></td><td><strong>${esc(r.artist)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''}</td><td class="mono">${fmtInt(r.pts)}</td></tr>`;
+                const diff = r.lastWeek ? r.lastWeek - r.position : null;
+                const move = diff === null ? `<span class="badge badge-accent">NEW</span>` : diff > 0 ? `<span style="color:var(--green);">▲${diff}</span>` : diff < 0 ? `<span style="color:var(--red);">▼${Math.abs(diff)}</span>` : '—';
+                const val = chartBoard === 'bb200' ? fmtInt(r.units) : fmtInt(isPred ? Math.round(r.pts * rand(0.97, 1.03)) : r.pts);
+                return `<tr class="clickable ${r.isPlayer ? 'you-row' : ''}" onclick="openChartBreakdown(${i})"><td class="mono"><strong>${r.position}</strong></td><td class="mono">${move}</td><td><strong>${esc(r.title)}</strong> ${r.isPlayer ? '<span class="badge badge-accent">YOU</span>' : ''}<div class="muted" style="font-size:0.75rem;">${esc(r.artist)}</div></td><td class="mono">${r.peak}</td><td class="mono">${r.woc}</td>${isPred ? `<td class="mono">${fmtCompact(r.sales || 0)}</td><td class="mono">${fmtCompact(r.streams || 0)}</td>` : ''}<td class="mono"><strong>${val}</strong></td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (chartSubTab === 'presaves') {
+    bodyHtml = `<div class="card"><div class="card-hd"><h3>Top Global Pre-Saves</h3></div><div class="list-stack">${state.catalog.preSaves.length === 0 ? `<p class="muted">No scheduled Pre-Saves.</p>` : state.catalog.preSaves.map((ps, i) => `<div class="list-row"><div><span class="mono">#${i + 1}</span> <strong>${esc(ps.title)}</strong> <span class="badge">${ps.format}</span><div class="muted" style="font-size:0.75rem;">Drops ${fmtDateStr(ps.releaseDate)}</div></div><strong class="mono" style="color:var(--green);">${fmtCompact(ps.count)} pre-saves</strong></div>`).join('')}</div></div>`;
+  } else if (chartSubTab === 'yearend') {
+    const ye = [...state.industry.hot100].sort((a, b) => (b.streams || 0) - (a.streams || 0));
+    bodyHtml = `<div class="card"><div class="card-hd"><h3>Year-End Hot 100 · ${state.meta.year}</h3></div><div class="list-stack">${ye.slice(0, 15).map((r, i) => `<div class="list-row ${r.isPlayer ? 'you-row' : ''}"><div><strong class="mono" style="margin-right:10px;">#${i + 1}</strong> <strong>${esc(r.title)}</strong> <span class="muted">· ${esc(r.artist)}</span></div><span class="mono">${fmtCompact(r.streams || 0)} streams</span></div>`).join('')}</div></div>`;
+  } else {
+    const items = catalogFilter === 'albums' ? state.catalog.albums : catalogFilter === 'singles' ? state.catalog.tracks.filter(t => t.type === 'Single') : [...state.catalog.albums, ...state.catalog.tracks];
+    bodyHtml = `<div class="card"><div class="card-hd"><h3>Official Catalog (${items.length})</h3><div class="pill-tabs">${['all','singles','albums'].map(f => `<button class="pill-tab ${catalogFilter===f?'active':''}" onclick="catalogFilter='${f}'; renderAll();">${f.toUpperCase()}</button>`).join('')}</div></div><div class="list-stack">${items.length === 0 ? `<p class="muted">No releases yet.</p>` : items.map(it => { const units = Math.floor((it.totalStreams || 0) / 150) + (it.totalSales || 0); const cert = units >= 10000000 ? '💎 Diamond' : units >= 1000000 ? '💿 Platinum' : units >= 500000 ? '🥇 Gold' : ''; return `<div class="list-row"><div><strong>${esc(it.title)}</strong> <span class="badge">${it.type || 'Album'}</span> ${cert ? `<span class="badge badge-accent">${cert}</span>` : ''}<div class="muted" style="font-size:0.75rem;">Peak: ${it.peakHot100 ? '#' + it.peakHot100 : it.peakBB200 ? '#' + it.peakBB200 : '—'} · Q: ${it.quality}</div></div><div class="mono" style="text-align:right;"><div><strong>${fmtCompact(it.totalStreams || 0)}</strong> streams</div><div style="color:var(--green); font-size:0.78rem;">${fmtMoney(it.totalRev || Math.round((it.totalStreams || 0)*0.0038 + (it.totalSales || 0)*0.72))}</div></div></div>`; }).join('')}</div></div>`;
+  }
+
+  return `<div class="ticker mono"><span class="badge badge-accent">LIVE</span><span>${tickerText}</span></div><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;"><h2>Charts & Predictions</h2><div class="pill-tabs">${[['official','Official Billboard'],['predictions','Predictions'],['presaves','Top Pre-Saves'],['yearend','Year-End'],['catalog','My Catalog']].map(([id, nm]) => `<button class="pill-tab ${chartSubTab===id?'active':''}" onclick="chartSubTab='${id}'; renderAll();">${nm}</button>`).join('')}</div></div>${bodyHtml}`;
+}
+
+function openChartBreakdown(index) {
+  const list = chartBoard === 'bb200' ? state.industry.bb200 : chartBoard === 'global200' ? state.industry.global200 : state.industry.hot100;
+  const r = list[index];
+  if (!r) return;
+  openModal(`
+    <div class="badge badge-accent" style="margin-bottom:8px;">OFFICIAL BREAKDOWN · #${r.position}</div>
+    <h2>${esc(r.title)}</h2><p class="muted" style="margin-bottom:16px;">${esc(r.artist)} · Peak #${r.peak} · ${r.woc} week(s)</p>
+    <div class="grid-2" style="gap:10px; margin-bottom:16px;">
+      <div class="list-row"><span>Streams</span><strong class="mono">${fmtCompact(r.streams || r.units || 0)}</strong></div>
+      <div class="list-row"><span>Pure Sales</span><strong class="mono">${fmtInt(r.sales || 0)}</strong></div>
+      <div class="list-row"><span>Radio Audience</span><strong class="mono">${fmtInt(r.radio || 0)} pts</strong></div>
+      <div class="list-row"><span>YouTube MV</span><strong class="mono">${fmtCompact(r.mv || 0)} views</strong></div>
+    </div>
+    <button class="btn" style="width:100%;" onclick="closeModal()">Close</button>
+  `);
+}
+
+// ============================================================
+// APPS ECOSYSTEM (AUTHENTIC SPOTIFY, APPLE MUSIC, TOURING, ETC.)
+// ============================================================
+const APPS_LIST = [
+  { id: 'spotify', name: 'Spotify', cat: 'Streaming', icon: '🎧', bg: '#1db954', fg: '#04140a' },
+  { id: 'apple_music', name: 'Apple Music', cat: 'Streaming', icon: '', bg: 'linear-gradient(135deg,#fc3c44,#fa243c)', fg: '#ffffff' },
+  { id: 'youtube', name: 'YouTube', cat: 'Streaming', icon: '▶️', bg: '#ff0000', fg: '#ffffff' },
+  { id: 'tiktok', name: 'TikTok', cat: 'Social', icon: '🎵', bg: '#111827', fg: '#22d3ee' },
+  { id: 'instagram', name: 'Instagram', cat: 'Social', icon: '📸', bg: 'linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6)', fg: '#ffffff' },
+  { id: 'twitter', name: 'X (Twitter)', cat: 'Social', icon: '𝕏', bg: '#09090b', fg: '#ffffff' },
+  { id: 'touring', name: 'Ticketmaster', cat: 'Career', icon: '🎟️', bg: '#026cdf', fg: '#ffffff' },
+  { id: 'labels', name: 'Labels', cat: 'Career', icon: '🏛️', bg: '#3b82f6', fg: '#ffffff' },
+  { id: 'ceo_label', name: 'CEO Label', cat: 'Career', icon: '👑', bg: '#e6b85c', fg: '#09090d' },
+  { id: 'critics', name: 'Metacritic', cat: 'Charts', icon: 'Ⓜ️', bg: '#10b981', fg: '#041b11' },
+  { id: 'awards', name: 'Awards', cat: 'Career', icon: '🏆', bg: '#f59e0b', fg: '#160d00' },
+  { id: 'security', name: 'Drive & Deep Web', cat: 'Career', icon: '🛡️', bg: '#6366f1', fg: '#ffffff' }
+];
+
+function renderAppsGrid() {
+  const shown = appsFilter === 'all' ? APPS_LIST : APPS_LIST.filter(a => a.cat.toLowerCase() === appsFilter);
+  const c = state.industry.labelContract;
+  return `
+    <div class="card" style="background:linear-gradient(120deg, var(--surface) 40%, rgba(59,130,246,0.12));">
+      <div class="card-hd" style="margin-bottom:0;">
+        <div>
+          <div class="badge badge-blue" style="margin-bottom:6px;">EXECUTIVE SUITE</div>
+          <h2>Music Industry Ecosystem & Apps</h2>
+          <div class="muted" style="font-size:0.84rem;">Active Deal: <strong>${c ? esc(c.name) : 'Independent'}</strong> · Touring: <strong>${state.industry.activeTour ? esc(state.industry.activeTour.name) : 'Off Road'}</strong></div>
+        </div>
+        <div class="pill-tabs">${['all','streaming','social','charts','career'].map(f => `<button class="pill-tab ${appsFilter===f?'active':''}" onclick="appsFilter='${f}'; renderAll();">${f.toUpperCase()}</button>`).join('')}</div>
+      </div>
+    </div>
+    <div class="apps-grid">
+      ${shown.map(app => `<button class="app-tile" onclick="activeAppId='${app.id}'; renderAll();"><div class="app-icon" style="background:${app.bg}; color:${app.fg};">${app.icon}</div><strong style="font-size:0.86rem;">${app.name}</strong><span class="muted" style="font-size:0.7rem;">${app.cat}</span></button>`).join('')}
+    </div>
+  `;
+}
+
+function renderSingleApp(id) {
+  const app = APPS_LIST.find(a => a.id === id);
+  const a = state.artist;
+  const topTracks = [...state.catalog.tracks].sort((x, y) => y.totalStreams - x.totalStreams);
+  const tour = state.industry.activeTour;
+  let inner = '';
+
+  // 1. REAL SPOTIFY UI
+  if (id === 'spotify') {
+    const latest = state.catalog.tracks[0];
+    inner = `
+      <div class="sp-shell">
+        <div class="sp-hero">
+          <div class="sp-portrait">${a.photoUrl ? `<img src="${esc(a.photoUrl)}" onerror="this.remove()">` : esc(a.name[0])}</div>
+          <div>
+            <div class="sp-verified"><span class="sp-check">✓</span> Verified Artist</div>
+            <h1 style="font-size:2.6rem; line-height:1.05; color:#fff;">${esc(a.name)}</h1>
+            <div class="mono" style="color:#d4d4d8; font-size:0.88rem; margin-top:8px;">${fmtInt(a.monthlyListeners)} monthly listeners</div>
+          </div>
+        </div>
+
+        <div class="sp-controls">
+          <button class="sp-play" onclick="showToast('▶ Playing ${latest ? esc(latest.title) : esc(a.name)} on Spotify')">▶</button>
+          <button class="sp-follow">FOLLOWING · ${fmtCompact(a.fans)}</button>
+          ${tour ? `<button class="btn btn-sm" style="background:#1db954; color:#000; border-radius:99px;" onclick="openAppDirect('touring')">🎟️ On Tour (${tour.stage === 'presale' ? 'Pre-Sale' : 'Tickets'})</button>` : ''}
+        </div>
+
+        <div class="sp-body">
+          <div>
+            <h3 style="color:#fff; margin-bottom:12px;">Popular</h3>
+            ${topTracks.length === 0 ? `<p class="muted">No tracks released yet.</p>` : topTracks.slice(0, 6).map((t, i) => `
+              <div class="sp-track-row">
+                <span class="mono muted" style="text-align:center;">${i + 1}</span>
+                <div class="cover-art" style="width:40px; height:40px; border-radius:4px; background:${t.coverColor}; color:#09090d;">${t.coverUrl ? `<img src="${esc(t.coverUrl)}">` : esc(t.title[0])}</div>
+                <div style="min-width:0;">
+                  <div style="font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.title)}</div>
+                  <div class="muted" style="font-size:0.72rem;">${t.certs.length ? t.certs[t.certs.length - 1] + ' · ' : ''}${t.currentHot100 ? 'Hot 100 #' + t.currentHot100 : esc(t.type)}</div>
+                </div>
+                <span class="mono muted" style="font-size:0.84rem;">${fmtInt(t.platforms.spotify)}</span>
+                <span class="mono muted" style="font-size:0.8rem; text-align:right;">${fmtDur(t.duration)}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div>
+            <h3 style="color:#fff; margin-bottom:12px;">Discography</h3>
+            <div class="sp-disco-grid">
+              ${[...state.catalog.albums, ...state.catalog.tracks.filter(t => t.type === 'Single')].slice(0, 8).map(item => `
+                <div class="sp-card">
+                  <div class="sp-card-art" style="background:${item.coverColor};">${item.coverUrl ? `<img src="${esc(item.coverUrl)}">` : esc(item.title[0])}</div>
+                  <div style="font-weight:700; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(item.title)}</div>
+                  <div class="muted" style="font-size:0.74rem; margin-top:3px;">${new Date(item.releaseDate).getFullYear()} · ${item.trackCount ? 'Album' : 'Single'}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 2. REAL APPLE MUSIC UI
+  else if (id === 'apple_music') {
+    const latest = state.catalog.albums[0] || state.catalog.tracks[0];
+    inner = `
+      <div class="am-shell">
+        <div class="am-hero">
+          <div style="display:flex; align-items:center; gap:18px;">
+            <div class="am-avatar">${a.photoUrl ? `<img src="${esc(a.photoUrl)}" onerror="this.remove()">` : esc(a.name[0])}</div>
+            <div>
+              <div style="color:#fa243c; font-size:0.75rem; font-weight:700; letter-spacing:0.06em;">APPLE MUSIC ARTIST</div>
+              <h1 style="font-size:2.3rem; color:#fff;">${esc(a.name)}</h1>
+              <div class="muted" style="font-size:0.84rem;">${esc(a.genre)} · ${fmtCompact(a.fans)} Listeners</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:10px;">
+            <button class="am-btn" onclick="showToast('▶ Streaming ${esc(a.name)} in Lossless Audio')">▶ Play</button>
+            <button class="am-btn am-btn-soft" onclick="showToast('🔀 Shuffling ${esc(a.name)} Essentials')">🔀 Shuffle</button>
+          </div>
+        </div>
+
+        <div class="am-body">
+          ${latest ? `
+            <div>
+              <h3 style="color:#fff; margin-bottom:10px;">Latest Release</h3>
+              <div class="am-latest">
+                <div class="cover-art" style="width:92px; height:92px; background:${latest.coverColor}; color:#09090d;">${latest.coverUrl ? `<img src="${esc(latest.coverUrl)}">` : esc(latest.title[0])}</div>
+                <div>
+                  <div class="muted" style="font-size:0.72rem;">${fmtDateStr(latest.releaseDate)}</div>
+                  <div style="font-weight:700; font-size:1.05rem; color:#fff; margin:3px 0;">${esc(latest.title)}</div>
+                  <div style="display:flex; gap:6px; margin-top:6px;">
+                    <span class="am-badge">LOSSLESS</span><span class="am-badge">DOLBY ATMOS</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <div>
+            <h3 style="color:#fff; margin-bottom:10px;">Top Songs</h3>
+            ${topTracks.length === 0 ? `<p class="muted">No songs on Apple Music yet.</p>` : `
+              <div class="am-songs-grid">
+                ${topTracks.slice(0, 8).map((t, i) => `
+                  <div class="am-song-row">
+                    <span class="am-star">${i < 3 ? '★' : ''}</span>
+                    <div class="cover-art" style="width:42px; height:42px; border-radius:6px; background:${t.coverColor}; color:#09090d;">${t.coverUrl ? `<img src="${esc(t.coverUrl)}">` : esc(t.title[0])}</div>
+                    <div style="flex:1; min-width:0;">
+                      <div style="font-weight:600; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.title)}</div>
+                      <div class="muted" style="font-size:0.74rem;">${esc(t.albumTitle || 'Single')} · <span class="mono">${fmtCompact(t.platforms.apple)} plays</span></div>
+                    </div>
+                    <span class="am-badge">E</span>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <div>
+            <h3 style="color:#fff; margin-bottom:10px;">Albums & Essentials</h3>
+            <div class="sp-disco-grid">
+              ${(state.catalog.albums.length ? state.catalog.albums : state.catalog.tracks).slice(0, 6).map(item => `
+                <div>
+                  <div class="sp-card-art" style="background:${item.coverColor}; border-radius:10px;">${item.coverUrl ? `<img src="${esc(item.coverUrl)}">` : esc(item.title[0])}</div>
+                  <div style="font-weight:600; font-size:0.84rem; color:#fff;">${esc(item.title)}</div>
+                  <div class="muted" style="font-size:0.72rem;">${new Date(item.releaseDate).getFullYear()}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 3. TOURING & TICKETMASTER PRE-SALE APP
+  else if (id === 'touring') {
+    inner = `
+      ${tour ? `
+        <div class="card" style="border-color:#026cdf; background:linear-gradient(120deg, #0b1629, var(--surface)); margin-bottom:16px;">
+          <div class="card-hd">
+            <div>
+              <span class="badge badge-blue">${tour.stage === 'presale' ? 'PRE-SALE ACTIVE' : 'ON TOUR NOW'}</span>
+              <h2 style="margin-top:6px;">${esc(tour.name)}</h2>
+              <div class="muted" style="font-size:0.82rem;">${esc(tour.tierName)} · ${tour.totalShows} Dates · ${fmtMoney(tour.ticketPrice)} avg ticket</div>
+            </div>
+            ${tour.stage === 'presale' ? `<button class="btn" style="background:#026cdf; color:#fff;" onclick="kickoffTourNow()">Open General Sale & Kick Off →</button>` : ''}
+          </div>
+          <div class="grid-4" style="margin-bottom:12px;">
+            <div class="kpi"><div class="lbl">Tickets Sold</div><div class="val mono">${fmtInt(tour.totalTicketsSold)}</div><div class="sub">${fmtInt(tour.totalShows * tour.capacityPerShow)} total cap</div></div>
+            <div class="kpi"><div class="lbl">Gross Boxscore</div><div class="val mono" style="color:var(--green);">${fmtMoney(tour.grossRevenue)}</div></div>
+            <div class="kpi"><div class="lbl">Shows Completed</div><div class="val mono">${tour.showsCompleted} / ${tour.totalShows}</div></div>
+            <div class="kpi"><div class="lbl">${tour.stage === 'presale' ? 'Pre-Sale Window' : 'Setlist Stream Boost'}</div><div class="val mono">${tour.stage === 'presale' ? tour.presaleDaysLeft + ' days' : '+22%'}</div></div>
+          </div>
+          ${tour.stage === 'presale' ? `<p class="muted" style="font-size:0.82rem;">💡 Tip: Post on <strong>TikTok, Instagram, or X</strong> right now while Pre-Sale is live to spike pre-sale ticket demand!</p>` : `<p class="muted" style="font-size:0.82rem;">🎤 Active tour boosts your catalog streams (+22%) and regional popularity every week!</p>`}
+        </div>
+      ` : `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-hd"><h3>Book a Tour & Launch Ticketmaster Pre-Sale</h3><span class="muted">Interacts with Socials, Popularity & Spotify/Apple Streams</span></div>
+          <div class="grid-2" style="gap:12px; margin-bottom:16px;">
+            <div><label>Tour Name</label><input id="tourNameInput" value="${esc(state.meta.eraName)} World Tour" /></div>
+            <div><label>Number of Shows</label><input id="tourShowsInput" type="number" min="5" max="24" value="10" /></div>
+          </div>
+          <div class="grid-2">
+            ${TOUR_TIERS.map(t => {
+              const unlocked = state.artist.popularity >= t.minPop;
+              return `
+                <div class="list-row" style="flex-direction:column; align-items:flex-start;">
+                  <div style="display:flex; width:100%; justify-content:space-between;">
+                    <strong>${t.name}</strong>
+                    <span class="mono" style="color:var(--accent);">${fmtMoney(t.cost)}</span>
+                  </div>
+                  <div class="muted mono" style="font-size:0.75rem;">Cap: ${fmtInt(t.cap)}/show · Ticket: $${t.price} · Min Pop: ${t.minPop}</div>
+                  <button class="btn btn-sm" style="width:100%; background:#026cdf; color:#fff;" ${!unlocked ? 'disabled' : ''} onclick="startTourPresale('${t.id}')">
+                    ${unlocked ? 'Start Ticket Pre-Sale →' : `Locked (Need Pop ${t.minPop})`}
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `}
+      <div class="card">
+        <div class="card-hd"><h3>Past Tours Boxscore (${state.industry.pastTours.length})</h3></div>
+        <div class="list-stack">
+          ${state.industry.pastTours.length === 0 ? `<p class="muted">No completed tours yet.</p>` : state.industry.pastTours.map(pt => `
+            <div class="list-row">
+              <div><strong>${esc(pt.name)}</strong> <span class="badge">${pt.tierName}</span><div class="muted" style="font-size:0.75rem;">${pt.totalShows} shows · ${fmtInt(pt.totalTicketsSold)} tickets</div></div>
+              <strong class="mono" style="color:var(--green);">${fmtMoney(pt.grossRevenue)}</strong>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // 4. YOUTUBE STUDIO UI
+  else if (id === 'youtube') {
+    const eligible = state.catalog.tracks.filter(t => !t.hasMV);
+    inner = `
+      <div class="yt-shell">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="avatar" style="width:48px; height:48px;">${a.photoUrl ? `<img src="${esc(a.photoUrl)}">` : esc(a.name[0])}</div>
+            <div><h2 style="color:#fff;">${esc(a.name)}VEVO</h2><div class="muted mono" style="font-size:0.78rem;">${fmtCompact(a.fans * 1.4)} subscribers · ${state.industry.videos.length} videos</div></div>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:18px; background:#181818;">
+          <div class="card-hd"><h3>Shoot Official Music Video</h3><span class="muted">Drives Views, Hype & Hot 100 Points</span></div>
+          <div class="list-stack">
+            ${eligible.length === 0 ? `<p class="muted">Release a song first (or all your songs already have videos).</p>` : eligible.map(t => `<div class="list-row"><div><strong>${esc(t.title)}</strong> <span class="muted">(Q:${t.quality})</span></div><div style="display:flex; gap:6px; flex-wrap:wrap;">${MV_TIERS.map(m => `<button class="btn btn-ghost btn-sm" onclick="shootMV('${t.id}','${m.id}')">${m.name} (${fmtMoney(m.cost)})</button>`).join('')}</div></div>`).join('')}
+          </div>
+        </div>
+        <div class="yt-grid">
+          ${state.industry.videos.map(v => `
+            <div class="yt-card">
+              <div class="yt-thumb"><strong style="font-size:0.95rem;">${esc(v.title)}</strong><span class="yt-pill mono">${v.duration || '3:15'}</span></div>
+              <div style="padding:12px;"><div style="font-weight:700; font-size:0.86rem;">${esc(v.title)}</div><div class="muted mono" style="font-size:0.75rem; margin-top:4px;">${fmtCompact(v.totalViews)} views · +${fmtCompact(v.dailyViews)}/day</div></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // 5. TIKTOK / IG / X
+  else if (id === 'tiktok' || id === 'instagram' || id === 'twitter') {
+    const cooled = state.industry.socialCooldowns[id] >= state.meta.week;
+    inner = `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><h3>${app.name} Promo Studio</h3><span class="badge">${cooled ? 'Posted This Week' : 'Ready'}</span></div>
+        <p class="muted" style="margin-bottom:14px;">Boosts song visibility on charts${tour ? ` AND drives ticket sales for "${esc(tour.name)}"!` : '.'}</p>
+        <button class="btn" ${cooled ? 'disabled' : ''} onclick="postSocial('${id}')">Publish ${app.name} Post (8% Energy)</button>
+      </div>
+      ${id === 'tiktok' && state.industry.tiktokClips.length ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-hd"><h3>Your TikTok Clips</h3></div>
+          <div class="tt-grid">
+            ${state.industry.tiktokClips.slice(0, 8).map(c => `<div class="tt-card"><div class="badge" style="width:fit-content;">TikTok</div><div><div style="font-weight:700; font-size:0.85rem; margin-bottom:6px;">${esc(c.caption)}</div><div class="mono" style="font-size:0.76rem; color:#22d3ee;">▶ ${fmtCompact(c.views)} · ♥ ${fmtCompact(c.likes)}</div></div></div>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+      <div class="card">
+        <div class="card-hd"><h3>Live Timeline</h3></div>
+        <div class="list-stack">
+          ${state.industry.feed.slice(0, 12).map(f => `<div class="list-row" style="flex-direction:column; align-items:flex-start; gap:4px;"><div style="font-size:0.82rem;"><strong>${esc(f.name)}</strong> <span class="badge badge-blue" style="padding:1px 5px;">✓</span> <span class="muted">${esc(f.handle)}</span></div><div style="font-size:0.88rem;">${esc(f.text)}</div><div class="muted mono" style="font-size:0.74rem;">♥ ${fmtCompact(f.likes)}</div></div>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+ // 6. LABELS / MASTERS VAULT / CEO LABEL / CRITICS / AWARDS / SECURITY
+  else if (id === 'labels') {
+    const c = state.industry.labelContract;
+    const items = [...state.catalog.albums.map(a => ({ ...a, kind: 'album' })), ...state.catalog.tracks.filter(t => t.type === 'Single').map(t => ({ ...t, kind: 'track' }))];
+    inner = `
+      ${c ? `<div class="card" style="margin-bottom:16px; border-color:var(--accent);"><div class="card-hd"><div><span class="badge badge-accent">ACTIVE CONTRACT · ${c.tier}</span><h3 style="margin-top:6px;">${esc(c.name)} (${esc(c.group)})</h3></div><button class="btn btn-danger btn-sm" onclick="terminateLabel()">Terminate (${fmtMoney(c.terminationFee)})</button></div><div class="grid-3" style="margin-bottom:12px;"><div class="list-row"><span>Split</span><strong class="mono">${c.split}%</strong></div><div class="list-row"><span>Stream Boost</span><strong class="mono" style="color:var(--green);">+${c.streamBonus}%</strong></div><div class="list-row"><span>Freedom</span><strong class="mono">${c.freedom}%</strong></div></div><div class="grid-3"><div class="list-row"><span>Albums</span><strong class="mono">${c.albumsDone}/${c.albumsReq}</strong></div><div class="list-row"><span>Singles</span><strong class="mono">${c.singlesDone}/${c.singlesReq}</strong></div><div class="list-row"><span>MVs</span><strong class="mono">${c.mvsDone}/${c.mvsReq}</strong></div></div></div>` : ''}
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><h3>Masters & Catalog Rights (${items.length})</h3><span class="muted">Buy back label-owned masters or sell your catalog</span></div>
+        <div class="list-stack">
+          ${items.length === 0 ? `<p class="muted">Release Singles or Albums first to manage their master rights.</p>` : items.map(it => {
+            const val = getMasterValuation(it);
+            const buyout = Math.round(val * 1.25);
+            const statusBadge = it.mastersSold ? `<span class="badge badge-red">Sold (15% Residuals)</span>` : it.ownsMasters ? `<span class="badge badge-green">You Own 100%</span>` : `<span class="badge badge-accent">Label Owns (${esc(it.releasedUnder)})</span>`;
+            const actionBtn = it.mastersSold
+              ? `<span class="muted mono" style="font-size:0.76rem;">Sold</span>`
+              : it.ownsMasters
+                ? `<button class="btn btn-ghost btn-sm" onclick="sellMaster('${it.kind}','${it.id}')">Sell Masters (+${fmtMoney(val)})</button>`
+                : `<button class="btn btn-sm" onclick="buyBackMaster('${it.kind}','${it.id}')">Buy Back (${fmtMoney(buyout)})</button>`;
+            return `<div class="list-row"><div><strong>${esc(it.title)}</strong> ${statusBadge}<div class="muted" style="font-size:0.75rem;">Via ${esc(it.releasedUnder)} · ${fmtCompact(it.totalStreams)} streams</div></div>${actionBtn}</div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="grid-3">${LABELS.map(l => { const met = state.artist.monthlyListeners >= l.minListeners && state.artist.popularity >= l.minPop && state.artist.fans >= l.minFans; return `<div class="card"><div class="badge" style="margin-bottom:8px;">${l.tier}</div><h3>${l.name}</h3><div class="muted" style="font-size:0.76rem; margin-bottom:10px;">${l.group}</div><div class="mono" style="font-size:0.8rem; display:flex; flex-direction:column; gap:4px; margin-bottom:12px;"><div>Advance: <strong style="color:var(--green);">${fmtMoney(l.advance)}</strong></div><div>Streams: <strong>+${l.streamBonus}%</strong> · Split: <strong>${l.split}%</strong></div><div class="muted">Req: ${fmtCompact(l.minListeners)} listeners · Pop ${l.minPop}</div></div><button class="btn btn-sm" style="width:100%;" ${(!met || !!c) ? 'disabled' : ''} onclick="signLabel('${l.id}')">${c ? 'Contract Active' : met ? 'Sign Deal' : 'Locked'}</button></div>`; }).join('')}</div>
+    `;
+  } else if (id === 'ceo_label') {
+    const o = state.industry.ownedLabel;
+    const ownReleases = o ? [...state.catalog.albums, ...state.catalog.tracks.filter(t => t.type === 'Single')].filter(x => x.releasedUnder === o.name) : [];
+    inner = !o ? `<div class="card"><h2>Found Your Own Record Label</h2><p class="muted" style="margin:6px 0 16px;">Release your own music with 100% master ownership (+30% boost), sign rising artists, and collect label royalties. Requires $500,000.</p><div style="display:flex; gap:10px; max-width:460px;"><input id="ceoLblName" placeholder="e.g., Moonlight Records" /><button class="btn" onclick="foundCeoLabel()">Found ($500K)</button></div></div>` : `
+      <div class="grid-3" style="margin-bottom:16px;"><div class="kpi"><div class="lbl">Label Name</div><div class="val">${esc(o.name)}</div></div><div class="kpi"><div class="lbl">Signed Artists</div><div class="val mono">${o.roster.length}</div></div><div class="kpi"><div class="lbl">Net Profit</div><div class="val mono" style="color:var(--green);">${fmtMoney(o.totalProfit)}</div></div></div>
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card"><div class="card-hd"><h3>Weekly Budgets</h3></div><div style="margin-bottom:12px;"><label>Marketing ($/wk)</label><input type="number" step="5000" value="${o.marketingBudget}" onchange="setCeoBudget('marketingBudget', this.value)" /></div><div><label>Playlist Pitch ($/wk)</label><input type="number" step="5000" value="${o.playlistBudget}" onchange="setCeoBudget('playlistBudget', this.value)" /></div></div>
+        <div class="card"><div class="card-hd"><h3>Sign Artists</h3></div><div class="list-stack">${[['Kira Sol','Pop',120000],['Drixx','Hip-Hop',180000],['Velvet Moon','R&B',95000],['Hana Kim','K-Pop',260000]].map((p, idx) => { const signed = o.roster.some(r => r.name === p[0]); return `<div class="list-row"><div><strong>${p[0]}</strong> <span class="muted">(${p[1]})</span></div><button class="btn btn-sm" ${signed?'disabled':''} onclick="signNpcToLabel(${idx})">${signed ? 'Signed' : `Sign (${fmtMoney(p[2])})`}</button></div>`; }).join('')}</div></div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>Your Releases Under ${esc(o.name)} (${ownReleases.length})</h3><span class="badge badge-green">100% Masters Owned</span></div>
+        <div class="list-stack">${ownReleases.length === 0 ? `<p class="muted">Go to Studio → Launch Project and select "${esc(o.name)}" to drop music under your own imprint!</p>` : ownReleases.map(r => `<div class="list-row"><div><strong>${esc(r.title)}</strong> <span class="badge">${r.trackCount ? 'Album' : 'Single'}</span></div><span class="mono">${fmtCompact(r.totalStreams)} streams · ${r.mastersSold ? 'Sold' : '100% Owned'}</span></div>`).join('')}</div>
+      </div>
+    `;
+  } else if (id === 'critics') {
+    inner = `<div class="card"><div class="card-hd"><h3>Metacritic & Pitchfork Scores</h3></div><div class="list-stack">${state.industry.reviews.length === 0 ? `<p class="muted">Release an EP/Album to receive critic reviews.</p>` : state.industry.reviews.map(r => `<div class="list-row"><div><strong>${esc(r.title)}</strong><div class="muted" style="font-size:0.76rem;">${r.outlet} · ${r.verdict}</div></div><span class="badge ${r.score >= 80 ? 'badge-green' : 'badge-accent'} mono" style="font-size:1rem;">${r.score}/100</span></div>`).join('')}</div></div>`;
+  } else if (id === 'awards') {
+    inner = `<div class="card"><div class="card-hd"><h3>Trophy Cabinet (${state.industry.awardsWon.length})</h3></div><div class="list-stack">${state.industry.awardsWon.length === 0 ? `<p class="muted">Submit eligible music in Home → Industry Calendar!</p>` : state.industry.awardsWon.map(w => `<div class="list-row"><div><strong>🏆 ${esc(w.show)}</strong><div class="muted" style="font-size:0.78rem;">Work: ${esc(w.work)}</div></div><span class="mono badge badge-accent">${w.year}</span></div>`).join('')}</div></div>`;
+  } else if (id === 'security') {
+    const s = state.industry.security, dw = state.industry.deepWeb;
+    inner = `<div class="grid-2"><div class="card"><div class="card-hd"><h3>Drive Security</h3></div><div class="list-stack"><div class="list-row"><div><strong>Encryption ${s.encryption}/2</strong></div><button class="btn btn-sm" ${s.encryption>=2?'disabled':''} onclick="upgradeSecurity('enc')">Upgrade ($5K)</button></div><div class="list-row"><div><strong>2FA</strong></div><button class="btn btn-sm" ${s.twoFA?'disabled':''} onclick="upgradeSecurity('2fa')">${s.twoFA?'Enabled':'Enable ($2K)'}</button></div><div class="list-row"><div><strong>Offline Vault</strong></div><button class="btn btn-sm" ${s.vault?'disabled':''} onclick="upgradeSecurity('vault')">${s.vault?'Secured':'Buy ($25K)'}</button></div></div></div><div class="card"><div class="card-hd"><h3>Deep Web Promo</h3><span class="badge badge-red">Suspicion ${dw.suspicion}%</span></div><div class="list-stack"><div class="list-row"><div><strong>Stream Bots (+35K/day)</strong></div><button class="btn btn-danger btn-sm" onclick="buyDeepWeb('bots')">Buy ($8K)</button></div><div class="list-row"><div><strong>Shadow Payola</strong></div><button class="btn btn-danger btn-sm" onclick="buyDeepWeb('payola')">Buy ($15K)</button></div></div></div></div>`;
+  }
+
+  return `<div style="display:flex; align-items:center; gap:12px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null; renderAll();">← Apps</button><h2>${app.icon} ${app.name}</h2></div>${inner}`;
+}
+
+function renderProfile() {
+  return `
+    <div class="card">
+      <div class="card-hd"><h3>Interface & Time Controls</h3><button class="btn btn-ghost btn-sm" onclick="exportCurrentSave()">Export Save JSON</button></div>
+      <div style="margin-bottom:16px;"><label>Quick Time-Step Mode</label><div class="pill-tabs">${[['week','+1 Week (Fri)'],['month','+1 Month'],['year','+1 Year']].map(([id, nm]) => `<button class="pill-tab ${state.meta.quickStep===id?'active':''}" onclick="state.meta.quickStep='${id}'; saveCurrentSlot(); renderAll();">${nm}</button>`).join('')}</div></div>
+      <div><label>Interface Theme Accent</label><div class="pill-tabs">${THEMES.map(t => `<button class="pill-tab ${state.meta.theme===t.id?'active':''}" onclick="state.meta.theme='${t.id}'; applyTheme('${t.id}'); saveCurrentSlot(); renderAll();"><span style="display:inline-block;width:10px;height:10px;border-radius:99px;background:${t.hex};margin-right:5px;"></span>${t.name}</button>`).join('')}</div></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><h3>Strategic Hiatus & Comeback Era</h3></div>
+      <p class="muted" style="font-size:0.84rem; margin-bottom:12px;">Step away to reset energy to 100% and unlock a massive Comeback Era hype surge.</p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;"><button class="btn btn-ghost" onclick="startHiatus(6)">6-Month Hiatus (+35%)</button><button class="btn" onclick="startHiatus(12)">1-Year Hiatus (+65%)</button></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><h3>Legacy Era Scrapbook</h3><span class="muted">${state.catalog.albums.length} Albums · ${state.industry.pastTours.length} Tours · ${state.industry.awardsWon.length} Awards</span></div>
+      <div class="grid-4">${state.catalog.albums.length === 0 ? `<p class="muted">Release albums to build your Era Timeline.</p>` : state.catalog.albums.map(alb => `<div class="list-row" style="flex-direction:column; align-items:flex-start;"><div class="cover-art" style="width:100%; height:120px; background:${alb.coverColor}; color:#09090d;">${alb.coverUrl ? `<img src="${esc(alb.coverUrl)}">` : esc(alb.title)}</div><strong>${esc(alb.title)}</strong><div class="muted mono" style="font-size:0.74rem;">${esc(alb.eraName)} · PK #${alb.peakBB200 || '—'}</div></div>`).join('')}</div>
+    </div>
+  `;
+}
+
+renderLauncher();
+</script>
+</body>
+</html>
+```
