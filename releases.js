@@ -1064,5 +1064,287 @@ fetchSpotifyLink = async function(rawUrl) {
   } catch {
     throw new Error('Spotify proxies blocked this request — try typing "Song Title Artist" or paste an Apple Music link instead!');
   }
+  // ============================================================
+// SPOTIFY REAL DURATION + BATCH ALBUM TRACKLIST IMPORTER
+// Paste at the very bottom of releases.js (no other edits needed)
+// ============================================================
+function extractSpotifyMeta(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album)\/([A-Za-z0-9]+)/i)
+         || s.match(/spotify:(track|album):([A-Za-z0-9]+)/i);
+  if (!m) return null;
+  return { type: m[1].toLowerCase(), id: m[2] };
+}
+
+function clampDurSecs(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 10000) return null;
+  return Math.max(60, Math.min(599, Math.round(n / 1000)));
+}
+
+async function fetchTextTimeout(url, ms = 6000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.text();
+  } finally { clearTimeout(t); }
+}
+
+function unwrapProxyText(raw) {
+  const trimmed = String(raw || '').trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const j = JSON.parse(trimmed);
+      if (j && typeof j.contents === 'string') return j.contents;
+    } catch {}
+  }
+  return trimmed;
+}
+
+function parseSpotifyEmbedEntity(html) {
+  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+  if (m) {
+    try {
+      const json = JSON.parse(m[1]);
+      const ent = json?.props?.pageProps?.state?.data?.entity;
+      if (ent) return ent;
+    } catch {}
+  }
+  return null;
+}
+
+async function fetchSpotifyEmbed(type, id) {
+  const embedUrl = `https://open.spotify.com/embed/${type}/${id}`;
+  const urls = [
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(embedUrl)}`,
+    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(embedUrl)}`,
+    `https://corsproxy.io/?${encodeURIComponent(embedUrl)}`,
+    `https://api.allorigins.win/get?url=${encodeURIComponent(embedUrl)}`
+  ];
+  const tries = urls.map(async (url) => {
+    const html = unwrapProxyText(await fetchTextTimeout(url, 6500));
+    const ent = parseSpotifyEmbedEntity(html);
+    if (ent) return { ent, html };
+    if (type === 'track') {
+      const dm = html.match(/"duration"\s*:\s*(\d{4,7})/) || html.match(/"duration_ms"\s*:\s*(\d{4,7})/);
+      if (dm) return { ent: { duration: Number(dm[1]) }, html };
+    }
+    throw new Error('No embed entity');
+  });
+  try { return await Promise.any(tries); } catch { return null; }
+}
+
+function fetchItunesJsonpSafe(url, ms = 6000) {
+  return new Promise((resolve) => {
+    const cb = '__cl_it_' + Date.now() + '_' + Math.random().toString(16).slice(2, 7);
+    const script = document.createElement('script');
+    let done = false;
+    const finish = (val) => {
+      if (done) return; done = true;
+      clearTimeout(timer);
+      delete window[cb];
+      if (script.parentNode) script.parentNode.removeChild(script);
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), ms);
+    window[cb] = (data) => finish(data);
+    script.onerror = () => finish(null);
+    script.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.appendChild(script);
+  });
+}
+
+function extractArtistFromMicrolink(json) {
+  const desc = (json && json.data && json.data.description) || '';
+  const m = desc.match(/on Spotify\.\s*([^·|]+?)\s*·/i);
+  return m ? m[1].trim() : '';
+}
+
+async function fetchItunesTrackDuration(title, artist = '') {
+  const term = [title, artist].filter(Boolean).join(' ').trim();
+  if (!term) return null;
+  const data = await fetchItunesJsonpSafe(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=5`);
+  const list = (data && data.results) || [];
+  const lowT = title.toLowerCase(), lowA = artist.toLowerCase();
+  const hit = list.find(r => (r.trackName || '').toLowerCase() === lowT && (!lowA || (r.artistName || '').toLowerCase().includes(lowA)))
+           || list.find(r => (r.trackName || '').toLowerCase() === lowT)
+           || list[0];
+  return hit && hit.trackTimeMillis ? clampDurSecs(hit.trackTimeMillis) : null;
+}
+
+async function fetchItunesAlbumTracks(queryOrId, isId = false, country = 'us') {
+  let colId = isId ? queryOrId : null;
+  if (!colId) {
+    const search = await fetchItunesJsonpSafe(`https://itunes.apple.com/search?term=${encodeURIComponent(queryOrId)}&media=music&entity=album&country=${country}&limit=3`);
+    const col = search && search.results && search.results[0];
+    if (!col || !col.collectionId) return null;
+    colId = col.collectionId;
+  }
+  const lookup = await fetchItunesJsonpSafe(`https://itunes.apple.com/lookup?id=${colId}&country=${country}&entity=song`);
+  const results = (lookup && lookup.results) || [];
+  const albumInfo = results.find(r => r.wrapperType === 'collection') || results[0];
+  const tracks = results
+    .filter(r => r.wrapperType === 'track' && r.trackName)
+    .map(r => ({ title: r.trackName.trim(), secs: clampDurSecs(r.trackTimeMillis) || 195 }));
+  if (!tracks.length) return null;
+  return {
+    title: albumInfo?.collectionName || 'Album',
+    coverUrl: (albumInfo?.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+    tracks
+  };
+}
+
+// --- SINGLE TRACK: Spotify info + real duration ---
+const _baseFetchSpotifyLink2 = fetchSpotifyLink;
+fetchSpotifyLink = async function(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  const meta = extractSpotifyMeta(input);
+  if (!meta) return await _baseFetchSpotifyLink2(input);
+
+  const targetUrl = `https://open.spotify.com/${meta.type}/${meta.id}`;
+  const [info, embedRes] = await Promise.all([
+    _baseFetchSpotifyLink2(targetUrl),
+    meta.type === 'track' ? fetchSpotifyEmbed('track', meta.id) : Promise.resolve(null)
+  ]);
+
+  let durationSecs = info.durationSecs || (embedRes?.ent?.duration ? clampDurSecs(embedRes.ent.duration) : null);
+  if (!durationSecs && meta.type === 'track' && info.title) {
+    let artist = '';
+    try {
+      const ml = await fetchJsonWithTimeout(`https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`, 3500);
+      artist = extractArtistFromMicrolink(ml);
+    } catch {}
+    durationSecs = await fetchItunesTrackDuration(info.title, artist);
+  }
+  return { ...info, durationSecs };
+};
+
+importSpotifyToStudio = async function() {
+  const inp = document.getElementById('spStudioLink');
+  if (!inp) return;
+  try {
+    showToast('Fetching Spotify info...');
+    const info = await fetchSpotifyLink(inp.value);
+    studioState.title = info.title;
+    studioState.pendingCoverUrl = info.coverUrl || '';
+    if (info.durationSecs) {
+      studioState.mins = Math.floor(info.durationSecs / 60);
+      studioState.secs = info.durationSecs % 60;
+    }
+    renderAll();
+    const durTag = info.durationSecs ? ` (${fmtDur(info.durationSecs)})` : '';
+    showToast(info.coverUrl ? `✅ Imported "${info.title}"${durTag} + cover art!` : `✅ Imported "${info.title}"${durTag}.`);
+  } catch (err) { showToast(err.message); }
+};
+
+// --- BATCH MODE: Import entire album tracklist ---
+async function fetchAlbumTracklist(rawInput) {
+  const input = String(rawInput || '').trim();
+  if (!input) throw new Error('Paste a Spotify/Apple Music album link or type an album name.');
+
+  // 1. Spotify album or track link
+  const sp = extractSpotifyMeta(input);
+  if (sp) {
+    const embedRes = await fetchSpotifyEmbed(sp.type, sp.id);
+    const ent = embedRes?.ent;
+
+    if (sp.type === 'track') {
+      const info = await fetchSpotifyLink(input);
+      return {
+        title: info.title,
+        coverUrl: info.coverUrl || '',
+        tracks: [{ title: info.title, secs: info.durationSecs || 195 }]
+      };
+    }
+
+    if (ent && Array.isArray(ent.trackList) && ent.trackList.length) {
+      const tracks = ent.trackList
+        .filter(t => t && (t.title || t.name))
+        .map(t => ({
+          title: String(t.title || t.name).trim(),
+          secs: clampDurSecs(t.duration) || 195
+        }));
+      const coverUrl = ent.coverArt?.sources?.[0]?.url || ent.visualIdentity?.image?.[0]?.url || '';
+      if (tracks.length) return { title: ent.name || ent.title || 'Album', coverUrl, tracks };
+    }
+
+    // Fallback: get Spotify album title (+ artist) -> pull full tracklist via iTunes JSONP
+    const targetUrl = `https://open.spotify.com/album/${sp.id}`;
+    const spInfo = await _baseFetchSpotifyLink2(targetUrl).catch(() => null);
+    if (spInfo && spInfo.title) {
+      let artist = '';
+      try {
+        const ml = await fetchJsonWithTimeout(`https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`, 3500);
+        artist = extractArtistFromMicrolink(ml);
+      } catch {}
+      const itAlb = await fetchItunesAlbumTracks([spInfo.title, artist].filter(Boolean).join(' '), false);
+      if (itAlb) return { title: spInfo.title, coverUrl: spInfo.coverUrl || itAlb.coverUrl, tracks: itAlb.tracks };
+    }
+    throw new Error('Could not read tracks from that Spotify album. Try the Apple Music link or type "Album Name Artist".');
+  }
+
+  // 2. Apple Music album link
+  const ccMatch = input.match(/music\.apple\.com\/([a-z]{2})\//i);
+  const country = ccMatch ? ccMatch[1].toLowerCase() : 'us';
+  const amAlb = input.match(/music\.apple\.com\/[^?#]*\/album\/[^/]*\/(\d+)/i);
+  if (amAlb) {
+    const itAlb = await fetchItunesAlbumTracks(amAlb[1], true, country);
+    if (itAlb) return itAlb;
+    throw new Error('No tracks found for that Apple Music album.');
+  }
+
+  // 3. Plain-text album search (e.g., "Short n Sweet Sabrina Carpenter")
+  if (!/^https?:\/\//i.test(input)) {
+    const itAlb = await fetchItunesAlbumTracks(input, false, country);
+    if (itAlb) return itAlb;
+    throw new Error(`No album found for "${input}".`);
+  }
+
+  throw new Error('Paste a Spotify/Apple Music album link or type "Album Name Artist".');
+}
+
+async function importAlbumToBatch(overrideRaw) {
+  const inp = document.getElementById('spBatchLink');
+  const raw = (overrideRaw !== undefined ? overrideRaw : (inp ? inp.value : '')).trim();
+  if (!raw) return showToast('Paste an album link or type an album name first.');
+  try {
+    showToast('Gathering album tracklist...');
+    const album = await fetchAlbumTracklist(raw);
+    const lines = album.tracks.map(t => `${t.title} - ${fmtDur(t.secs)}`);
+    studioState.batchText = lines.join('\n');
+    if (album.coverUrl) studioState.pendingCoverUrl = album.coverUrl;
+    renderAll();
+    const note = lines.length > 20 ? ` (Studio records first 20 at once)` : '';
+    showToast(`✅ Loaded ${lines.length} songs from "${album.title}"${note}!`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function handleBatchPaste(ev) {
+  const pasted = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
+  if (/open\.spotify\.com\/|spotify:(album|track):|music\.apple\.com\//i.test(pasted.trim())) {
+    ev.preventDefault();
+    importAlbumToBatch(pasted.trim());
+  }
+}
+
+const _origRenderStudioBatch = renderStudio;
+renderStudio = function() {
+  const html = _origRenderStudioBatch();
+  if (studioState.mode !== 'batch') return html;
+  const bar = `<div style="margin-bottom:12px;">
+    <label>Import Album Tracklist (Spotify / Apple Music Link or Album Name)</label>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input id="spBatchLink" placeholder="Paste Spotify/Apple Music album link or type album name..." />
+      <button type="button" class="btn btn-ghost btn-sm" onclick="importAlbumToBatch()">Import Album</button>
+    </div>
+  </div>`;
+  return html
+    .replace('<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label>', `${bar}<div style="margin-bottom:12px;"><label>Tracklist (One per line — or paste album link directly below)</label>`)
+    .replace('id="batchInput" rows="4"', 'id="batchInput" rows="6" onpaste="handleBatchPaste(event)"');
+};
 };
 };
