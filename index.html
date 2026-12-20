@@ -505,6 +505,26 @@ const RADIO_TIERS = [
   { id: 'top40', name: 'Top 40 Impact', cost: 65000, weeks: 8, maxAudience: 1800000 }
 ];
 
+const MANAGER_TIERS = [
+  { id: 'starter', name: 'Starter Manager', monthlyFee: 1500, radioPitches: 1, brandDeals: 2 },
+  { id: 'rising', name: 'Rising Manager', monthlyFee: 8000, radioPitches: 2, brandDeals: 3 },
+  { id: 'major', name: 'Major Manager', monthlyFee: 30000, radioPitches: 4, brandDeals: 5 },
+  { id: 'elite', name: 'Elite Manager', monthlyFee: 100000, radioPitches: 8, brandDeals: 8 }
+];
+
+const BRAND_DEALS = [
+  { id: 'converse', name: 'Converse', minPop: 6, minListeners: 1000, basePayout: 3000 },
+  { id: 'red_bull', name: 'Red Bull', minPop: 12, minListeners: 8000, basePayout: 8000 },
+  { id: 'adidas', name: 'Adidas', minPop: 20, minListeners: 25000, basePayout: 15000 },
+  { id: 'coca_cola', name: 'Coca-Cola', minPop: 30, minListeners: 100000, basePayout: 25000 },
+  { id: 'spotify', name: 'Spotify', minPop: 35, minListeners: 250000, basePayout: 40000 },
+  { id: 'nike', name: 'Nike', minPop: 45, minListeners: 600000, basePayout: 75000 },
+  { id: 'samsung', name: 'Samsung', minPop: 55, minListeners: 1500000, basePayout: 150000 },
+  { id: 'apple', name: 'Apple', minPop: 65, minListeners: 3000000, basePayout: 250000 },
+  { id: 'gucci', name: 'Gucci', minPop: 75, minListeners: 5000000, basePayout: 450000 },
+  { id: 'louis_vuitton', name: 'Louis Vuitton', minPop: 85, minListeners: 10000000, basePayout: 850000 }
+];
+
 const RADIO_FORMATS = [
   { id: 'pop', name: 'Pop / Top 40', genres: ['Pop', 'K-Pop'], adjacent: ['Latin', 'R&B'] },
   { id: 'rhythmic', name: 'Rhythmic', genres: ['Hip-Hop/Rap', 'R&B', 'Latin'], adjacent: ['Pop', 'K-Pop'] },
@@ -619,15 +639,36 @@ let weekAcc = null;
 
 function resetWeekAcc() {
   weekAcc = {
-    streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0,
+    streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0, managerCosts: 0,
     ticketsSold: 0, showsPlayed: 0, newCerts: [], fansStart: state ? state.artist.fans : 0,
     listenersStart: state ? state.artist.monthlyListeners : 0, popStart: state ? state.artist.popularity : 0
   };
 }
 
+function getManagementMonthKey(date = state.meta.date) {
+  return date.slice(0, 7);
+}
+
+function resetManagementMonth(management, monthKey) {
+  management.monthKey = monthKey;
+  management.radioPitches = 0;
+  management.brandDeals = 0;
+  management.pitchedTrackIds = [];
+  management.signedBrandIds = [];
+}
+
 function migrateState(s) {
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
   s.industry.radioCampaigns ||= [];
+  s.industry.management ||= {};
+  const management = s.industry.management;
+  management.managerId ??= null;
+  management.monthKey ||= getManagementMonthKey(s.meta.date);
+  management.radioPitches ||= 0;
+  management.brandDeals ||= 0;
+  management.pitchedTrackIds ||= [];
+  management.signedBrandIds ||= [];
+  management.lastHiredMonth ||= null;
   s.industry.community ||= { discordMembers: 0, patreonMembers: 0, twitchStreams: 0 };
   s.industry.community.discordMembers ||= 0;
   s.industry.community.patreonMembers ||= 0;
@@ -1115,6 +1156,10 @@ function createCareer(slotIdx) {
       security: { encryption: 0, twoFA: false, vault: false, leakedTitles: [] },
       deepWeb: { bots: 0, payola: 0, suspicion: 0, totalPurged: 0 }, promoPushes: {},
       radioCampaigns: [],
+      management: {
+        managerId: null, monthKey: getManagementMonthKey(startIso), radioPitches: 0,
+        brandDeals: 0, pitchedTrackIds: [], signedBrandIds: [], lastHiredMonth: null
+      },
       npcTracks: NPC_SEED_TRACKS.map((t, i) => ({
         id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
         lastWeek: i + 1, peak: i + 1, gLastWeek: i + 1, gPeak: i + 1, woc: Math.floor(rand(2, 16)),
@@ -1260,6 +1305,8 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
     ytRev: Math.round(sum('ytRev')),
     tourRev: Math.round(sum('tourRev')),
     labelNet: Math.round(sum('labelNet')),
+    brandRev: Math.round(sum('brandRev')),
+    managerCosts: Math.round(sum('managerCosts')),
     totalEarned: Math.round(sum('totalEarned')),
     fansGained: Math.max(0, state.artist.fans - startFans),
     listenersDelta: state.artist.monthlyListeners - startListeners,
@@ -1310,6 +1357,24 @@ function stepOneDay() {
   state.meta.date = d.toISOString();
 
   let dayRevTotal = 0;
+  const management = state.industry.management;
+  const monthKey = getManagementMonthKey();
+  if (management.monthKey !== monthKey) {
+    resetManagementMonth(management, monthKey);
+    const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
+    if (manager && state.artist.cash >= manager.monthlyFee) {
+      state.artist.cash -= manager.monthlyFee;
+      dayRevTotal -= manager.monthlyFee;
+      weekAcc.managerCosts += manager.monthlyFee;
+      management.lastHiredMonth = monthKey;
+      addCareerLog('Manager Retainer Paid', `${manager.name} renewed for ${fmtMoney(manager.monthlyFee)} this month.`);
+    } else if (manager) {
+      management.managerId = null;
+      addCareerLog('Management Contract Ended', `Not enough cash to renew ${manager.name}.`);
+    } else {
+      management.managerId = null;
+    }
+  }
 
   // Pre-Saves
   state.catalog.preSaves = state.catalog.preSaves.filter(ps => {
@@ -1581,7 +1646,9 @@ function closeTrackingWeek(d) {
     ytRev: Math.round(weekAcc.ytRev),
     tourRev: Math.round(weekAcc.tourRev),
     labelNet: Math.round(weekAcc.labelNet),
-    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet),
+    brandRev: Math.round(weekAcc.brandRev),
+    managerCosts: Math.round(weekAcc.managerCosts),
+    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev - weekAcc.managerCosts),
     fansGained: Math.max(0, state.artist.fans - weekAcc.fansStart),
     listenersDelta: state.artist.monthlyListeners - weekAcc.listenersStart,
     popDelta: state.artist.popularity - weekAcc.popStart,
@@ -1632,6 +1699,12 @@ function openWeeklyRecapModal(recap) {
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">YOUTUBE ADS</span><strong class="mono">${fmtMoney(recap.ytRev)}</strong></div>
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">TOUR / LABEL</span><strong class="mono">${fmtMoney(recap.tourRev + recap.labelNet)}</strong></div>
     </div>
+    ${recap.brandRev || recap.managerCosts ? `
+      <div class="list-row" style="margin-bottom:16px; padding:10px;">
+        <span>Brand deals <strong class="mono" style="color:var(--green);">+${fmtMoney(recap.brandRev || 0)}</strong></span>
+        <span>Manager retainers <strong class="mono" style="color:var(--red);">-${fmtMoney(recap.managerCosts || 0)}</strong></span>
+      </div>
+    ` : ''}
 
     <div class="grid-3" style="gap:8px; margin-bottom:16px;">
       <div class="list-row" style="padding:10px;"><span>Total Streams</span><strong class="mono">${fmtCompact(recap.totalStreams)}</strong></div>
@@ -2329,7 +2402,7 @@ function postSocial(platform) {
   showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `${platform} update posted! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
 }
 
-function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = null) {
+function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = null, managerPitch = false) {
   const tier = RADIO_TIERS.find(t => t.id === tierId);
   if (!tier) return;
 
@@ -2338,6 +2411,15 @@ function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = nu
   const format = RADIO_FORMATS.find(f => f.id === formatId);
   if (!format) return showToast('Choose a radio format.');
   const title = track.title;
+  const management = state.industry.management;
+  const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
+  const usesManagerPitch = managerPitch || !!manager;
+
+  if (usesManagerPitch) {
+    if (!manager) return showToast('Hire a manager to pitch songs to radio.');
+    if (management.radioPitches >= manager.radioPitches) return showToast('You have used this month’s radio pitches.');
+    if (management.pitchedTrackIds.includes(trackId)) return showToast('You already pitched this song this month.');
+  }
 
   if ((state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 &&
     (c.targetId === trackId || (parentAlbumId && c.parentAlbumId === parentAlbumId))
@@ -2356,11 +2438,22 @@ function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = nu
     cost: tier.cost, remainingWeeks: tier.weeks + 3, totalWeeks: tier.weeks,
     radioModelVersion: 2
   });
+  if (usesManagerPitch) {
+    management.radioPitches += 1;
+    management.pitchedTrackIds.push(trackId);
+  }
   state.artist.hype = clamp(state.artist.hype + Math.round(tier.maxAudience / 180000), 0, 100);
   addCareerLog(`Radio: ${title}`, `${tier.name} on ${format.name} radio started for ${tier.weeks} weeks.`);
   pushFeed('@RadioPush', 'Radio Promo', `📻 ${format.name.toUpperCase()} RADIO: "${title}" by ${state.artist.name} enters rotation.`, Math.round(tier.maxAudience * 0.02));
   saveCurrentSlot(); renderAll();
   showToast(`${tier.name} on ${format.name} radio started for "${title}".`);
+}
+
+function managerPitchRadio(trackId) {
+  const tierId = document.getElementById(`managerRadioTier_${trackId}`)?.value;
+  const formatId = document.getElementById(`managerRadioFormat_${trackId}`)?.value;
+  if (!tierId || !formatId) return showToast('Choose a radio package and format.');
+  startRadioCampaign(trackId, tierId, null, formatId, true);
 }
 
 function updateLeadRadioFormat(albumId) {
@@ -2408,6 +2501,61 @@ function signLabel(labelId) {
   addCareerLog(`Signed to ${l.name}`, `Received ${fmtMoney(l.advance)} advance (${l.split}% artist split, +${l.streamBonus}% streams).`);
   saveCurrentSlot(); renderAll();
   showToast(`Signed with ${l.name}! +${fmtMoney(l.advance)} advance!`);
+}
+
+function hireManager(managerId) {
+  const management = state.industry.management;
+  const manager = MANAGER_TIERS.find(t => t.id === managerId);
+  if (!manager) return;
+  if (management.managerId) return showToast('You already have a manager.');
+  const monthKey = getManagementMonthKey();
+  if (management.lastHiredMonth === monthKey) return showToast('You can only change managers once per month.');
+  if (state.artist.cash < manager.monthlyFee) return showToast(`Need ${fmtMoney(manager.monthlyFee)} for this month’s retainer.`);
+
+  state.artist.cash -= manager.monthlyFee;
+  if (weekAcc) weekAcc.managerCosts += manager.monthlyFee;
+  management.managerId = manager.id;
+  management.lastHiredMonth = monthKey;
+  addCareerLog(`Hired ${manager.name}`, `Paid ${fmtMoney(manager.monthlyFee)} for this month’s management.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`${manager.name} hired for ${fmtMoney(manager.monthlyFee)} this month.`);
+}
+
+function endManagerContract() {
+  const management = state.industry.management;
+  const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
+  if (!manager) return;
+  management.managerId = null;
+  addCareerLog('Management Contract Ended', `${manager.name} was let go.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`${manager.name} contract ended. No retainer refund.`);
+}
+
+function getBrandDealPayout(brand) {
+  return Math.round(brand.basePayout * (0.5 + state.artist.popularity / 100));
+}
+
+function signBrandDeal(brandId) {
+  const management = state.industry.management;
+  const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
+  const brand = BRAND_DEALS.find(b => b.id === brandId);
+  if (!manager || !brand) return showToast('Hire a manager before signing brand deals.');
+  if (management.brandDeals >= manager.brandDeals) return showToast('You have used this month’s brand-deal slots.');
+  if (management.signedBrandIds.includes(brandId)) return showToast('You already signed this brand this month.');
+  if (state.artist.popularity < brand.minPop || state.artist.monthlyListeners < brand.minListeners) {
+    return showToast('You do not meet this brand’s requirements yet.');
+  }
+
+  const payout = getBrandDealPayout(brand);
+  management.brandDeals += 1;
+  management.signedBrandIds.push(brandId);
+  state.artist.cash += payout;
+  if (weekAcc) weekAcc.brandRev += payout;
+  state.meta.lastDayRev = (state.meta.lastDayRev || 0) + payout;
+  addCareerLog(`Brand Deal: ${brand.name}`, `Earned ${fmtMoney(payout)} from a ${brand.name} partnership.`);
+  pushFeed('@BrandDeals', 'Brand Partnerships', `🤝 ${state.artist.name} landed a brand partnership with ${brand.name}!`, Math.round(state.artist.fans * 0.04));
+  saveCurrentSlot(); renderAll();
+  showToast(`${brand.name} deal signed! +${fmtMoney(payout)}.`);
 }
 
 function terminateLabel() {
@@ -2939,6 +3087,7 @@ const APPS_LIST = [
   { id: 'twitch', name: 'Twitch', cat: 'Social', icon: '🔴', bg: '#9146ff', fg: '#ffffff' },
   { id: 'distribution', name: 'Distribution', cat: 'Career', icon: '📡', bg: '#0f766e', fg: '#ffffff' },
   { id: 'merch_store', name: 'Merch Store', cat: 'Career', icon: '🛍️', bg: '#e6b85c', fg: '#09090d' },
+  { id: 'management', name: 'Management', cat: 'Career', icon: '🤝', bg: '#8b5cf6', fg: '#ffffff' },
   { id: 'touring', name: 'Ticketmaster', cat: 'Career', icon: '🎟️', bg: '#026cdf', fg: '#ffffff' },
   { id: 'labels', name: 'Labels', cat: 'Career', icon: '🏛️', bg: '#3b82f6', fg: '#ffffff' },
   { id: 'ceo_label', name: 'CEO Label', cat: 'Career', icon: '👑', bg: '#e6b85c', fg: '#09090d' },
@@ -2975,7 +3124,86 @@ function renderSingleApp(id) {
   const tour = state.industry.activeTour;
   let inner = '';
 
-  if (['tidal', 'deezer', 'soundcloud'].includes(id)) {
+  if (id === 'management') {
+    const management = state.industry.management;
+    const manager = MANAGER_TIERS.find(t => t.id === management.managerId);
+    const monthKey = getManagementMonthKey();
+    const hireLocked = management.lastHiredMonth === monthKey;
+    const monthlyPitchesUsed = manager ? management.radioPitches : 0;
+    const monthlyDealsUsed = manager ? management.brandDeals : 0;
+    const activeCampaigns = state.industry.radioCampaigns || [];
+    inner = `
+      ${manager ? `
+        <div class="card" style="margin-bottom:16px; border-color:#8b5cf6;">
+          <div class="card-hd">
+            <div><span class="badge" style="background:#8b5cf6; color:#fff;">ACTIVE MANAGER</span><h3 style="margin-top:6px;">${manager.name}</h3></div>
+            <button class="btn btn-danger btn-sm" onclick="endManagerContract()">End Contract</button>
+          </div>
+          <div class="grid-3">
+            <div class="list-row"><span>Monthly Retainer</span><strong class="mono">${fmtMoney(manager.monthlyFee)}</strong></div>
+            <div class="list-row"><span>Radio Pitches</span><strong class="mono">${monthlyPitchesUsed}/${manager.radioPitches}</strong></div>
+            <div class="list-row"><span>Brand Deals</span><strong class="mono">${monthlyDealsUsed}/${manager.brandDeals}</strong></div>
+          </div>
+          <p class="muted" style="font-size:0.76rem; margin-top:10px;">Retainer renews at the start of each calendar month. If you cannot afford it, the contract ends.</p>
+        </div>
+      ` : ''}
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><h3>${manager ? 'Manager Tiers' : 'Hire a Manager'}</h3><span class="muted">Monthly retainers · quotas reset each calendar month</span></div>
+        <div class="grid-2">
+          ${MANAGER_TIERS.map(t => `
+            <div class="card" style="padding:14px; background:var(--surface-2, rgba(255,255,255,0.025));">
+              <div class="badge badge-blue">${t.name}</div>
+              <div class="mono" style="font-size:1.15rem; font-weight:800; margin:8px 0;">${fmtMoney(t.monthlyFee)} / month</div>
+              <div class="muted" style="font-size:0.78rem; margin-bottom:12px;">${t.radioPitches} radio ${t.radioPitches === 1 ? 'pitch' : 'pitches'} · ${t.brandDeals} brand deals per month</div>
+              <button class="btn btn-sm" style="width:100%;" ${manager || hireLocked || a.cash < t.monthlyFee ? 'disabled' : ''} onclick="hireManager('${t.id}')">
+                ${manager?.id === t.id ? 'Current Manager' : hireLocked && !manager ? 'Available Next Month' : manager ? 'Already Managed' : `Hire (${fmtMoney(t.monthlyFee)})`}
+              </button>
+            </div>
+          `).join('')}
+        </div>
+        ${hireLocked && !manager ? `<p class="muted" style="font-size:0.76rem; margin-top:10px;">You have already hired or renewed a manager this month. You can hire again next month.</p>` : ''}
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><h3>Radio Pitch Desk</h3><span class="muted">${manager ? `${manager.radioPitches - management.radioPitches} pitches left this month` : 'Requires a manager'}</span></div>
+        ${state.catalog.tracks.length === 0 ? `<p class="muted">Release a song before pitching it to radio.</p>` : `
+          <div class="list-stack">
+            ${state.catalog.tracks.map(t => {
+              const active = activeCampaigns.some(c => c.remainingWeeks > 0 && c.targetId === t.id);
+              const pitched = management.pitchedTrackIds.includes(t.id);
+              const pitchLocked = !manager || management.radioPitches >= manager.radioPitches || active || pitched;
+              const defaultFormat = getRecommendedRadioFormat(t.genre || a.genre);
+              return `<div class="list-row" style="gap:10px; flex-wrap:wrap;">
+                <div style="min-width:130px;"><strong>${esc(t.title)}</strong><div class="muted" style="font-size:0.72rem;">${active ? 'Radio campaign active' : pitched ? 'Pitched this month' : `${fmtCompact(t.totalStreams)} streams`}</div></div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; flex:1;">
+                  <select id="managerRadioTier_${t.id}" aria-label="Radio campaign package for ${esc(t.title)}" style="min-width:150px;">${RADIO_TIERS.map(r => `<option value="${r.id}">${r.name} · ${fmtMoney(r.cost)}</option>`).join('')}</select>
+                  <select id="managerRadioFormat_${t.id}" aria-label="Radio format for ${esc(t.title)}" style="min-width:130px;">${RADIO_FORMATS.map(f => `<option value="${f.id}" ${f.id === defaultFormat ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
+                  <button class="btn btn-sm" ${pitchLocked ? 'disabled' : ''} onclick="managerPitchRadio('${t.id}')">Pitch Song</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        `}
+        <p class="muted" style="font-size:0.76rem; margin-top:10px;">A successful pitch uses one monthly manager slot and starts the selected paid radio campaign.</p>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>Brand Deals</h3><span class="muted">${manager ? `${manager.brandDeals - management.brandDeals} deals left this month` : 'Requires a manager'}</span></div>
+        <p class="muted" style="font-size:0.8rem; margin-bottom:12px;">Meet each brand’s popularity and monthly-listener requirements. Deal payouts rise with your popularity.</p>
+        <div class="list-stack">
+          ${BRAND_DEALS.map(brand => {
+            const eligible = a.popularity >= brand.minPop && a.monthlyListeners >= brand.minListeners;
+            const signed = management.signedBrandIds.includes(brand.id);
+            const atLimit = manager && management.brandDeals >= manager.brandDeals;
+            const payout = getBrandDealPayout(brand);
+            const label = signed ? 'Signed This Month' : !eligible ? 'Requirements Not Met' : !manager ? 'Hire a Manager' : atLimit ? 'Monthly Limit Reached' : `Sign Deal · ${fmtMoney(payout)}`;
+            return `<div class="list-row" style="gap:12px; flex-wrap:wrap;">
+              <div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:0.75rem;">Requires Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} monthly listeners</div></div>
+              <button class="btn btn-sm" ${!manager || !eligible || signed || atLimit ? 'disabled' : ''} onclick="signBrandDeal('${brand.id}')">${label}</button>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  } else if (['tidal', 'deezer', 'soundcloud'].includes(id)) {
     const platformTracks = [...topTracks].sort((x, y) => (y.platforms[id] || 0) - (x.platforms[id] || 0));
     inner = `
       <div class="card" style="margin-bottom:16px;">
