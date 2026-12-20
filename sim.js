@@ -2295,4 +2295,3 @@ function startHiatus(months) {
   saveCurrentSlot(); renderAll();
   showToast('Welcome back! Comeback Era hype surge active!');
 }
-```
