@@ -967,4 +967,102 @@ renderSingleApp = function(id) {
       <div class="card"><div class="card-hd"><h3>Brand Deals</h3></div><div class="list-stack">${BRAND_DEALS.map(brand=>{const ok=a.popularity>=brand.minPop&&a.monthlyListeners>=brand.minListeners,active=m.activeBrandDeals.find(d=>d.brandId===brand.id);return `<div class="list-row"><div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:.74rem;">Req Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} listeners</div></div><button class="btn btn-sm" ${!manager||!ok||active||m.brandDeals>=(manager?.brandDeals||0)?'disabled':''} onclick="signBrandDeal('${brand.id}')">${active?'Active':`Sign (${fmtMoney(getBrandDealPayout(brand))}/mo)`}</button></div>`;}).join('')}</div></div>`;
   }
   return _origRenderSingleApp(id);
+  // ============================================================
+// UPGRADED SPOTIFY / APPLE MUSIC / SONG-SEARCH GRABBER
+// Paste at the very bottom of releases.js (no edits needed)
+// ============================================================
+function fetchJsonp(url, ms = 6000) {
+  return new Promise((resolve, reject) => {
+    const cb = '__cl_jsonp_' + Date.now() + '_' + Math.random().toString(16).slice(2, 7);
+    const script = document.createElement('script');
+    let done = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      delete window[cb];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    };
+    const timer = setTimeout(() => {
+      if (done) return; done = true; cleanup(); reject(new Error('timeout'));
+    }, ms);
+    window[cb] = (data) => {
+      if (done) return; done = true; cleanup(); resolve(data);
+    };
+    script.onerror = () => {
+      if (done) return; done = true; cleanup(); reject(new Error('jsonp error'));
+    };
+    script.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.appendChild(script);
+  });
+}
+
+function normalizeOembedData(raw) {
+  if (!raw) return null;
+  const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (data && data.contents) return normalizeOembedData(data.contents);
+  const src = data && data.data ? data.data : data;
+  const title = src && (src.title || '').trim();
+  const coverUrl = (src && (src.thumbnail_url || (src.image && src.image.url) || '')) || '';
+  if (!title || src.error) return null;
+  // Clean "Song - Single by Artist | Spotify" if returned from HTML/microlink
+  const cleanTitle = title.replace(/\s*\|\s*Spotify$/i, '').replace(/\s*-\s*song and lyrics by\s+.+$/i, '').trim();
+  return { title: cleanTitle || title, coverUrl };
+}
+
+async function fetchItunesJsonp(raw) {
+  const s = String(raw || '').trim();
+  const amSong = s.match(/music\.apple\.com\/[^?#]*[?&]i=(\d+)/i);
+  const amId = s.match(/music\.apple\.com\/[^?#]*\/(\d{6,})/i);
+  let res;
+  if (amSong) {
+    res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amSong[1]}`);
+  } else if (amId) {
+    res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amId[1]}`);
+  } else {
+    res = await fetchJsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(s)}&media=music&limit=1`);
+  }
+  const hit = res && res.results && res.results[0];
+  if (!hit) throw new Error('No match found.');
+  const title = (hit.trackName || hit.collectionName || '').trim();
+  const art = (hit.artworkUrl100 || '').replace('100x100bb', '600x600bb');
+  if (!title) throw new Error('No title returned.');
+  return { title, coverUrl: art };
+}
+
+fetchSpotifyLink = async function(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) throw new Error('Paste a Spotify link, Apple Music link, or type "Song Name Artist".');
+
+  // 1. Apple Music link or plain text search -> instant zero-CORS JSONP
+  if (/music\.apple\.com/i.test(input) || (!/spotify\.com|spotify:|spotify\.link/i.test(input) && !/^https?:\/\//i.test(input))) {
+    return await fetchItunesJsonp(input);
+  }
+
+  // 2. Parse Spotify URL / embed URL / spotify: URI
+  let m = input.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album)\/([A-Za-z0-9]+)/i)
+       || input.match(/spotify:(track|album):([A-Za-z0-9]+)/i);
+
+  const targetUrl = m ? `https://open.spotify.com/${m[1].toLowerCase()}/${m[2]}` : input;
+  const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`;
+
+  // 3. Race all CORS gateways in parallel — fastest valid result wins
+  const attempts = [
+    `https://api.allorigins.win/get?url=${encodeURIComponent(oembedUrl)}`,
+    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(oembedUrl)}`,
+    `https://corsproxy.io/?${encodeURIComponent(oembedUrl)}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(oembedUrl)}`,
+    `https://noembed.com/embed?url=${encodeURIComponent(targetUrl)}`,
+    `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`
+  ].map(async (url) => {
+    const json = await fetchJsonWithTimeout(url, 6500);
+    const parsed = normalizeOembedData(json);
+    if (!parsed) throw new Error('Invalid response');
+    return parsed;
+  });
+
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    throw new Error('Spotify proxies blocked this request — try typing "Song Title Artist" or paste an Apple Music link instead!');
+  }
+};
 };
