@@ -649,6 +649,12 @@ function getManagementMonthKey(date = state.meta.date) {
   return date.slice(0, 7);
 }
 
+function getNextManagementMonthKey(date = state.meta.date) {
+  const nextMonth = new Date(`${getManagementMonthKey(date)}-01T00:00:00.000Z`);
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+  return getManagementMonthKey(nextMonth.toISOString());
+}
+
 function resetManagementMonth(management, monthKey) {
   management.monthKey = monthKey;
   management.radioPitches = 0;
@@ -668,6 +674,7 @@ function migrateState(s) {
   management.brandDeals ||= 0;
   management.pitchedTrackIds ||= [];
   management.signedBrandIds ||= [];
+  management.activeBrandDeals ||= [];
   management.lastHiredMonth ||= null;
   s.industry.community ||= { discordMembers: 0, patreonMembers: 0, twitchStreams: 0 };
   s.industry.community.discordMembers ||= 0;
@@ -1158,7 +1165,7 @@ function createCareer(slotIdx) {
       radioCampaigns: [],
       management: {
         managerId: null, monthKey: getManagementMonthKey(startIso), radioPitches: 0,
-        brandDeals: 0, pitchedTrackIds: [], signedBrandIds: [], lastHiredMonth: null
+        brandDeals: 0, pitchedTrackIds: [], signedBrandIds: [], activeBrandDeals: [], lastHiredMonth: null
       },
       npcTracks: NPC_SEED_TRACKS.map((t, i) => ({
         id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
@@ -1375,6 +1382,21 @@ function stepOneDay() {
       management.managerId = null;
     }
   }
+  management.activeBrandDeals = management.activeBrandDeals.filter(deal => {
+    if (deal.nextPaymentMonthKey !== monthKey) return deal.paymentsRemaining > 0;
+    state.artist.cash += deal.monthlyPayout;
+    dayRevTotal += deal.monthlyPayout;
+    weekAcc.brandRev += deal.monthlyPayout;
+    deal.paymentsRemaining -= 1;
+    deal.paymentsMade += 1;
+    addCareerLog(`Brand Deal Payment: ${deal.brandName}`, `Received ${fmtMoney(deal.monthlyPayout)} monthly payment (${deal.paymentsRemaining} remaining).`);
+    if (deal.paymentsRemaining <= 0) {
+      addCareerLog(`Brand Deal Completed: ${deal.brandName}`, `Completed all ${deal.termMonths} monthly payments.`);
+      return false;
+    }
+    deal.nextPaymentMonthKey = getNextManagementMonthKey();
+    return true;
+  });
 
   // Pre-Saves
   state.catalog.preSaves = state.catalog.preSaves.filter(ps => {
@@ -2542,6 +2564,7 @@ function signBrandDeal(brandId) {
   if (!manager || !brand) return showToast('Hire a manager before signing brand deals.');
   if (management.brandDeals >= manager.brandDeals) return showToast('You have used this month’s brand-deal slots.');
   if (management.signedBrandIds.includes(brandId)) return showToast('You already signed this brand this month.');
+  if (management.activeBrandDeals.some(deal => deal.brandId === brandId)) return showToast('This brand deal is already active.');
   if (state.artist.popularity < brand.minPop || state.artist.monthlyListeners < brand.minListeners) {
     return showToast('You do not meet this brand’s requirements yet.');
   }
@@ -2549,13 +2572,18 @@ function signBrandDeal(brandId) {
   const payout = getBrandDealPayout(brand);
   management.brandDeals += 1;
   management.signedBrandIds.push(brandId);
+  management.activeBrandDeals.push({
+    brandId: brand.id, brandName: brand.name, monthlyPayout: payout,
+    termMonths: 6, paymentsMade: 1, paymentsRemaining: 5,
+    nextPaymentMonthKey: getNextManagementMonthKey()
+  });
   state.artist.cash += payout;
   if (weekAcc) weekAcc.brandRev += payout;
   state.meta.lastDayRev = (state.meta.lastDayRev || 0) + payout;
-  addCareerLog(`Brand Deal: ${brand.name}`, `Earned ${fmtMoney(payout)} from a ${brand.name} partnership.`);
-  pushFeed('@BrandDeals', 'Brand Partnerships', `🤝 ${state.artist.name} landed a brand partnership with ${brand.name}!`, Math.round(state.artist.fans * 0.04));
+  addCareerLog(`Brand Deal: ${brand.name}`, `Signed a six-month partnership paying ${fmtMoney(payout)} per month. First payment received.`);
+  pushFeed('@BrandDeals', 'Brand Partnerships', `🤝 ${state.artist.name} landed a six-month brand partnership with ${brand.name}!`, Math.round(state.artist.fans * 0.04));
   saveCurrentSlot(); renderAll();
-  showToast(`${brand.name} deal signed! +${fmtMoney(payout)}.`);
+  showToast(`${brand.name} six-month deal signed! First payment: ${fmtMoney(payout)}.`);
 }
 
 function terminateLabel() {
@@ -3188,16 +3216,28 @@ function renderSingleApp(id) {
       <div class="card">
         <div class="card-hd"><h3>Brand Deals</h3><span class="muted">${manager ? `${manager.brandDeals - management.brandDeals} deals left this month` : 'Requires a manager'}</span></div>
         <p class="muted" style="font-size:0.8rem; margin-bottom:12px;">Meet each brand’s popularity and monthly-listener requirements. Deal payouts rise with your popularity.</p>
+        ${management.activeBrandDeals.length ? `
+          <div class="card" style="margin-bottom:14px; padding:14px; background:var(--surface-2, rgba(255,255,255,0.025));">
+            <div class="card-hd"><h3>Active Partnerships</h3><span class="muted">Six monthly payments per deal</span></div>
+            <div class="list-stack">${management.activeBrandDeals.map(deal => `
+              <div class="list-row">
+                <div><strong>${esc(deal.brandName)}</strong><div class="muted" style="font-size:0.75rem;">${deal.paymentsMade}/6 paid · ${deal.paymentsRemaining} remaining · Next payment ${esc(deal.nextPaymentMonthKey)}</div></div>
+                <strong class="mono" style="color:var(--green);">${fmtMoney(deal.monthlyPayout)}/mo</strong>
+              </div>
+            `).join('')}</div>
+          </div>
+        ` : ''}
         <div class="list-stack">
           ${BRAND_DEALS.map(brand => {
             const eligible = a.popularity >= brand.minPop && a.monthlyListeners >= brand.minListeners;
             const signed = management.signedBrandIds.includes(brand.id);
+            const activeDeal = management.activeBrandDeals.find(deal => deal.brandId === brand.id);
             const atLimit = manager && management.brandDeals >= manager.brandDeals;
             const payout = getBrandDealPayout(brand);
-            const label = signed ? 'Signed This Month' : !eligible ? 'Requirements Not Met' : !manager ? 'Hire a Manager' : atLimit ? 'Monthly Limit Reached' : `Sign Deal · ${fmtMoney(payout)}`;
+            const label = activeDeal ? `Active · ${fmtMoney(activeDeal.monthlyPayout)}/mo` : signed ? 'Signed This Month' : !eligible ? 'Requirements Not Met' : !manager ? 'Hire a Manager' : atLimit ? 'Monthly Limit Reached' : `Sign 6-Month Deal · ${fmtMoney(payout)}/mo`;
             return `<div class="list-row" style="gap:12px; flex-wrap:wrap;">
               <div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:0.75rem;">Requires Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} monthly listeners</div></div>
-              <button class="btn btn-sm" ${!manager || !eligible || signed || atLimit ? 'disabled' : ''} onclick="signBrandDeal('${brand.id}')">${label}</button>
+              <button class="btn btn-sm" ${!manager || !eligible || signed || !!activeDeal || atLimit ? 'disabled' : ''} onclick="signBrandDeal('${brand.id}')">${label}</button>
             </div>`;
           }).join('')}
         </div>
