@@ -917,27 +917,103 @@ function exportCurrentSave() {
 // TIME, WEEKLY RECAP & INTERCONNECTED SIMULATION
 // ============================================================
 function quickAdvance() {
-  if (state.meta.quickStep === 'month') advanceDays(28, true);
-  else if (state.meta.quickStep === 'year') advanceDays(364, true);
+  if (state.meta.quickStep === 'month') advanceDays(28, false, 'month');
+  else if (state.meta.quickStep === 'year') advanceDays(364, false, 'year');
   else {
     const cur = new Date(state.meta.date);
     const day = cur.getDay();
     const diff = day === 5 ? 7 : ((5 - day + 7) % 7) || 7;
-    advanceDays(diff, false);
+    advanceDays(diff, false, 'week');
   }
 }
 
-function advanceDays(days, suppressMultiModal) {
+function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, startListeners, startPop) {
+  const isYear = kind === 'year';
+  const sum = (k) => periodRecaps.reduce((acc, r) => acc + (r[k] || 0), 0);
+
+  const songMap = {};
+  periodRecaps.forEach(r => {
+    (r.topSongs || []).forEach(s => {
+      if (!songMap[s.title]) {
+        songMap[s.title] = { title: s.title, weekStreams: s.weekStreams || 0, totalStreams: s.totalStreams || 0, pos: s.pos || null };
+      } else {
+        songMap[s.title].weekStreams += s.weekStreams || 0;
+        songMap[s.title].totalStreams = Math.max(songMap[s.title].totalStreams, s.totalStreams || 0);
+        if (s.pos && (!songMap[s.title].pos || s.pos < songMap[s.title].pos)) songMap[s.title].pos = s.pos;
+      }
+    });
+  });
+
+  const moveMap = {};
+  periodRecaps.forEach(r => {
+    (r.movements || []).forEach(m => {
+      const k = m.board + '|' + m.title;
+      if (!moveMap[k]) moveMap[k] = { ...m };
+      else {
+        moveMap[k].pos = m.pos;
+        moveMap[k].peak = Math.min(moveMap[k].peak || m.pos, m.peak || m.pos);
+        moveMap[k].pts = m.pts;
+      }
+    });
+  });
+
+  const last = periodRecaps[periodRecaps.length - 1];
+  return {
+    week: last.week,
+    date: last.date,
+    badgeLabel: isYear
+      ? `YEARLY SUMMARY · ${periodRecaps.length} WEEKS`
+      : `MONTHLY SUMMARY · WEEKS ${startWeek}–${last.week}`,
+    dateRange: `${fmtDateStr(startDate).slice(5)} → ${fmtDateStr(last.date).slice(5)}`,
+    periodWord: isYear ? 'Year' : 'Month',
+    periodDesc: isYear ? 'over the past year' : 'over the past month',
+    totalStreams: sum('totalStreams'),
+    streamRev: Math.round(sum('streamRev')),
+    salesRev: Math.round(sum('salesRev')),
+    ytRev: Math.round(sum('ytRev')),
+    tourRev: Math.round(sum('tourRev')),
+    labelNet: Math.round(sum('labelNet')),
+    totalEarned: Math.round(sum('totalEarned')),
+    fansGained: Math.max(0, state.artist.fans - startFans),
+    listenersDelta: state.artist.monthlyListeners - startListeners,
+    popDelta: state.artist.popularity - startPop,
+    ticketsSold: sum('ticketsSold'),
+    showsPlayed: sum('showsPlayed'),
+    tourName: [...periodRecaps].reverse().find(r => r.tourName)?.tourName || null,
+    topSongs: Object.values(songMap).sort((a, b) => b.weekStreams - a.weekStreams).slice(0, 6),
+    movements: Object.values(moveMap).sort((a, b) => a.pos - b.pos),
+    newCerts: [...new Set(periodRecaps.flatMap(r => r.newCerts || []))]
+  };
+}
+
+function advanceDays(days, suppressMultiModal, recapKind) {
   if (!weekAcc) resetWeekAcc();
+  const startDate = state.meta.date;
+  const startWeek = state.meta.week;
+  const startFans = state.artist.fans;
+  const startListeners = state.artist.monthlyListeners;
+  const startPop = state.artist.popularity;
+
+  const periodRecaps = [];
   let latestRecap = null;
   for (let i = 0; i < days; i++) {
     const r = stepOneDay();
-    if (r) latestRecap = r;
+    if (r) {
+      latestRecap = r;
+      periodRecaps.push(r);
+    }
   }
+
+  let modalRecap = latestRecap;
+  if ((recapKind === 'month' || recapKind === 'year') && periodRecaps.length > 0) {
+    modalRecap = buildPeriodRecap(periodRecaps, recapKind, startDate, startWeek, startFans, startListeners, startPop);
+    state.industry.lastWeeklyRecap = modalRecap;
+  }
+
   saveCurrentSlot();
   renderAll();
-  if (latestRecap && !suppressMultiModal) {
-    openWeeklyRecapModal(latestRecap);
+  if (modalRecap && !suppressMultiModal) {
+    openWeeklyRecapModal(modalRecap);
   }
 }
 
