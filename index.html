@@ -1317,12 +1317,12 @@ function openWeeklyRecapModal(recap) {
   openModal(`
     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
       <div>
-        <div class="badge badge-accent" style="margin-bottom:6px;">WEEKLY RECAP · WEEK ${recap.week}</div>
-        <h2>${fmtDateStr(recap.date)}</h2>
-        <div class="muted" style="font-size:0.82rem;">Here's how ${esc(state.artist.name)} performed this tracking week.</div>
+        <div class="badge badge-accent" style="margin-bottom:6px;">${recap.badgeLabel || `WEEKLY RECAP · WEEK ${recap.week}`}</div>
+        <h2>${recap.dateRange || fmtDateStr(recap.date)}</h2>
+        <div class="muted" style="font-size:0.82rem;">Here's how ${esc(state.artist.name)} performed ${recap.periodDesc || 'this tracking week'}.</div>
       </div>
       <div style="text-align:right;">
-        <div class="muted" style="font-size:0.68rem; text-transform:uppercase;">NET WEEKLY EARNINGS</div>
+        <div class="muted" style="font-size:0.68rem; text-transform:uppercase;">NET ${(recap.periodWord || 'WEEK').toUpperCase()}LY EARNINGS</div>
         <div class="mono" style="font-size:1.45rem; font-weight:800; color:var(--green);">${fmtMoney(recap.totalEarned)}</div>
       </div>
     </div>
