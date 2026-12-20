@@ -512,6 +512,16 @@ const RADIO_FORMATS = [
   { id: 'country', name: 'Country', genres: ['Country'], adjacent: ['Indie/Alt'] }
 ];
 
+const MERCH_PRODUCTS = [
+  { id: 'cd', name: 'CD', basePrice: 18, unitCost: 5, demand: 1, chartEligible: true },
+  { id: 'vinyl', name: 'Vinyl', basePrice: 35, unitCost: 14, demand: 0.48, chartEligible: true },
+  { id: 'cassette', name: 'Cassette', basePrice: 14, unitCost: 4, demand: 0.28, chartEligible: true },
+  { id: 'shirt', name: 'Tour T-Shirt', basePrice: 35, unitCost: 12, demand: 0.7, tourBonus: 10 },
+  { id: 'poster', name: 'Tour Poster', basePrice: 18, unitCost: 5, demand: 0.55, tourBonus: 4 }
+];
+const DISTRIBUTION_PUSH_COST = 10000;
+const DISTRIBUTION_PUSH_WEEKS = 4;
+
 const LABELS = [
   { id: 'awal', name: 'AWAL', group: 'Sony Indie', tier: 'Indie', streamBonus: 12, advance: 15000, split: 80, minListeners: 10000, minPop: 10, minFans: 5000, albumsReq: 1, singlesReq: 2, mvReq: 1 },
   { id: 'empire', name: 'EMPIRE', group: 'Independent Dist.', tier: 'Indie', streamBonus: 20, advance: 65000, split: 75, minListeners: 75000, minPop: 20, minFans: 20000, albumsReq: 1, singlesReq: 2, mvReq: 1 },
@@ -618,6 +628,12 @@ function resetWeekAcc() {
 function migrateState(s) {
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
   s.industry.radioCampaigns ||= [];
+  s.industry.community ||= { discordMembers: 0, patreonMembers: 0, twitchStreams: 0 };
+  s.industry.community.discordMembers ||= 0;
+  s.industry.community.patreonMembers ||= 0;
+  s.industry.community.twitchStreams ||= 0;
+  s.industry.merchStore ||= { products: {}, totalRevenue: 0, totalProfit: 0, totalUnitsSold: 0, lastWeekRevenue: 0, lastWeekUnits: 0, lastWeekChartUnits: 0 };
+  s.industry.merchStore.products ||= {};
   s.industry.pastTours ||= [];
   s.industry.tiktokClips ||= [];
   s.industry.lastWeeklyRecap ||= null;
@@ -632,6 +648,10 @@ function migrateState(s) {
     t.certs ||= [];
     t.duration ||= 195;
     t.platforms ||= { spotify: 0, youtube: 0, apple: 0, asia: 0 };
+    t.platforms.tidal ||= 0;
+    t.platforms.deezer ||= 0;
+    t.platforms.soundcloud ||= 0;
+    t.distributionWeeks ||= 0;
     t.genre ||= s.artist.genre || 'Pop';
     t.woc ||= 0;
     t.peakHot100 ||= null;
@@ -653,6 +673,8 @@ function migrateState(s) {
     a.woc ||= 0;
     a.peakBB200 ||= null;
     a.lastWeekBB200 ||= null;
+    a.weekPhysicalSales ||= 0;
+    a.totalPhysicalSales ||= 0;
     if (a.contractSplit === undefined) a.contractSplit = a.ownsMasters ? 100 : (s.industry.labelContract ? s.industry.labelContract.split : 65);
   });
   s.industry.radioCampaigns.forEach(c => {
@@ -1084,6 +1106,8 @@ function createCareer(slotIdx) {
     catalog: { unreleased: [], tracks: [], albums: [], preSaves: [] },
     industry: {
       videos: [], tiktokClips: [], socialCooldowns: {},
+      community: { discordMembers: 0, patreonMembers: 0, twitchStreams: 0 },
+      merchStore: { products: {}, totalRevenue: 0, totalProfit: 0, totalUnitsSold: 0, lastWeekRevenue: 0, lastWeekUnits: 0, lastWeekChartUnits: 0 },
       feed: [{ handle: '@PopBase', name: 'Pop Base', date: startIso, text: `NEW ERA: ${name} officially enters the ${genre} landscape. All eyes are on their upcoming debut.`, likes: Math.round(o.fans * 0.1) + 120 }],
       careerLog: [{ title: 'Career Launched', date: startIso, desc: `${name} debuted in ${year} (${genre} · ${origin}).` }],
       labelContract: null, ownedLabel: null, activeTour: null, pastTours: [],
@@ -1337,7 +1361,8 @@ function stepOneDay() {
       (1 + state.artist.hype / 110) *
       (1 + (trk.visBoost || 0) / 55) *
       (1 + (trk.mvBoost || 0) / 80) *
-      (trk.satMult || 1) * trkBoost * tourStreamBoost;
+      (trk.satMult || 1) * trkBoost * tourStreamBoost *
+      (trk.distributionWeeks > 0 ? 1.15 : 1);
 
     const dStreams = Math.max(80, Math.round(demand * decay * rand(0.88, 1.15) + botDay / Math.max(1, state.catalog.tracks.length)));
     const dSales = Math.round((dStreams / 1400) * (0.45 + state.artist.hype / 140) * (trk.discountActive ? 2.4 : 1) * (trk.signedCopies ? 1.6 : 1));
@@ -1349,9 +1374,12 @@ function stepOneDay() {
     trk.ytdStreams = (trk.ytdStreams || 0) + dStreams;
     trk.weekSales += dSales;
     trk.totalSales += dSales;
-    trk.platforms.spotify += Math.round(dStreams * 0.56);
+    trk.platforms.spotify += Math.round(dStreams * 0.4);
     trk.platforms.youtube += dYouTube;
-    trk.platforms.apple += Math.round(dStreams * 0.24);
+    trk.platforms.apple += Math.round(dStreams * 0.2);
+    trk.platforms.tidal += Math.round(dStreams * 0.11);
+    trk.platforms.deezer += Math.round(dStreams * 0.09);
+    trk.platforms.soundcloud += Math.round(dStreams * 0.08);
     trk.platforms.asia += Math.round(dStreams * 0.12);
 
     trk.visBoost = Math.max(0, (trk.visBoost || 0) * 0.92);
@@ -1436,7 +1464,7 @@ function closeTrackingWeek(d) {
         const capLeft = Math.max(0, tour.capacityPerShow - Math.floor(tour.ticketsSoldPresale / tour.totalShows));
         const genTix = Math.round(capLeft * fillRate * rand(0.88, 1.0));
         const showTix = Math.floor(tour.ticketsSoldPresale / tour.totalShows) + genTix;
-        const genGross = genTix * tour.ticketPrice + showTix * tour.merchPerTicket;
+        const genGross = genTix * tour.ticketPrice + showTix * (tour.merchPerTicket + getTourMerchPerTicketBonus());
         wTix += genTix;
         wGross += genGross;
       }
@@ -1467,22 +1495,25 @@ function closeTrackingWeek(d) {
     t.discountActive = false;
     t.signedCopies = false;
     if (t.debutStreams === 0 && t.weekStreams > 0) t.debutStreams = t.weekStreams;
+    t.distributionWeeks = Math.max(0, (t.distributionWeeks || 0) - 1);
   });
   state.catalog.albums.forEach(a => { a.prevWeekBB200 = a.lastWeekBB200; });
 
   const weekStreamsSum = state.catalog.tracks.reduce((s, t) => s + t.weekStreams, 0);
 
   // Albums weekly units & pure sales payout
-  const ownLbl = state.industry.ownedLabel ? state.industry.ownedLabel.name : null;
+  const merchAlbumUnits = settleMerchSales();
   state.catalog.albums.forEach(alb => {
     const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
     const wStreams = trks.reduce((s, t) => s + t.weekStreams, 0);
     const pureSales = Math.round((state.artist.fans * 0.05 + state.artist.hype * 80) * Math.pow(0.76, Math.max(0, state.meta.week - alb.releaseWeek - 1)));
-    const albCut = alb.mastersSold ? 0.15 : (alb.ownsMasters || (ownLbl && alb.releasedUnder === ownLbl)) ? 1.0 : ((alb.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
+    const albCut = getAlbumRoyaltyShare(alb);
     const pureRev = Math.round(pureSales * 6.5 * albCut);
     alb.weekStreams = wStreams;
     alb.totalStreams += wStreams;
-    alb.weekUnits = Math.round(wStreams / 1250 + pureSales);
+    alb.weekPhysicalSales = merchAlbumUnits[alb.id] || 0;
+    alb.totalPhysicalSales = (alb.totalPhysicalSales || 0) + alb.weekPhysicalSales;
+    alb.weekUnits = Math.round(wStreams / 1250 + pureSales + alb.weekPhysicalSales);
     alb.totalUnits += alb.weekUnits;
     state.artist.cash += pureRev;
     weekAcc.salesRev += pureRev;
@@ -1496,6 +1527,9 @@ function closeTrackingWeek(d) {
   const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
   state.artist.popularity = clamp(state.artist.popularity + popDelta, 1, 100);
   state.artist.hype = clamp(Math.round(state.artist.hype * 0.9 + 3), 10, 100);
+  const patreonPayout = state.industry.community.patreonMembers * 5;
+  state.artist.cash += patreonPayout;
+  weekAcc.salesRev += patreonPayout;
 
   // Deep Web audit & stream purge check
   const dw = state.industry.deepWeb;
@@ -1741,6 +1775,7 @@ function computeAllCharts(isInit) {
   state.catalog.albums.filter(a => a.weekUnits >= 1500 && !isBillboard200Recurrent(a)).forEach(alb => {
     bb2.push({
       id: alb.id, title: alb.title, artist: state.artist.name, units: alb.weekUnits,
+      physicalSales: alb.weekPhysicalSales || 0,
       isPlayer: true, lastWeek: alb.lastWeekBB200, peak: alb.peakBB200, woc: alb.woc + 1, ref: alb
     });
   });
@@ -1971,6 +2006,7 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
       releaseDate: state.meta.date, releaseWeek: state.meta.week,
       quality: avgQ, trackCount: tracks.length, ownsMasters, releasedUnder, contractSplit, mastersSold: false,
       weekStreams: 0, totalStreams: 0, weekUnits: 0, totalUnits: 0, totalRev: 0,
+      weekPhysicalSales: 0, totalPhysicalSales: 0,
       peakBB200: null, lastWeekBB200: null, prevWeekBB200: null, woc: 0
     });
     const score = clamp(Math.round(avgQ * 0.78 + rand(8, 22)), 35, 98);
@@ -1992,7 +2028,8 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
       ownsMasters, releasedUnder, contractSplit, mastersSold: false,
       todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
       weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
-      platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0 },
+      platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0, tidal: 0, deezer: 0, soundcloud: 0 },
+      distributionWeeks: 0,
       woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
       peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
       visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus),
@@ -2118,6 +2155,114 @@ function shootMV(trackId, tierId) {
   showToast(`Music Video dropped! +${fmtCompact(debutViews)} views.`);
 }
 
+function getAlbumRoyaltyShare(album) {
+  const ownLabelName = state.industry.ownedLabel ? state.industry.ownedLabel.name : null;
+  return album.mastersSold ? 0.15
+    : (album.ownsMasters || (ownLabelName && album.releasedUnder === ownLabelName)) ? 1
+      : ((album.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
+}
+
+function getMerchProductKey(albumId, productId) {
+  return `${albumId || 'artist'}:${productId}`;
+}
+
+function toggleMerchProduct(albumId, productId) {
+  const product = MERCH_PRODUCTS.find(p => p.id === productId);
+  if (!product || (albumId && !state.catalog.albums.some(a => a.id === albumId))) return;
+  const store = state.industry.merchStore;
+  const key = getMerchProductKey(albumId, productId);
+  if (store.products[key]) {
+    delete store.products[key];
+  } else {
+    store.products[key] = {
+      productId, albumId: albumId || null, price: product.basePrice,
+      unitsSold: 0, grossSales: 0, netProfit: 0, enabled: true
+    };
+  }
+  saveCurrentSlot(); renderAll();
+}
+
+function setMerchProductPrice(key, value) {
+  const item = state.industry.merchStore.products[key];
+  const product = item && MERCH_PRODUCTS.find(p => p.id === item.productId);
+  const price = Number(value);
+  if (!product || !Number.isFinite(price) || price <= product.unitCost || price > 500) {
+    showToast(`Set a price between $${(product?.unitCost || 0) + 1} and $500.`);
+    renderAll();
+    return;
+  }
+  item.price = Math.round(price * 100) / 100;
+  saveCurrentSlot(); renderAll();
+}
+
+function getTourMerchPerTicketBonus() {
+  const products = state.industry.merchStore?.products || {};
+  return MERCH_PRODUCTS.reduce((bonus, product) =>
+    bonus + (product.tourBonus && products[getMerchProductKey(null, product.id)] ? product.tourBonus : 0), 0);
+}
+
+function settleMerchSales() {
+  const store = state.industry.merchStore;
+  const albumUnits = {};
+  let grossSales = 0, netProfit = 0, unitsSold = 0, chartUnits = 0;
+  store.lastWeekRevenue = 0;
+  store.lastWeekUnits = 0;
+  store.lastWeekChartUnits = 0;
+
+  Object.entries(store.products).forEach(([key, item]) => {
+    if (!item.enabled) return;
+    const product = MERCH_PRODUCTS.find(p => p.id === item.productId);
+    if (!product) return;
+    const album = item.albumId ? state.catalog.albums.find(a => a.id === item.albumId) : null;
+    if (item.albumId && !album) return;
+
+    const ageWeeks = album ? Math.max(0, state.meta.week - album.releaseWeek) : 0;
+    const tourMultiplier = state.industry.activeTour?.stage === 'active' ? 1.5 : 1;
+    const baseDemand = album
+      ? (state.artist.fans * 0.00014 + state.artist.hype * 1.6) * Math.pow(0.82, ageWeeks)
+      : (state.artist.fans * 0.00012 + state.artist.hype * 1.1) * tourMultiplier;
+    const units = Math.max(0, Math.round(baseDemand * product.demand * rand(0.75, 1.25)));
+    const price = Number(item.price) || product.basePrice;
+    const gross = units * price;
+    const margin = units * (price - product.unitCost);
+    const net = gross > 0 ? Math.round(margin * (album ? getAlbumRoyaltyShare(album) : 1)) : 0;
+    if (album) album.totalRev = (album.totalRev || 0) + net;
+
+    item.unitsSold = (item.unitsSold || 0) + units;
+    item.grossSales = (item.grossSales || 0) + gross;
+    item.netProfit = (item.netProfit || 0) + net;
+    grossSales += gross;
+    netProfit += net;
+    unitsSold += units;
+    if (album && product.chartEligible) {
+      albumUnits[album.id] = (albumUnits[album.id] || 0) + units;
+      chartUnits += units;
+    }
+  });
+
+  store.lastWeekRevenue = grossSales;
+  store.lastWeekUnits = unitsSold;
+  store.lastWeekChartUnits = chartUnits;
+  store.totalRevenue = (store.totalRevenue || 0) + grossSales;
+  store.totalProfit = (store.totalProfit || 0) + netProfit;
+  store.totalUnitsSold = (store.totalUnitsSold || 0) + unitsSold;
+  state.artist.cash += netProfit;
+  if (weekAcc) weekAcc.salesRev += netProfit;
+  return albumUnits;
+}
+
+function launchDistributionPush(trackId) {
+  const track = state.catalog.tracks.find(t => t.id === trackId);
+  if (!track) return;
+  if (track.distributionWeeks > 0) return showToast('This track already has an active distribution push.');
+  if (state.artist.cash < DISTRIBUTION_PUSH_COST) return showToast(`Need ${fmtMoney(DISTRIBUTION_PUSH_COST)} for the distribution push.`);
+  state.artist.cash -= DISTRIBUTION_PUSH_COST;
+  track.distributionWeeks = DISTRIBUTION_PUSH_WEEKS;
+  addCareerLog('Distribution Push Started', `"${track.title}" received a ${DISTRIBUTION_PUSH_WEEKS}-week digital distribution campaign.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`Distribution push started for "${track.title}".`);
+}
+
 function postSocial(platform) {
   if (state.industry.socialCooldowns[platform] >= state.meta.week) return showToast(`Already posted on ${platform} this week.`);
   if (state.catalog.tracks.length === 0 && !state.industry.activeTour) return showToast('Release a song or start a Tour Pre-Sale first!');
@@ -2148,6 +2293,27 @@ function postSocial(platform) {
     hype = 8;
     const tourNote = tour ? ` + dropped ${tour.stage === 'presale' ? 'Pre-Sale' : 'Tour'} ticket links in bio!` : '';
     pushFeed('@PopCrave', 'Pop Crave', `📸 ${state.artist.name} shared era visuals on Instagram${tourNote}`, fans * 1.4);
+  } else if (platform === 'discord') {
+    const newMembers = Math.max(1, Math.round(15 + state.artist.fans * 0.012 * cFactor));
+    state.industry.community.discordMembers += newMembers;
+    fans = Math.round(newMembers * 0.3);
+    hype = 8;
+    pushFeed('@Discord', 'Fan Community', `💬 ${state.artist.name} checked in with ${fmtCompact(newMembers)} community members.`, newMembers * 3);
+  } else if (platform === 'patreon') {
+    const newMembers = Math.max(1, Math.round(2 + state.artist.fans * 0.002 * cFactor));
+    state.industry.community.patreonMembers += newMembers;
+    fans = Math.round(newMembers * 0.2);
+    hype = 5;
+    pushFeed('@Patreon', 'Creator Memberships', `⭐ ${fmtCompact(newMembers)} new supporters joined ${state.artist.name}'s membership.`, newMembers * 8);
+  } else if (platform === 'twitch') {
+    state.industry.community.twitchStreams += 1;
+    const viewers = Math.round((state.artist.fans * 0.025 + 80) * cFactor);
+    fans = Math.round(viewers * 0.12);
+    hype = 10;
+    const streamPayout = Math.round(viewers * 0.08);
+    state.artist.cash += streamPayout;
+    weekAcc.streamRev += streamPayout;
+    pushFeed('@TwitchMusic', 'Twitch Music', `🔴 ${state.artist.name} went live for ${fmtCompact(viewers)} viewers.`, viewers * 2);
   } else {
     vis = Math.round(20 * cFactor);
     fans = Math.round(480 + state.artist.fans * 0.02);
@@ -2160,7 +2326,7 @@ function postSocial(platform) {
   state.artist.fans += fans;
   state.artist.hype = clamp(state.artist.hype + hype, 0, 100);
   saveCurrentSlot(); renderAll();
-  showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `Posted on ${platform}! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
+  showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `${platform} update posted! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
 }
 
 function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = null) {
@@ -2739,6 +2905,7 @@ function openChartBreakdown(index) {
     ${isAlbum ? `
       <div class="grid-2" style="gap:10px; margin-bottom:16px;">
         <div class="list-row"><span>Weekly Units</span><strong class="mono">${fmtInt(r.units || 0)}</strong></div>
+        ${r.isPlayer ? `<div class="list-row"><span>Physical Sales</span><strong class="mono">${fmtInt(r.physicalSales || 0)}</strong></div>` : ''}
         <div class="list-row"><span>Chart</span><strong class="mono">Billboard 200</strong></div>
       </div>
     ` : `
@@ -2760,10 +2927,18 @@ function openChartBreakdown(index) {
 const APPS_LIST = [
   { id: 'spotify', name: 'Spotify', cat: 'Streaming', icon: '🎧', bg: '#1db954', fg: '#04140a' },
   { id: 'apple_music', name: 'Apple Music', cat: 'Streaming', icon: '', bg: 'linear-gradient(135deg,#fc3c44,#fa243c)', fg: '#ffffff' },
+  { id: 'tidal', name: 'Tidal', cat: 'Streaming', icon: '◆', bg: '#111827', fg: '#ffffff' },
+  { id: 'deezer', name: 'Deezer', cat: 'Streaming', icon: '▥', bg: '#312e81', fg: '#ffffff' },
+  { id: 'soundcloud', name: 'SoundCloud', cat: 'Streaming', icon: '☁️', bg: '#f97316', fg: '#ffffff' },
   { id: 'youtube', name: 'YouTube', cat: 'Streaming', icon: '▶️', bg: '#ff0000', fg: '#ffffff' },
   { id: 'tiktok', name: 'TikTok', cat: 'Social', icon: '🎵', bg: '#111827', fg: '#22d3ee' },
   { id: 'instagram', name: 'Instagram', cat: 'Social', icon: '📸', bg: 'linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6)', fg: '#ffffff' },
   { id: 'twitter', name: 'X (Twitter)', cat: 'Social', icon: '𝕏', bg: '#09090b', fg: '#ffffff' },
+  { id: 'discord', name: 'Discord', cat: 'Social', icon: '💬', bg: '#5865f2', fg: '#ffffff' },
+  { id: 'patreon', name: 'Patreon', cat: 'Social', icon: '⭐', bg: '#ff424d', fg: '#ffffff' },
+  { id: 'twitch', name: 'Twitch', cat: 'Social', icon: '🔴', bg: '#9146ff', fg: '#ffffff' },
+  { id: 'distribution', name: 'Distribution', cat: 'Career', icon: '📡', bg: '#0f766e', fg: '#ffffff' },
+  { id: 'merch_store', name: 'Merch Store', cat: 'Career', icon: '🛍️', bg: '#e6b85c', fg: '#09090d' },
   { id: 'touring', name: 'Ticketmaster', cat: 'Career', icon: '🎟️', bg: '#026cdf', fg: '#ffffff' },
   { id: 'labels', name: 'Labels', cat: 'Career', icon: '🏛️', bg: '#3b82f6', fg: '#ffffff' },
   { id: 'ceo_label', name: 'CEO Label', cat: 'Career', icon: '👑', bg: '#e6b85c', fg: '#09090d' },
@@ -2800,7 +2975,58 @@ function renderSingleApp(id) {
   const tour = state.industry.activeTour;
   let inner = '';
 
-  if (id === 'spotify') {
+  if (['tidal', 'deezer', 'soundcloud'].includes(id)) {
+    const platformTracks = [...topTracks].sort((x, y) => (y.platforms[id] || 0) - (x.platforms[id] || 0));
+    inner = `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><div><h3>${app.name} Artist Dashboard</h3><span class="muted">${esc(a.name)} · ${esc(a.genre)}</span></div><span class="badge badge-green">DIGITAL DISTRIBUTION</span></div>
+        <p class="muted">Streams are simulated across all enabled platforms and contribute to your overall streaming performance.</p>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>Top Songs</h3><span class="muted">${fmtCompact(platformTracks.reduce((sum, t) => sum + (t.platforms[id] || 0), 0))} total plays</span></div>
+        <div class="list-stack">${platformTracks.length === 0 ? `<p class="muted">Release music to start building plays.</p>` : platformTracks.map((t, i) => `
+          <div class="list-row"><div><strong>${i + 1}. ${esc(t.title)}</strong><div class="muted" style="font-size:0.76rem;">${esc(t.albumTitle || 'Single')} · ${fmtCompact(t.totalStreams)} all-platform streams</div></div><strong class="mono">${fmtCompact(t.platforms[id] || 0)} plays</strong></div>
+        `).join('')}</div>
+      </div>
+    `;
+  } else if (id === 'distribution') {
+    inner = `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-hd"><h3>Digital Distribution & Promotion</h3><span class="badge badge-blue">4-WEEK CAMPAIGN</span></div>
+        <p class="muted">Pay ${fmtMoney(DISTRIBUTION_PUSH_COST)} to boost one track's streaming discovery by 15% for four chart weeks. This affects streams across platforms, not radio audience.</p>
+      </div>
+      <div class="card"><div class="card-hd"><h3>Choose a Track</h3></div><div class="list-stack">
+        ${state.catalog.tracks.length === 0 ? `<p class="muted">Release a track before starting a distribution campaign.</p>` : state.catalog.tracks.map(t => `
+          <div class="list-row"><div><strong>${esc(t.title)}</strong><div class="muted" style="font-size:0.76rem;">${esc(t.albumTitle || 'Single')} · ${t.distributionWeeks > 0 ? `${t.distributionWeeks} chart weeks remaining` : 'No active campaign'}</div></div>
+            <button class="btn btn-sm" ${t.distributionWeeks > 0 || a.cash < DISTRIBUTION_PUSH_COST ? 'disabled' : ''} onclick="launchDistributionPush('${t.id}')">${t.distributionWeeks > 0 ? 'Campaign Active' : `Launch (${fmtMoney(DISTRIBUTION_PUSH_COST)})`}</button></div>
+        `).join('')}
+      </div></div>
+    `;
+  } else if (id === 'merch_store') {
+    const store = state.industry.merchStore;
+    const productRow = (product, album) => {
+      const key = getMerchProductKey(album?.id || null, product.id);
+      const item = store.products[key];
+      return `<div class="list-row" style="gap:12px; flex-wrap:wrap;">
+        <div style="min-width:150px; flex:1;"><strong>${product.name}</strong>${album ? `<div class="muted" style="font-size:0.76rem;">${esc(album.title)}</div>` : `<div class="muted" style="font-size:0.76rem;">Artist merchandise · not chart eligible</div>`}
+          ${item ? `<div class="muted mono" style="font-size:0.72rem;">${fmtInt(item.unitsSold || 0)} sold · ${fmtMoney(item.netProfit || 0)} net profit</div>` : ''}
+        </div>
+        ${item ? `<input aria-label="${product.name} price" type="number" min="${product.unitCost + 1}" max="500" step="1" value="${item.price}" style="max-width:110px;" onchange="setMerchProductPrice('${key}', this.value)" />` : ''}
+        <button class="btn ${item ? 'btn-ghost' : 'btn-sm'}" onclick="toggleMerchProduct('${album?.id || ''}','${product.id}')">${item ? 'Remove' : `Add to Store · ${fmtMoney(product.basePrice)}`}</button>
+      </div>`;
+    };
+    inner = `
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="kpi"><div class="lbl">Last Week Sales</div><div class="val mono">${fmtMoney(store.lastWeekRevenue)}</div></div>
+        <div class="kpi"><div class="lbl">Last Week Units</div><div class="val mono">${fmtInt(store.lastWeekUnits)}</div></div>
+        <div class="kpi"><div class="lbl">Chart-Eligible Units</div><div class="val mono">${fmtInt(store.lastWeekChartUnits)}</div></div>
+        <div class="kpi"><div class="lbl">Lifetime Net Profit</div><div class="val mono">${fmtMoney(store.totalProfit)}</div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Artist Merchandise</h3><span class="muted">Can boost tour merchandise revenue</span></div><div class="list-stack">${MERCH_PRODUCTS.filter(p => !p.chartEligible).map(p => productRow(p, null)).join('')}</div></div>
+      ${state.catalog.albums.map(album => `<div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>${esc(album.title)} Physical Editions</h3><span class="muted">${fmtInt(album.totalPhysicalSales || 0)} chart units sold</span></div><div class="list-stack">${MERCH_PRODUCTS.filter(p => p.chartEligible).map(p => productRow(p, album)).join('')}</div></div>`).join('')}
+      ${state.catalog.albums.length === 0 ? `<div class="card"><p class="muted">Release an album to sell CDs, vinyl, and cassettes as Billboard 200-eligible physical sales.</p></div>` : ''}
+    `;
+  } else if (id === 'spotify') {
     const latest = state.catalog.tracks[0];
     const artistRank = state.industry.artist100.find(e => e.isPlayer)?.position;
     const discoItems = spDiscoFilter === 'albums'
@@ -3101,14 +3327,24 @@ function renderSingleApp(id) {
         </div>
       </div>
     `;
-  } else if (id === 'tiktok' || id === 'instagram' || id === 'twitter') {
+  } else if (['tiktok', 'instagram', 'twitter', 'discord', 'patreon', 'twitch'].includes(id)) {
     const cooled = state.industry.socialCooldowns[id] >= state.meta.week;
+    const community = state.industry.community;
+    const communityStat = id === 'discord'
+      ? `<div class="kpi"><div class="lbl">Community Members</div><div class="val mono">${fmtCompact(community.discordMembers)}</div></div>`
+      : id === 'patreon'
+        ? `<div class="kpi"><div class="lbl">Paid Members</div><div class="val mono">${fmtCompact(community.patreonMembers)}</div><div class="sub">${fmtMoney(community.patreonMembers * 5)} weekly estimate</div></div>`
+        : id === 'twitch'
+          ? `<div class="kpi"><div class="lbl">Live Streams</div><div class="val mono">${community.twitchStreams}</div></div>`
+          : '';
+    const action = id === 'twitch' ? 'Go Live' : id === 'discord' ? 'Post Community Update' : id === 'patreon' ? 'Post Member Update' : `Publish ${app.name} Post`;
     inner = `
       <div class="card" style="margin-bottom:16px;">
         <div class="card-hd"><h3>${app.name} Promo Studio</h3><span class="badge">${cooled ? 'Posted This Week' : 'Ready'}</span></div>
         <p class="muted" style="margin-bottom:14px;">Boosts song visibility on charts${tour ? ` AND drives ticket sales for "${esc(tour.name)}"!` : '.'}</p>
-        <button class="btn" ${cooled ? 'disabled' : ''} onclick="postSocial('${id}')">Publish ${app.name} Post (8% Energy)</button>
+        <button class="btn" ${cooled ? 'disabled' : ''} onclick="postSocial('${id}')">${action} (8% Energy)</button>
       </div>
+      ${communityStat ? `<div class="grid-3" style="margin-bottom:16px;">${communityStat}</div>` : ''}
       ${id === 'tiktok' && state.industry.tiktokClips.length ? `
         <div class="card" style="margin-bottom:16px;">
           <div class="card-hd"><h3>Your TikTok Clips</h3></div>
@@ -3305,7 +3541,7 @@ function renderProfile() {
       const showTix = preForShow + genTix;
       wTix += genTix;
       wTicketRev += genTix * tour.ticketPrice;
-      wMerchRev += showTix * tour.merchPerTicket;
+      wMerchRev += showTix * (tour.merchPerTicket + getTourMerchPerTicketBonus());
     }
 
     const wGross = Math.round(wTicketRev + wMerchRev);
