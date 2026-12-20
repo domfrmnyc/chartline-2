@@ -500,9 +500,16 @@ const TOUR_TIERS = [
 ];
 
 const RADIO_TIERS = [
-  { id: 'regional', name: 'Regional Promo', cost: 8000, weeks: 4, audience: 120000 },
-  { id: 'national', name: 'National Radio Push', cost: 25000, weeks: 6, audience: 650000 },
-  { id: 'top40', name: 'Top 40 Impact', cost: 65000, weeks: 8, audience: 1800000 }
+  { id: 'regional', name: 'Regional Promo', cost: 8000, weeks: 4, maxAudience: 120000 },
+  { id: 'national', name: 'National Radio Push', cost: 25000, weeks: 6, maxAudience: 650000 },
+  { id: 'top40', name: 'Top 40 Impact', cost: 65000, weeks: 8, maxAudience: 1800000 }
+];
+
+const RADIO_FORMATS = [
+  { id: 'pop', name: 'Pop / Top 40', genres: ['Pop', 'K-Pop'], adjacent: ['Latin', 'R&B'] },
+  { id: 'rhythmic', name: 'Rhythmic', genres: ['Hip-Hop/Rap', 'R&B', 'Latin'], adjacent: ['Pop', 'K-Pop'] },
+  { id: 'alternative', name: 'Alternative', genres: ['Indie/Alt'], adjacent: ['Pop', 'R&B'] },
+  { id: 'country', name: 'Country', genres: ['Country'], adjacent: ['Indie/Alt'] }
 ];
 
 const LABELS = [
@@ -518,76 +525,61 @@ const LABELS = [
 ];
 
 const NPC_SEED_TRACKS = [
-  ['Mirage Avenue', 'Kairo', 4200], ['Birds Of A Feather', 'Vespera', 3850],
-  ['Luther', 'Dante V & Sora', 3500], ['Midnight Highway', 'Sable', 3180],
-  ['Glass Halo', 'Elena Cruz', 2840], ['Chrome Hearts', 'Lil Mirage', 2520],
-  ['Electric Tide', 'Mila Ray', 2240], ['Velvet Static', 'Tate Lennox', 1980],
-  ['Paper Crown', 'Zaynora', 1760], ['Fuego Lento', 'Mateo Sol', 1550],
-  ['Daydreamer', 'Nora Park', 1360], ['Gold Dust', 'Jett Mercer', 1190],
-  ['Summer Echo', 'Chloe & Jax', 1020], ['Silk & Tears', 'Aurelia', 880],
-  ['100 MPH', 'Rico Blaze', 760], ['Orbiting You', 'The Hollows', 650],
-  ['Afterhours', 'Sienna Blu', 540], ['Runaway Train', 'Koda', 440],
-  ['Cold Coffee', 'Lyric', 350], ['Starlight Blur', 'Vex', 280],
-  ['Diamond Rain', 'Arielle', 220], ['No Mercy', 'Cobra', 175],
-  ['Sunlit Fever', 'Luna V', 140], ['Quiet Storm', 'Julian Vance', 115]
+  ['Blinding Lights', 'The Weeknd', 4200], ['Birds of a Feather', 'Billie Eilish', 3850],
+  ['Espresso', 'Sabrina Carpenter', 3500], ['A Bar Song (Tipsy)', 'Shaboozey', 3180],
+  ['Die with a Smile', 'Lady Gaga & Bruno Mars', 2840], ['Please Please Please', 'Sabrina Carpenter', 2520],
+  ['Not Like Us', 'Kendrick Lamar', 2240], ['I Had Some Help', 'Post Malone feat. Morgan Wallen', 1980],
+  ['Beautiful Things', 'Benson Boone', 1760], ['Lose Control', 'Teddy Swims', 1550],
+  ['Too Sweet', 'Hozier', 1360], ['Good Luck, Babe!', 'Chappell Roan', 1190],
+  ["Texas Hold 'Em", 'Beyoncé', 1020], ['Cruel Summer', 'Taylor Swift', 880],
+  ['Last Night', 'Morgan Wallen', 760], ['Flowers', 'Miley Cyrus', 650],
+  ['Snooze', 'SZA', 540], ['Kill Bill', 'SZA', 440],
+  ['Water', 'Tyla', 350], ['Levitating', 'Dua Lipa', 280],
+  ['As It Was', 'Harry Styles', 220], ['Starboy', 'The Weeknd feat. Daft Punk', 175],
+  ['Anti-Hero', 'Taylor Swift', 140], ['Shape of You', 'Ed Sheeran', 115],
+  ['HUMBLE.', 'Kendrick Lamar', 105], ['One Dance', 'Drake feat. Wizkid & Kyla', 95],
+  ['Uptown Funk', 'Mark Ronson feat. Bruno Mars', 85], ["Don't Start Now", 'Dua Lipa', 75],
+  ['Old Town Road', 'Lil Nas X feat. Billy Ray Cyrus', 65], ['Sunflower', 'Post Malone & Swae Lee', 58],
+  ['WAP', 'Cardi B feat. Megan Thee Stallion', 52], ['Save Your Tears', 'The Weeknd', 46],
+  ['Shallow', 'Lady Gaga & Bradley Cooper', 40], ['Luther', 'Kendrick Lamar & SZA', 35],
+  ['All I Want for Christmas Is You', 'Mariah Carey', 30]
 ];
 
 const NPC_SEED_ALBUMS = [
-  ['CELESTIAL (Deluxe)', 'Vespera', 148000], ['NIGHTSHIFT', 'Kairo', 106000],
-  ['NO MERCY', 'Lil Mirage', 79000], ['SOLARIS', 'Elena Cruz', 58000],
-  ['MONARCH', 'Tate Lennox', 41000], ['STARLIGHT EP', 'Nora Park', 26000],
-  ['VELVET ECHOES', 'Sable', 19500]
+  ['The Tortured Poets Department', 'Taylor Swift', 148000], ['One Thing at a Time', 'Morgan Wallen', 106000],
+  ['SOS', 'SZA', 79000], ['Midnights', 'Taylor Swift', 58000],
+  ['Cowboy Carter', 'Beyoncé', 41000], ['The Rise and Fall of a Midwest Princess', 'Chappell Roan', 26000],
+  ["Short n' Sweet", 'Sabrina Carpenter', 19500], ['Hit Me Hard and Soft', 'Billie Eilish', 17000],
+  ['GNX', 'Kendrick Lamar', 15500], ['After Hours', 'The Weeknd', 14000],
+  ['Un Verano Sin Ti', 'Bad Bunny', 12500], ['Utopia', 'Travis Scott', 11000],
+  ["Harry's House", 'Harry Styles', 9800], ['GUTS', 'Olivia Rodrigo', 8600],
+  ["Hollywood's Bleeding", 'Post Malone', 7600], ['25', 'Adele', 6800],
+  ['Dangerous: The Double Album', 'Morgan Wallen', 6000], ["1989 (Taylor's Version)", 'Taylor Swift', 5300],
+  ['The Fame Monster', 'Lady Gaga', 4700], ['÷', 'Ed Sheeran', 4200]
 ];
 
 const COVER_COLORS = ['#7c5cff', '#e6b85c', '#ec4899', '#10b981', '#3b82f6', '#ef4444', '#06b6d4', '#f97316'];
 
-const NPC_FIRST = ['Aria','Damon','Lyra','Jaden','Camila','Devon','Tessa','Malik','Sloane','Roman','Cleo','Zeke','Freya','Noel'];
-const NPC_LAST = ['Monroe','Vega','Cole','Sinclair','Brooks','Kerr','Reyes'];
-const NPC_SONG_A = ['Neon','Silver','Velvet','Broken','Wild','Golden','Fading','Quiet','Electric','Crimson','Shadow','Lost','Bitter','Midnight','Glass','Frozen'];
-const NPC_SONG_B = ['Echoes','Roses','Traffic','Promises','Fever','Skies','Waves','Signals','Hearts','Lights','Memories','Dreams','Silence','Drive'];
-const NPC_ALB_A = ['AFTERGLOW','ECLIPSE','MIRAGE','STATIC','HEAVEN','NOIR','GOLDEN','ECHO','DRIFT','VELVET','PHANTOM','SOLSTICE','PULSE','PRISM','EMBER','CANYON'];
-const NPC_ALB_B = ['NIGHTS','VOL. II','SESSIONS','DIARY','CITY','TAPES','HOURS','EDITION','CHAPTER','CLUB','RADIO','FEVER','MEMORIES','BLVD'];
-
-function buildNpcArtistPool() {
-  const seed = [...new Set(NPC_SEED_TRACKS.map(t => t[1]))];
-  const extra = [];
-  NPC_FIRST.forEach(f => NPC_LAST.forEach(l => extra.push(`${f} ${l}`)));
-  return [...seed, ...extra];
-}
-
 function ensureFullNpcCharts(s) {
-  s.industry.npcTracks ||= [];
-  s.industry.npcAlbums ||= [];
-  const artists = buildNpcArtistPool();
-
-  let ti = s.industry.npcTracks.length;
-  while (ti < 205) {
-    const a = NPC_SONG_A[ti % NPC_SONG_A.length];
-    const b = NPC_SONG_B[Math.floor(ti / NPC_SONG_A.length) % NPC_SONG_B.length];
-    const pts = ti < 100
-      ? Math.max(38, Math.round(115 * Math.pow(0.985, Math.max(0, ti - 23))))
-      : Math.max(8, Math.round(36 * Math.pow(0.986, ti - 99)));
-    const streams = Math.round(pts * (1350 + (ti % 7) * 90));
-    s.industry.npcTracks.push({
-      id: 'npc_' + ti, title: `${a} ${b}`, artist: artists[ti % artists.length],
-      pts, trend: rand(0.97, 1.03), lastWeek: ti + 1, peak: ti + 1,
-      gLastWeek: ti + 1, gPeak: ti + 1, woc: Math.floor(rand(1, 22)),
-      streams, ytdStreams: streams * Math.floor(rand(3, 12)),
-      sales: Math.round(pts * 0.22), radio: Math.round(pts * 0.18), mv: Math.round(pts * 0.11)
+  if (s.industry.npcRosterVersion !== 2) {
+    s.industry.npcTracks = NPC_SEED_TRACKS.map((t, i) => {
+      const streams = t[2] * 1400;
+      return {
+        id: 'npc_' + i, title: t[0], artist: t[1], pts: t[2], trend: rand(0.95, 1.03),
+        lastWeek: i + 1, peak: i + 1, gLastWeek: i + 1, gPeak: i + 1,
+        woc: Math.floor(rand(2, 16)), streams, ytdStreams: streams,
+        sales: Math.round(t[2] * 0.2), radio: Math.round(t[2] * 0.18), mv: Math.round(t[2] * 0.12)
+      };
     });
-    ti++;
-  }
-
-  let ai = s.industry.npcAlbums.length;
-  while (ai < 205) {
-    const a = NPC_ALB_A[ai % NPC_ALB_A.length];
-    const b = NPC_ALB_B[Math.floor(ai / NPC_ALB_A.length) % NPC_ALB_B.length];
-    const units = Math.max(1800, Math.round(19000 * Math.pow(0.988, Math.max(0, ai - 6))));
-    s.industry.npcAlbums.push({
-      id: 'npca_' + ai, title: `${a} ${b}`, artist: artists[ai % artists.length],
-      units, lastWeek: ai + 1, peak: ai + 1, woc: Math.floor(rand(1, 28))
-    });
-    ai++;
+    s.industry.npcAlbums = NPC_SEED_ALBUMS.map((a, i) => ({
+      id: 'npca_' + i, title: a[0], artist: a[1], units: a[2],
+      lastWeek: i + 1, peak: i + 1, woc: Math.floor(rand(2, 12))
+    }));
+    s.industry.npcRosterVersion = 2;
+    s.industry.hot100 = [];
+    s.industry.bb200 = [];
+    s.industry.global200 = [];
+    s.industry.artist100 = [];
   }
 }
 
@@ -640,6 +632,7 @@ function migrateState(s) {
     t.certs ||= [];
     t.duration ||= 195;
     t.platforms ||= { spotify: 0, youtube: 0, apple: 0, asia: 0 };
+    t.genre ||= s.artist.genre || 'Pop';
     t.woc ||= 0;
     t.peakHot100 ||= null;
     t.lastWeekHot100 ||= null;
@@ -663,18 +656,35 @@ function migrateState(s) {
     if (a.contractSplit === undefined) a.contractSplit = a.ownsMasters ? 100 : (s.industry.labelContract ? s.industry.labelContract.split : 65);
   });
   s.industry.radioCampaigns.forEach(c => {
-    if (c.targetType !== 'album') return;
-    const album = s.catalog.albums.find(a => a.id === c.targetId);
-    const leadTrack = (s.catalog.tracks || []).find(t => t.albumId === c.targetId);
-    if (!album || !leadTrack) {
-      c.remainingWeeks = 0;
-      return;
+    if (c.radioModelVersion !== 2) {
+      if (c.targetType === 'album') {
+        const album = s.catalog.albums.find(a => a.id === c.targetId);
+        const leadTrack = (s.catalog.tracks || []).find(t => t.albumId === c.targetId);
+        if (!album || !leadTrack) {
+          c.remainingWeeks = 0;
+          c.radioModelVersion = 2;
+          return;
+        } else {
+          c.targetType = 'track';
+          c.targetId = leadTrack.id;
+          c.parentAlbumId = album.id;
+          c.title = leadTrack.title;
+        }
+      }
+      c.totalWeeks = Math.max(1, c.totalWeeks || c.remainingWeeks || 4);
+      c.weeksActive = Math.max(0, c.totalWeeks - (c.remainingWeeks || 0));
+      c.maxAudience ||= c.audience || 0;
+      c.formatId ||= getRecommendedRadioFormat(s.catalog.tracks.find(t => t.id === c.targetId)?.genre || s.artist.genre);
+      c.formatName ||= RADIO_FORMATS.find(f => f.id === c.formatId)?.name || RADIO_FORMATS[0].name;
+      c.formatFit ||= 1;
+      c.labelMultiplier ||= 1;
+      c.spins ||= Math.round((c.audience || 0) / 2500);
+      c.phase ||= 'At peak';
+      c.remainingWeeks = Math.max(0, c.totalWeeks + 3 - c.weeksActive);
+      c.radioModelVersion = 2;
     }
-    c.targetType = 'track';
-    c.targetId = leadTrack.id;
-    c.parentAlbumId = album.id;
-    c.title = leadTrack.title;
   });
+  s.industry.radioCampaigns = s.industry.radioCampaigns.filter(c => c.remainingWeeks > 0);
   ensureFullNpcCharts(s);
   return s;
 }
@@ -715,6 +725,56 @@ function fmtCompact(n) {
   if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
   if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
   return String(Math.round(v));
+}
+
+function getRadioFormatFit(genre, formatId) {
+  const format = RADIO_FORMATS.find(f => f.id === formatId);
+  if (!format) return 0.4;
+  if (format.genres.includes(genre)) return 1;
+  if (format.adjacent.includes(genre)) return 0.7;
+  return 0.35;
+}
+
+function getRecommendedRadioFormat(genre) {
+  return RADIO_FORMATS.find(f => f.genres.includes(genre))?.id ||
+    RADIO_FORMATS.find(f => f.adjacent.includes(genre))?.id || RADIO_FORMATS[0].id;
+}
+
+function getRadioLabelMultiplier() {
+  const tierBoost = {
+    'Indie': 1.12,
+    'Mid-Major': 1.28,
+    'Big 3 Major': 1.5,
+    'K-Pop Major': 1.45
+  };
+  const contractBoost = tierBoost[state.industry.labelContract?.tier] || 1;
+  const owned = state.industry.ownedLabel;
+  const ownedBoost = owned
+    ? clamp(1 + ((owned.marketingBudget || 0) + (owned.playlistBudget || 0)) / 500000, 1, 1.3)
+    : 1;
+  return Math.max(contractBoost, ownedBoost);
+}
+
+function advanceRadioCampaigns() {
+  const fadeFactors = [0.65, 0.4, 0.2];
+  state.industry.radioCampaigns = (state.industry.radioCampaigns || []).map(c => {
+    c.weeksActive = (c.weeksActive || 0) + 1;
+    const activeWeeks = Math.max(1, c.totalWeeks || 4);
+    if (c.weeksActive <= activeWeeks) {
+      const ramp = [0.35, 0.65, 0.85, 1];
+      c.phase = c.weeksActive < Math.min(4, activeWeeks) ? 'Ramping up' : 'At peak';
+      c.audience = Math.round(c.maxAudience * c.formatFit * c.labelMultiplier *
+        (ramp[c.weeksActive - 1] || 1));
+    } else {
+      const fadeWeek = c.weeksActive - activeWeeks;
+      c.phase = 'Fading';
+      c.audience = Math.round(c.maxAudience * c.formatFit * c.labelMultiplier *
+        (fadeFactors[fadeWeek - 1] || 0));
+    }
+    c.spins = Math.round(c.audience / 2500);
+    c.remainingWeeks = Math.max(0, activeWeeks + fadeFactors.length - c.weeksActive + 1);
+    return c;
+  }).filter(c => c.remainingWeeks > 0 && c.audience > 0);
 }
 
 function getHot100TrackMetrics(track) {
@@ -956,7 +1016,7 @@ function openNewCareerModal(slotIdx) {
     <div class="grid-2" style="gap:12px; margin-bottom:12px;">
       <div>
         <label>Primary Genre</label>
-        <select id="ncGenre"><option>Pop</option><option>Hip-Hop/Rap</option><option>R&B</option><option>Indie/Alt</option><option>Latin</option><option>K-Pop</option></select>
+        <select id="ncGenre"><option>Pop</option><option>Hip-Hop/Rap</option><option>R&B</option><option>Indie/Alt</option><option>Latin</option><option>K-Pop</option><option>Country</option></select>
       </div>
       <div><label>Starting Year</label><input id="ncYear" type="number" min="2005" max="2030" value="2027" /></div>
     </div>
@@ -1040,6 +1100,7 @@ function createCareer(slotIdx) {
         id: 'npca_' + i, title: a[0], artist: a[1], units: a[2],
         lastWeek: i + 1, peak: i + 1, woc: Math.floor(rand(2, 12))
       })),
+      npcRosterVersion: 2,
       hot100: [], bb200: [], global200: [], artist100: []
     }
   };
@@ -1065,7 +1126,10 @@ function loadSlot(idx) {
   chartSubTab = 'official'; chartBoard = 'hot100'; catalogFilter = 'all'; appsFilter = 'all'; spDiscoFilter = 'all';
   playingTrackId = null;
   resetWeekAcc();
-  if (state.industry.hot100.length < 100 || state.industry.bb200.length < 200 || state.industry.global200.length < 200 || state.industry.artist100.length < 100) {
+  if (state.industry.hot100.length < Math.min(100, state.industry.npcTracks.length) ||
+      state.industry.bb200.length < Math.min(200, state.industry.npcAlbums.length) ||
+      state.industry.global200.length < Math.min(200, state.industry.npcTracks.length) ||
+      state.industry.artist100.length === 0) {
     computeAllCharts(true);
   }
   enterShell();
@@ -1452,6 +1516,7 @@ function closeTrackingWeek(d) {
     state.artist.regions[reg] = clamp(Math.round(state.artist.regions[reg] + popDelta * rand(0.6, 1.2)), 1, 100);
   });
 
+  advanceRadioCampaigns();
   computeAllCharts(false);
 
   const topSongs = [...state.catalog.tracks]
@@ -1495,10 +1560,6 @@ function closeTrackingWeek(d) {
   };
 
   state.industry.lastWeeklyRecap = recap;
-
-  state.industry.radioCampaigns = (state.industry.radioCampaigns || [])
-    .map(c => ({ ...c, remainingWeeks: c.remainingWeeks - 1 }))
-    .filter(c => c.remainingWeeks > 0);
 
   state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; });
   state.industry.videos.forEach(v => { v.weekViews = 0; });
@@ -1926,7 +1987,7 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
     state.catalog.tracks.unshift({
       id: t.id, title: t.title, type: format === 'Single' ? 'Single' : 'Album Track',
       albumId, albumTitle: format === 'Album' ? title : null,
-      eraName, coverUrl: coverUrl || t.coverUrl || '', coverColor: t.coverColor, quality: t.quality, duration: t.duration || 195,
+      eraName, coverUrl: coverUrl || t.coverUrl || '', coverColor: t.coverColor, quality: t.quality, genre: t.genre || state.artist.genre, duration: t.duration || 195,
       releaseDate: state.meta.date, releaseWeek: state.meta.week,
       ownsMasters, releasedUnder, contractSplit, mastersSold: false,
       todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
@@ -2102,12 +2163,14 @@ function postSocial(platform) {
   showToast(viral ? `🔥 TIKTOK VIRAL! Visibility & Tour demand surged!` : `Posted on ${platform}! +${fmtCompact(fans)} fans${tour ? ' & Tour Pre-Sale boosted' : ''}.`);
 }
 
-function startRadioCampaign(trackId, tierId, parentAlbumId = null) {
+function startRadioCampaign(trackId, tierId, parentAlbumId = null, formatId = null) {
   const tier = RADIO_TIERS.find(t => t.id === tierId);
   if (!tier) return;
 
   const track = state.catalog.tracks.find(t => t.id === trackId);
   if (!track || (parentAlbumId && track.albumId !== parentAlbumId)) return;
+  const format = RADIO_FORMATS.find(f => f.id === formatId);
+  if (!format) return showToast('Choose a radio format.');
   const title = track.title;
 
   if ((state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 &&
@@ -2117,16 +2180,33 @@ function startRadioCampaign(trackId, tierId, parentAlbumId = null) {
 
   state.artist.cash -= tier.cost;
   state.industry.radioCampaigns ||= [];
+  const labelMultiplier = getRadioLabelMultiplier();
+  const formatFit = getRadioFormatFit(track.genre || state.artist.genre, format.id);
   state.industry.radioCampaigns.push({
     id: 'radio_' + Date.now(), targetType: 'track', targetId: trackId, parentAlbumId, title,
-    tierId: tier.id, tierName: tier.name, cost: tier.cost,
-    audience: tier.audience, remainingWeeks: tier.weeks, totalWeeks: tier.weeks
+    tierId: tier.id, tierName: tier.name, formatId: format.id, formatName: format.name,
+    formatFit, labelMultiplier, maxAudience: tier.maxAudience,
+    audience: 0, spins: 0, phase: 'Scheduled', weeksActive: 0,
+    cost: tier.cost, remainingWeeks: tier.weeks + 3, totalWeeks: tier.weeks,
+    radioModelVersion: 2
   });
-  state.artist.hype = clamp(state.artist.hype + Math.round(tier.audience / 180000), 0, 100);
-  addCareerLog(`Radio: ${title}`, `${tier.name} started for ${tier.weeks} weeks (${fmtCompact(tier.audience)} weekly audience).`);
-  pushFeed('@RadioPush', 'Radio Promo', `📻 ${tier.name.toUpperCase()}: "${title}" by ${state.artist.name} enters rotation.`, Math.round(tier.audience * 0.02));
+  state.artist.hype = clamp(state.artist.hype + Math.round(tier.maxAudience / 180000), 0, 100);
+  addCareerLog(`Radio: ${title}`, `${tier.name} on ${format.name} radio started for ${tier.weeks} weeks.`);
+  pushFeed('@RadioPush', 'Radio Promo', `📻 ${format.name.toUpperCase()} RADIO: "${title}" by ${state.artist.name} enters rotation.`, Math.round(tier.maxAudience * 0.02));
   saveCurrentSlot(); renderAll();
-  showToast(`${tier.name} started for "${title}".`);
+  showToast(`${tier.name} on ${format.name} radio started for "${title}".`);
+}
+
+function updateLeadRadioFormat(albumId) {
+  const trackId = document.getElementById(`radioLead_${albumId}`)?.value;
+  const track = state.catalog.tracks.find(t => t.id === trackId);
+  const select = document.getElementById(`radioFormat_album_${albumId}`);
+  if (!track || !select) return;
+  select.value = getRecommendedRadioFormat(track.genre || state.artist.genre);
+  [...select.options].forEach(option => {
+    const format = RADIO_FORMATS.find(f => f.id === option.value);
+    if (format) option.textContent = `${format.name} · ${Math.round(getRadioFormatFit(track.genre || state.artist.genre, format.id) * 100)}% fit`;
+  });
 }
 
 function triggerChartPromo(kind) {
@@ -2469,7 +2549,7 @@ function renderStudio() {
           <div style="margin-bottom:12px;"><label>Track Title</label><input id="trkTitleInput" placeholder="e.g., Midnight Neon" /></div>
         ` : `<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label><textarea id="batchInput" rows="4" placeholder="Midnight Neon - 3:18&#10;Velvet Sky - 2:54"></textarea></div>`}
         <div class="grid-3" style="margin-bottom:14px;">
-          <div><label>Genre</label><select onchange="studioState.genre=this.value">${['Pop','Hip-Hop/Rap','R&B','Indie/Alt','Latin','K-Pop'].map(g => `<option ${studioState.genre===g?'selected':''}>${g}</option>`).join('')}</select></div>
+          <div><label>Genre</label><select onchange="studioState.genre=this.value">${['Pop','Hip-Hop/Rap','R&B','Indie/Alt','Latin','K-Pop','Country'].map(g => `<option ${studioState.genre===g?'selected':''}>${g}</option>`).join('')}</select></div>
           <div><label>Theme</label><select onchange="studioState.theme=this.value">${['Standard','Love / Romance','Club Anthem','Heartbreak','Diss Track'].map(t => `<option ${studioState.theme===t?'selected':''}>${t}</option>`).join('')}</select></div>
           <div><label>Duration</label><div style="display:flex; gap:6px;"><input type="number" min="1" max="9" value="${studioState.mins}" onchange="studioState.mins=Number(this.value)" /><input type="number" min="0" max="59" value="${studioState.secs}" onchange="studioState.secs=Number(this.value)" /></div></div>
         </div>
@@ -2516,26 +2596,36 @@ function renderRadio() {
 
   const campaignCard = (type, id, title, subtitle, albumTracks = []) => {
     const active = activeFor(type, id);
-    const activeSubtitle = active && type === 'album' ? ` · Lead single: ${active.title}` : '';
+    const activeSubtitle = active
+      ? `${type === 'album' ? ` · Lead single: ${active.title}` : ''} · ${active.formatName} · ${active.phase}`
+      : '';
+    const leadTrack = type === 'album' ? albumTracks[0] : state.catalog.tracks.find(t => t.id === id);
+    const recommendedFormat = getRecommendedRadioFormat(leadTrack?.genre || state.artist.genre);
+    const formatSelectId = `radioFormat_${type}_${id}`;
     return `
       <div class="list-row">
         <div>
           <strong>${esc(title)}</strong>
-          <div class="muted" style="font-size:0.76rem;">${esc(subtitle)}${active ? `${activeSubtitle} · ${active.tierName} · ${active.remainingWeeks}/${active.totalWeeks} weeks left` : ''}</div>
+          <div class="muted" style="font-size:0.76rem;">${esc(subtitle)}${active ? `${activeSubtitle} · ${active.tierName} · ${active.remainingWeeks} weeks left` : ''}</div>
         </div>
         ${active ? `
-          <span class="badge badge-green">${fmtCompact(active.audience)} weekly audience</span>
+          <span class="badge badge-green">${fmtCompact(active.audience)} audience · ${fmtCompact(active.spins)} spins/wk</span>
         ` : `
           <div>
-            ${type === 'album' ? `<select id="radioLead_${id}" aria-label="Lead single for ${esc(title)}" style="margin-bottom:8px;" ${albumTracks.length ? '' : 'disabled'}>
+            <select id="${formatSelectId}" aria-label="Radio format for ${esc(title)}" style="margin-bottom:8px;">
+              ${RADIO_FORMATS.map(f => `<option value="${f.id}" ${f.id === recommendedFormat ? 'selected' : ''}>${esc(f.name)} · ${Math.round(getRadioFormatFit(leadTrack?.genre || state.artist.genre, f.id) * 100)}% fit</option>`).join('')}
+            </select>
+            ${type === 'album' ? `<select id="radioLead_${id}" aria-label="Lead single for ${esc(title)}" style="margin-bottom:8px;" onchange="updateLeadRadioFormat('${id}')" ${albumTracks.length ? '' : 'disabled'}>
               ${albumTracks.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}
             </select>` : ''}
             <div class="pill-tabs">
             ${RADIO_TIERS.map(tier => `
               <button class="btn btn-sm ${tier.id === 'top40' ? '' : 'btn-ghost'}"
-                onclick="${type === 'album' ? `startRadioCampaign(document.getElementById('radioLead_${id}').value,'${tier.id}','${id}')` : `startRadioCampaign('${id}','${tier.id}')`}"
+                onclick="${type === 'album'
+                  ? `startRadioCampaign(document.getElementById('radioLead_${id}').value,'${tier.id}','${id}',document.getElementById('${formatSelectId}').value)`
+                  : `startRadioCampaign('${id}','${tier.id}',null,document.getElementById('${formatSelectId}').value)`}"
                 ${state.artist.cash < tier.cost || (type === 'album' && !albumTracks.length) ? 'disabled' : ''}>
-                ${esc(tier.name)} · ${fmtMoney(tier.cost)}
+                ${esc(tier.name)} · ${fmtMoney(tier.cost)} · up to ${fmtCompact(tier.maxAudience)}
               </button>
             `).join('')}
             </div>
@@ -2551,9 +2641,9 @@ function renderRadio() {
         <div>
           <div class="badge badge-accent" style="margin-bottom:6px;">RADIO PROMOTION</div>
           <h2>Radio Servicing</h2>
-          <div class="muted" style="font-size:0.84rem;">Promote singles or albums to active radio stations. Campaign reach contributes to Hot 100 radio points.</div>
+          <div class="muted" style="font-size:0.84rem;">Choose a station format that fits the track. Radio reach ramps up, peaks, then fades; stronger label support increases campaign audience.</div>
         </div>
-        <div class="kpi" style="min-width:180px;"><div class="lbl">Active Reach</div><div class="val mono">${fmtCompact(campaigns.reduce((sum, c) => sum + c.audience, 0))}</div><div class="sub">weekly radio audience</div></div>
+        <div class="kpi" style="min-width:180px;"><div class="lbl">Active Reach</div><div class="val mono">${fmtCompact(campaigns.reduce((sum, c) => sum + c.audience, 0))}</div><div class="sub">weekly radio audience · Label ×${getRadioLabelMultiplier().toFixed(2)}</div></div>
       </div>
     </div>
 
@@ -2581,8 +2671,8 @@ function renderRadio() {
         <div class="list-stack">
           ${campaigns.map(c => `
             <div class="list-row">
-              <div><span class="badge ${c.parentAlbumId ? 'badge-accent' : 'badge-blue'}">${c.parentAlbumId ? 'ALBUM LEAD' : 'SINGLE'}</span> <strong style="margin-left:6px;">${esc(c.title)}</strong><div class="muted" style="font-size:0.76rem;margin-top:3px;">${esc(c.tierName)} · ${fmtCompact(c.audience)} weekly audience</div></div>
-              <strong class="mono">${c.remainingWeeks} weeks left</strong>
+              <div><span class="badge ${c.parentAlbumId ? 'badge-accent' : 'badge-blue'}">${c.parentAlbumId ? 'ALBUM LEAD' : 'SINGLE'}</span> <strong style="margin-left:6px;">${esc(c.title)}</strong><div class="muted" style="font-size:0.76rem;margin-top:3px;">${esc(c.formatName)} · ${c.phase} · ${fmtCompact(c.spins)} spins · ${fmtCompact(c.audience)} audience</div></div>
+              <strong class="mono">Label ×${Number(c.labelMultiplier || 1).toFixed(2)} · ${c.remainingWeeks} weeks left</strong>
             </div>
           `).join('')}
         </div>
