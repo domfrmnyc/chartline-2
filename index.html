@@ -1839,7 +1839,7 @@ function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters 
     state.catalog.tracks.unshift({
       id: t.id, title: t.title, type: format === 'Single' ? 'Single' : 'Album Track',
       albumId, albumTitle: format === 'Album' ? title : null,
-      eraName, coverUrl, coverColor: t.coverColor, quality: t.quality, duration: t.duration || 195,
+      eraName, coverUrl: coverUrl || t.coverUrl || '', coverColor: t.coverColor, quality: t.quality, duration: t.duration || 195,
       releaseDate: state.meta.date, releaseWeek: state.meta.week,
       ownsMasters, releasedUnder, contractSplit, mastersSold: false,
       todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
