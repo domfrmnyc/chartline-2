@@ -112,6 +112,36 @@ app.post('/api/stan/generate', rateLimit, async (req, res) => {
   }
 });
 
+// Optional longer-form reports for Creative Studio.
+app.post('/api/news/generate', rateLimit, async (req, res) => {
+  if (!API_KEY) return res.status(500).json({ error: 'Gemini is unavailable.' });
+  const facts = req.body?.facts;
+  if (!facts || !facts.artist) return res.status(400).json({ error: 'Missing career facts.' });
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(MODEL) + ':generateContent';
+  try {
+    const result = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: 'Write three short original fictional music-industry news articles for Chartline. Use only the supplied game facts. Do not invent events, quotes, statistics or real-world allegations. Use the supplied fictional outlet names. Return JSON only as {"articles":[{"outlet":"...","headline":"...","body":"..."}]}. Each body should be 1–3 sentences.' }] },
+        contents: [{ role: 'user', parts: [{ text: JSON.stringify(facts) }] }],
+        generationConfig: { temperature: 0.8, responseMimeType: 'application/json' }
+      })
+    });
+    if (!result.ok) return res.status(502).json({ error: 'News generation failed.' });
+    const data = await result.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = JSON.parse(raw.replace(/^\x60{3}json\s*/i, '').replace(/\x60{3}\s*$/, '').trim());
+    const articles = Array.isArray(parsed.articles) ? parsed.articles.slice(0, 3).filter(a => a && typeof a.headline === 'string' && typeof a.body === 'string').map(a => ({
+      outlet: String(a.outlet || '').slice(0, 60), headline: a.headline.slice(0, 180), body: a.body.slice(0, 1500)
+    })) : [];
+    if (!articles.length) return res.status(502).json({ error: 'No articles returned.' });
+    return res.json({ articles });
+  } catch {
+    return res.status(502).json({ error: 'News generation failed.' });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`Chartline Stan Backend running at http://localhost:${PORT} (model: ${MODEL}, key loaded: ${!!API_KEY})`);
 });
