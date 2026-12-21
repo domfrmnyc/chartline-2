@@ -33,6 +33,15 @@ app.get('/health', (_req, res) => {
 });
 
 function buildSystemPrompt(mode, ctx) {
+  if (mode === 'reply') {
+    return [
+      'Write one original fictional music stan Twitter reply for Chartline.',
+      'Respond to context.replyRequest.post and its conversation context using the personality of the requested account.',
+      'Use only game facts supplied in the data. Keep it natural and under 240 characters.',
+      'Return JSON only, with a posts array containing one object with accountHandle, kind, targetPostRef, text, and gif.',
+      'Use kind reply, targetPostRef null, and gif null.'
+    ].join('\n');
+  }
   const postCount = mode === 'event' ? '6 to 8' : '10';
   const allowedGifs = (ctx.allowedGifs || []).map(g => `${g.key} (${g.meaning})`).join(', ');
   return [
@@ -53,7 +62,7 @@ function buildSystemPrompt(mode, ctx) {
 app.post('/api/stan/generate', rateLimit, async (req, res) => {
   if (!API_KEY) return res.status(500).json({ error: 'GEMINI_API_KEY is not set in server/.env' });
 
-  const mode = req.body?.mode === 'event' ? 'event' : 'batch';
+  const mode = ['event', 'reply'].includes(req.body?.mode) ? req.body.mode : 'batch';
   const ctx = req.body?.context;
   if (!ctx || !ctx.artist || !ctx.accounts) return res.status(400).json({ error: 'Missing game context.' });
 
@@ -62,7 +71,7 @@ app.post('/api/stan/generate', rateLimit, async (req, res) => {
     systemInstruction: { parts: [{ text: buildSystemPrompt(mode, ctx) }] },
     contents: [{
       role: 'user',
-      parts: [{ text: `MODE: ${mode === 'event' ? 'MAJOR EVENT CONVERSATION (focus deeply on the biggest active chart/tour/beef/legal event)' : '10-POST TIMELINE BATCH'}\nGAME_DATA:\n${JSON.stringify(ctx)}` }]
+      parts: [{ text: `MODE: ${mode === 'reply' ? 'REPLY TO PLAYER' : mode === 'event' ? 'MAJOR EVENT CONVERSATION (focus deeply on the biggest active chart/tour/beef/legal event)' : '10-POST TIMELINE BATCH'}\nGAME_DATA:\n${JSON.stringify(ctx)}` }]
     }],
     generationConfig: {
       temperature: 0.95,

@@ -537,7 +537,7 @@ function loadAllSlots() {
 function saveCurrentSlot() {
   if (currentSlot === null || !state) return;
   const slots = loadAllSlots();
-  slots[currentSlot] = state;
+  slots[currentSlot] = { ...state, _weekAcc: weekAcc };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
 }
 
@@ -738,6 +738,7 @@ function renderLauncher() {
 }
 
 function deleteSlot(idx) {
+  if (!confirm(`Delete career in slot ${idx + 1}? This cannot be undone.`)) return;
   const slots = loadAllSlots();
   slots[idx] = null;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
@@ -876,7 +877,9 @@ function loadSlot(idx) {
   studioState.title = ''; studioState.batchText = ''; studioState.pendingCoverUrl = ''; studioState.featureId = 'none';
   chartSubTab = 'official'; chartBoard = 'hot100'; expandedChartKey = null; catalogFilter = 'all'; appsFilter = 'all'; spDiscoFilter = 'all';
   playingTrackId = null;
-  resetWeekAcc();
+  weekAcc = state._weekAcc || null;
+  delete state._weekAcc;
+  if (!weekAcc) resetWeekAcc();
   if (state.industry.hot100.length < Math.min(100, state.industry.npcTracks.length) || state.industry.artist100.length === 0) {
     computeAllCharts(true);
   }
@@ -917,7 +920,7 @@ function handleImportSave(e) {
 }
 
 function exportCurrentSave() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ...state, _weekAcc: weekAcc }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `${state.artist.name.replace(/\s+/g, '_')}_chartline.json`;

@@ -328,7 +328,7 @@
     return count;
   }
 
-  async function callBackendGenerate(s, mode) {
+  async function callBackendGenerate(s, mode, replyRequest = null) {
     const f = ensure(s);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -336,7 +336,7 @@
       const res = await fetch(`${cleanBackendUrl(f.backendUrl)}/api/stan/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, context: buildGameContext(s) }),
+        body: JSON.stringify({ mode, context: { ...buildGameContext(s), ...(replyRequest ? { replyRequest } : {}) } }),
         signal: ctrl.signal
       });
       const data = await res.json().catch(() => ({}));
@@ -488,15 +488,19 @@
   async function testBackend() {
     const f = ensure(current()); if (!f) return;
     const url = cleanBackendUrl(document.getElementById('clsf-backend-url')?.value || f.backendUrl);
-    view.healthStatus = 'Checking...'; redraw();
+    const showStatus = message => {
+      view.healthStatus = message;
+      const el = document.getElementById('clsf-health-status');
+      if (el) el.textContent = message;
+    };
+    showStatus('Checking...');
     try {
       const res = await fetch(`${url}/health`);
       const j = await res.json().catch(() => ({}));
-      view.healthStatus = res.ok && j.ok
+      showStatus(res.ok && j.ok
         ? (j.hasKey ? `✅ Connected (${j.model} ready)` : '⚠️ Server running, but GEMINI_API_KEY is missing in server/.env')
-        : `❌ HTTP ${res.status}`;
-    } catch { view.healthStatus = `❌ Could not reach ${url} (start server/server.js first)`; }
-    redraw();
+        : `❌ HTTP ${res.status}`);
+    } catch { showStatus(`❌ Could not reach ${url}`); }
   }
 
   function saveSettings() {
@@ -542,6 +546,20 @@
         const g = await generator({ post: p.text, context: context?.text || '', artist: s.artist.name, account: acct, week: s.meta.week });
         if (typeof g === 'string' && g.trim()) answer = g.trim().slice(0, 280);
       } catch {}
+    } else if (f.aiEnabled && f.credits >= 1 && f.backendUrl) {
+      try {
+        const data = await callBackendGenerate(s, 'reply', {
+          post: p.text, replyingTo: context?.text || '', account: acct.handle
+        });
+        const text = data.posts.find(item => typeof item.text === 'string' && item.text.trim())?.text;
+        if (text && current() === s && f.posts.some(x => x.id === p.id)) {
+          answer = text.trim().slice(0, 280);
+          f.credits = Math.max(0, f.credits - 1);
+          f.creditsSpentTotal = (f.creditsSpentTotal || 0) + 1;
+        }
+      } catch {
+        // Keep the local response when the backend is unavailable.
+      }
     }
     if (current() !== s || !f.posts.some(x => x.id === p.id)) return;
     addPost(s, acct, answer, { parent: p.id, gif: gKey });
@@ -626,7 +644,7 @@
           <button class="clsf-mini-btn" onclick="CLStanFeed.testBackend()">Test</button>
           <button class="clsf-submit" onclick="CLStanFeed.saveSettings()">Save</button>
         </div>
-        ${view.healthStatus ? `<div class="clsf-muted" style="margin-top:6px">${safe(view.healthStatus)}</div>` : ''}
+        <div id="clsf-health-status" class="clsf-muted" style="margin-top:6px">${safe(view.healthStatus)}</div>
       </div>` : ''}
 
       ${view.busy ? `<div class="clsf-banner">⏳ ${safe(view.busyLabel)}</div>` : ''}
@@ -644,7 +662,7 @@
               <textarea id="clsf-draft" maxlength="280" placeholder="What's happening?">${safe(view.draft)}</textarea>
               ${view.gif ? `${gifHtml(view.gif)}<button class="clsf-muted" onclick="CLStanFeed.gif(null)">Remove GIF</button>` : ''}
               ${view.picker ? `<div class="clsf-picker">${keys.map(k => `<button onclick="CLStanFeed.gif('${safe(k)}')">${gifHtml(k)}<span>${safe(GIF_LABELS[k] || k)}</span></button>`).join('')}</div>` : ''}
-              <div class="clsf-compose-actions"><button onclick="CLStanFeed.picker()">▣ GIF</button><button class="clsf-submit" onclick="CLStanFeed.post()">Post</button></div>
+              <div class="clsf-compose-actions"><button onclick="CLStanFeed.picker()">▣ GIF</button>${f.aiEnabled && f.credits > 0 ? '<span class="clsf-muted">AI response · 1 cr</span>' : ''}<button class="clsf-submit" onclick="CLStanFeed.post()">Post</button></div>
             </div>
           </div>
           ${posts.map(p => card(p, f)).join('') || '<p class="clsf-empty">No posts in this view yet.</p>'}
