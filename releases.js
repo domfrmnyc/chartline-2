@@ -1880,3 +1880,156 @@ renderSingleApp = function(id) {
   if (id === 'wealth') return renderWealthApp();
   return _wlOrigRenderSingleApp(id);
 };
+// ============================================================
+// CEO LABEL -> WEALTH HUB STOCK MARKET INTEGRATION
+// Paste at the very bottom of releases.js (after the last };)
+// ============================================================
+
+function wlMakeLabelTicker(name) {
+  const cleaned = String(name || 'LABEL')
+    .replace(/\b(records|record|label|labels|entertainment|music|group|inc|ltd|co)\b/gi, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
+  let t = (cleaned || 'MYLB').slice(0, 4);
+  if (t.length < 2) t = (t + 'LB').slice(0, 4);
+  const taken = new Set(WL_STOCKS.filter(x => !x.isOwnLabel).map(x => x.ticker));
+  while (taken.has(t)) t = t.slice(0, 3) + 'X';
+  return t;
+}
+
+function wlGetCeoLabelValuation(lbl) {
+  if (!lbl) return 0;
+  return 500000 + Math.max(0, (lbl.totalProfit || 0) * 4) + ((lbl.roster && lbl.roster.length) || 0) * 1500000;
+}
+
+function wlSyncCeoLabelStock(s) {
+  // Remove any previous save slot's label stock so slots never collide
+  for (let i = WL_STOCKS.length - 1; i >= 0; i--) {
+    if (WL_STOCKS[i].isOwnLabel) WL_STOCKS.splice(i, 1);
+  }
+  const lbl = s && s.industry && s.industry.ownedLabel;
+  if (!lbl || !lbl.name) return null;
+
+  const ticker = lbl.stockTicker || (lbl.stockTicker = wlMakeLabelTicker(lbl.name));
+  const val = wlGetCeoLabelValuation(lbl);
+  const basePrice = Math.max(10, Math.round((val / 100000) * 100) / 100);
+  const rosterCount = (lbl.roster && lbl.roster.length) || 0;
+  const hasPartner = !!lbl.partnerLabelId;
+  const drift = 0.0005 + Math.min(0.0014, rosterCount * 0.00018) + (hasPartner ? 0.0003 : 0);
+
+  const def = {
+    ticker,
+    name: `${lbl.name} (Your Label)`,
+    sector: 'Music',
+    price: basePrice,
+    vol: 0.029,
+    drift,
+    div: rosterCount > 0 ? 0.018 : 0.005,
+    isOwnLabel: true,
+    desc: `Your CEO Record Label · ${rosterCount} signed artist(s)${lbl.ipoDone ? ' · Publicly Traded' : ' · Pre-IPO'}.`
+  };
+  WL_STOCKS.unshift(def);
+
+  if (s.industry.wealth && s.industry.wealth.stocks) {
+    if (!s.industry.wealth.stocks[ticker]) {
+      let p = basePrice * rand(0.92, 1.04);
+      const hist = [];
+      for (let i = 0; i < 24; i++) {
+        p = Math.max(2, p * (1 + drift + rand(-0.024, 0.024) * 0.6));
+        hist.push(Math.round(p * 100) / 100);
+      }
+      s.industry.wealth.stocks[ticker] = {
+        price: hist[hist.length - 1],
+        prevPrice: hist[hist.length - 2] || hist[0],
+        basePrice,
+        history: hist
+      };
+    } else {
+      s.industry.wealth.stocks[ticker].basePrice = basePrice;
+    }
+  }
+  return def;
+}
+
+function wlLaunchLabelIpo() {
+  const lbl = state && state.industry && state.industry.ownedLabel;
+  if (!lbl) return showToast('Found your CEO Label first!');
+  if (lbl.ipoDone) return showToast(`${lbl.name} is already publicly traded!`);
+  wlSyncCeoLabelStock(state);
+  const val = wlGetCeoLabelValuation(lbl);
+  const cashRaised = Math.round(val * 0.25);
+  lbl.ipoDone = true;
+  lbl.publicPct = 25;
+  state.artist.cash += cashRaised;
+  state.artist.prestige = clamp(state.artist.prestige + 6, 0, 100);
+  addCareerLog(`IPO Launched: ${lbl.name}`, `Took ${lbl.name} ($${lbl.stockTicker}) public, raising ${fmtMoney(cashRaised)} for 25% equity!`);
+  pushFeed('@PopBase', 'Pop Base', `📈 BREAKING: ${state.artist.name} takes "${lbl.name}" ($${lbl.stockTicker}) public on the stock market, raising ${fmtMoney(cashRaised)}!`, Math.round(state.artist.fans * 0.16) + 2500);
+  saveCurrentSlot();
+  renderAll();
+  showToast(`🚀 $${lbl.stockTicker} IPO live! Raised ${fmtMoney(cashRaised)} cash!`);
+}
+
+// Wrap Wealth Hub helpers so your label always stays synced
+const _wlLblOrigEnsureState = wlEnsureState;
+wlEnsureState = function(s) {
+  _wlLblOrigEnsureState(s);
+  wlSyncCeoLabelStock(s);
+};
+
+const _wlLblOrigTickDaily = wlTickStocksDaily;
+wlTickStocksDaily = function() {
+  if (state) wlSyncCeoLabelStock(state);
+  _wlLblOrigTickDaily();
+  const lbl = state && state.industry && state.industry.ownedLabel;
+  if (lbl && lbl.stockTicker && state.industry.wealth?.stocks[lbl.stockTicker]) {
+    const st = state.industry.wealth.stocks[lbl.stockTicker];
+    const budgetBoost = ((lbl.marketingBudget || 0) + (lbl.playlistBudget || 0)) >= 40000 ? 0.0025 : 0;
+    const profitNudge = (lbl.totalProfit || 0) > 0 ? 0.001 : -0.001;
+    st.price = Math.max(2, Math.round(st.price * (1 + budgetBoost + profitNudge) * 100) / 100);
+    st.history[st.history.length - 1] = st.price;
+  }
+};
+
+// Keep Forbes accurate if you sell 25% via IPO (no double-counting)
+const _wlLblOrigForbes = getPlayerForbesBreakdown;
+getPlayerForbesBreakdown = function() {
+  const b = _wlLblOrigForbes();
+  const lbl = state && state.industry && state.industry.ownedLabel;
+  if (lbl && lbl.ipoDone && lbl.publicPct) {
+    const soldSlice = Math.round(b.labelVal * (lbl.publicPct / 100));
+    return { ...b, labelVal: Math.max(0, b.labelVal - soldSlice), total: Math.max(0, b.total - soldSlice) };
+  }
+  return b;
+};
+
+// Auto-list immediately when founding a new CEO label
+const _wlLblOrigFoundCeo = foundCeoLabel;
+foundCeoLabel = function() {
+  const had = !!state.industry.ownedLabel;
+  _wlLblOrigFoundCeo();
+  if (!had && state.industry.ownedLabel) {
+    const def = wlSyncCeoLabelStock(state);
+    if (def) {
+      wlSelectedTicker = def.ticker;
+      saveCurrentSlot();
+      renderAll();
+      showToast(`📈 ${state.industry.ownedLabel.name} is now listed on Wealth Hub as $${def.ticker}!`);
+    }
+  }
+};
+
+// Add IPO button inside Wealth Hub when viewing your CEO Label stock
+const _wlLblOrigRenderWealth = renderWealthApp;
+renderWealthApp = function() {
+  if (state) wlSyncCeoLabelStock(state);
+  let html = _wlLblOrigRenderWealth();
+  const lbl = state && state.industry && state.industry.ownedLabel;
+  if (wlTab === 'stocks' && lbl && lbl.stockTicker && wlSelectedTicker === lbl.stockTicker) {
+    const ipoVal = Math.round(wlGetCeoLabelValuation(lbl) * 0.25);
+    const banner = lbl.ipoDone
+      ? `<div class="list-row" style="margin-bottom:10px;border-color:rgba(16,185,129,.45);padding:9px 12px;"><span style="font-size:.8rem;">🏛️ <strong>Public Company</strong> · You hold 75% founder stake (25% public float)</span><span class="badge badge-green">IPO LIVE</span></div>`
+      : `<div class="list-row" style="margin-bottom:10px;border-color:rgba(230,184,92,.45);padding:9px 12px;gap:8px;"><div style="font-size:.78rem;"><strong>👑 Your CEO Label</strong> · Sell 25% equity in an IPO for <strong>${fmtMoney(ipoVal)}</strong></div><button class="btn btn-sm" onclick="wlLaunchLabelIpo()">Launch IPO</button></div>`;
+    html = html.replace('<div class="wl-chart-box">', `${banner}<div class="wl-chart-box">`);
+  }
+  return html;
+};
