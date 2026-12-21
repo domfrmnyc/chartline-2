@@ -2033,3 +2033,80 @@ renderWealthApp = function() {
   }
   return html;
 };
+// ============================================================
+// MAKE CEO LABEL STOCK IMPOSSIBLE TO MISS
+// Paste at the very bottom of releases.js (after the last };)
+// ============================================================
+let wlLabelAutoFocused = false;
+
+function wlOpenOwnLabelStock() {
+  const lbl = state && state.industry && state.industry.ownedLabel;
+  if (!lbl) return openAppDirect('ceo_label');
+  const def = wlSyncCeoLabelStock(state);
+  if (def) wlSelectedTicker = def.ticker;
+  wlTab = 'stocks';
+  wlSector = 'All';
+  openAppDirect('wealth');
+}
+
+const _wlVisOrigRenderWealth = renderWealthApp;
+renderWealthApp = function() {
+  const lbl = state && state.industry && state.industry.ownedLabel;
+  if (lbl) {
+    const def = wlSyncCeoLabelStock(state);
+    if (def && !wlLabelAutoFocused) {
+      wlSelectedTicker = def.ticker;
+      wlLabelAutoFocused = true;
+    }
+  }
+  let html = _wlVisOrigRenderWealth();
+  if (wlTab === 'stocks') {
+    let pinBar = '';
+    if (lbl && lbl.stockTicker && state.industry.wealth?.stocks?.[lbl.stockTicker]) {
+      const st = state.industry.wealth.stocks[lbl.stockTicker];
+      const ipoCash = Math.round(wlGetCeoLabelValuation(lbl) * 0.25);
+      pinBar = `<div class="list-row" style="margin-bottom:12px;border-color:var(--accent);background:var(--accent-soft);padding:10px 14px;">
+        <div><strong>👑 YOUR CEO LABEL: $${esc(lbl.stockTicker)}</strong> <span class="muted" style="font-size:.8rem;">· ${esc(lbl.name)} · <strong class="mono" style="color:var(--text);">$${st.price.toFixed(2)}/share</strong> · ${lbl.ipoDone ? 'Public (IPO Live)' : `Pre-IPO (${fmtMoney(ipoCash)} available)`}</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="wlSelectedTicker='${lbl.stockTicker}';wlSector='All';renderAll();">Select $${esc(lbl.stockTicker)}</button>
+          ${!lbl.ipoDone ? `<button class="btn btn-sm" onclick="wlLaunchLabelIpo()">Launch IPO</button>` : `<span class="badge badge-green">IPO LIVE</span>`}
+        </div>
+      </div>`;
+    } else {
+      pinBar = `<div class="list-row" style="margin-bottom:12px;border-color:rgba(255,255,255,.14);padding:10px 14px;">
+        <div><strong>👑 Want your own label on the stock market?</strong> <span class="muted" style="font-size:.8rem;">Found a CEO Label ($500K) to list it here & launch an IPO.</span></div>
+        <button class="btn btn-ghost btn-sm" onclick="openAppDirect('ceo_label')">Open CEO Label →</button>
+      </div>`;
+    }
+    html = html.replace('<div class="wl-split">', `${pinBar}<div class="wl-split">`);
+  }
+  return html;
+};
+
+const _wlVisOrigRenderSingleApp = renderSingleApp;
+renderSingleApp = function(id) {
+  let html = _wlVisOrigRenderSingleApp(id);
+  if (id === 'ceo_label' && state && state.industry && state.industry.ownedLabel) {
+    const lbl = state.industry.ownedLabel;
+    const def = wlSyncCeoLabelStock(state);
+    const st = def && state.industry.wealth?.stocks?.[def.ticker];
+    if (def && st) {
+      const ipoCash = Math.round(wlGetCeoLabelValuation(lbl) * 0.25);
+      const card = `<div class="card" style="border-color:rgba(16,185,129,.45);background:linear-gradient(120deg,var(--surface),rgba(16,185,129,.08));margin-bottom:14px;">
+        <div class="card-hd" style="margin-bottom:0;">
+          <div>
+            <span class="badge badge-green">STOCK MARKET LISTING · $${esc(def.ticker)}</span>
+            <h3 style="margin-top:4px;">${esc(lbl.name)} — <span class="mono">$${st.price.toFixed(2)}/share</span></h3>
+            <div class="muted" style="font-size:.78rem;">${lbl.ipoDone ? 'Publicly traded · You hold 75% founder equity (25% float).' : `Private (Pre-IPO) · Launch an IPO to raise ${fmtMoney(ipoCash)} cash for 25% equity.`}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${!lbl.ipoDone ? `<button class="btn btn-sm" onclick="wlLaunchLabelIpo()">Launch IPO (${fmtCompact(ipoCash)})</button>` : ''}
+            <button class="btn btn-ghost btn-sm" onclick="wlOpenOwnLabelStock()">Trade $${esc(def.ticker)} →</button>
+          </div>
+        </div>
+      </div>`;
+      html = html.replace('</h2></div>', `</h2></div>${card}`);
+    }
+  }
+  return html;
+};
