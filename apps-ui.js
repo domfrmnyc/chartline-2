@@ -1344,3 +1344,398 @@ renderSingleApp = function(id) {
   // Fallback for everything else (Wikipedia, Management, Wealth Hub, CEO Label, Forbes, Brands, Merch, Touring, Labels, Artist Analytics, Wrapped)
   return _auOrigRenderSingleApp(id);
 };
+// ============================================================
+// TIDAL ARTIST HOME & SOUNDCLOUD FOR ARTISTS
+// Paste at the very bottom of apps-ui.js
+// ============================================================
+
+// 1. Register both artist apps right next to their parent DSPs
+(function registerDspArtistApps() {
+  if (typeof APPS_LIST === 'undefined') return;
+  if (!APPS_LIST.some(a => a.id === 'tidal_artists')) {
+    const idx = APPS_LIST.findIndex(a => a.id === 'tidal');
+    const app = { id: 'tidal_artists', name: 'TIDAL Artist Home', cat: 'Analytics', icon: '💠', bg: 'linear-gradient(135deg,#000000,#083344)', fg: '#00ffff' };
+    if (idx >= 0) APPS_LIST.splice(idx + 1, 0, app);
+    else APPS_LIST.push(app);
+  }
+  if (!APPS_LIST.some(a => a.id === 'soundcloud_artists')) {
+    const idx = APPS_LIST.findIndex(a => a.id === 'soundcloud');
+    const app = { id: 'soundcloud_artists', name: 'SC for Artists', cat: 'Analytics', icon: '📊', bg: 'linear-gradient(135deg,#1c1917,#c2410c)', fg: '#ff7733' };
+    if (idx >= 0) APPS_LIST.splice(idx + 1, 0, app);
+    else APPS_LIST.push(app);
+  }
+})();
+
+// 2. Theme polish styles for both artist portals
+(function injectDspArtistCss() {
+  if (document.getElementById('cl-dsp-artist-css')) return;
+  const s = document.createElement('style');
+  s.id = 'cl-dsp-artist-css';
+  s.textContent = `
+    .da-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .da-select { width:auto; min-width:155px; padding:8px 12px; border-radius:8px; font-weight:700; font-size:0.82rem; cursor:pointer; }
+    .td-shell .da-select { background:#111; color:#fff; border:1px solid rgba(0,255,255,0.4); }
+    .td-shell .da-select:focus { border-color:#00ffff; }
+    .sc-shell .da-select { background:#1c1c1c; color:#fff; border:1px solid rgba(255,85,0,0.45); }
+    .sc-shell .da-select:focus { border-color:#ff5500; }
+    .da-card { border-radius:12px; padding:18px; border:1px solid rgba(255,255,255,0.09); }
+    .td-shell .da-card { background:#0b0b0b; border-color:rgba(255,255,255,0.1); }
+    .sc-shell .da-card { background:#181818; border-color:#2a2a2a; }
+    .da-fine { font-size:0.71rem; color:#8b95a5; margin-top:8px; font-style:italic; line-height:1.4; }
+    .da-table-row { display:grid; grid-template-columns:1.4fr 1fr 0.9fr 0.9fr; gap:10px; align-items:center; padding:9px 10px; border-radius:8px; cursor:pointer; font-size:0.82rem; border-bottom:1px solid rgba(255,255,255,0.05); }
+    .da-table-row:hover { background:rgba(255,255,255,0.05); }
+    .td-shell .da-table-row.active { background:rgba(0,255,255,0.1); border-color:rgba(0,255,255,0.28); }
+    .sc-shell .da-table-row.active { background:rgba(255,85,0,0.12); border-color:rgba(255,85,0,0.35); }
+    .da-track-row { display:grid; grid-template-columns:36px 1fr 100px 105px 105px; gap:10px; align-items:center; padding:9px 10px; border-radius:8px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:0.82rem; }
+    @media(max-width:680px){ .da-track-row { grid-template-columns:36px 1fr 90px; } .da-hide-sm { display:none; } .da-table-row { grid-template-columns:1.2fr 1fr 0.9fr; } }
+  `;
+  document.head.appendChild(s);
+})();
+
+// 3. Persistent per-DSP earnings ledger (weeks, months, years, all-time)
+function ensureDspLedger(s) {
+  if (!s) return null;
+  s.industry.dspLedger ||= {};
+  const led = s.industry.dspLedger;
+  ['tidal', 'soundcloud'].forEach(p => {
+    led[p] ||= { weeks: {}, months: {}, years: {}, totals: { streams: 0, gross: 0, net: 0 } };
+    const b = led[p];
+    b.weeks ||= {}; b.months ||= {}; b.years ||= {};
+    b.totals ||= { streams: 0, gross: 0, net: 0 };
+  });
+  return led;
+}
+
+function getDspTrackCut(trk) {
+  const ownLblName = state.industry.ownedLabel ? state.industry.ownedLabel.name : null;
+  const isOwnLbl = ownLblName && trk.releasedUnder === ownLblName;
+  let cut = trk.mastersSold ? 0.15 : (trk.ownsMasters || isOwnLbl) ? 1.0 : ((trk.contractSplit || (state.industry.labelContract ? state.industry.labelContract.split : 65)) / 100);
+  if (trk.featureSplit) cut *= Math.max(0.5, 1 - trk.featureSplit / 100);
+  return cut;
+}
+
+function fmtMoneyExact(n) {
+  const v = Number(n || 0);
+  if (Math.abs(v) < 100) return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return fmtMoney(v);
+}
+
+function getDspMonthLabel(ym) {
+  const [y, m] = String(ym).split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function syncLegacyDspBaseline(platform) {
+  const led = ensureDspLedger(state);
+  const b = led[platform];
+  const rate = PLATFORM_RATES[platform];
+  const liveStreams = state.catalog.tracks.reduce((sum, t) => sum + (t.platforms?.[platform] || 0), 0);
+  const liveGross = liveStreams * rate;
+  const liveNet = state.catalog.tracks.reduce((sum, t) => sum + (t.platforms?.[platform] || 0) * rate * getDspTrackCut(t), 0);
+
+  // If this save had streams before the ledger existed, credit the difference into totals
+  if (liveStreams > (b.totals.streams || 0)) {
+    b.priorStreams = (b.priorStreams || 0) + (liveStreams - b.totals.streams);
+    b.priorGross = (b.priorGross || 0) + (liveGross - b.totals.gross);
+    b.priorNet = (b.priorNet || 0) + Math.max(0, liveNet - b.totals.net);
+    b.totals.streams = liveStreams;
+    b.totals.gross = liveGross;
+    b.totals.net = Math.max(b.totals.net, liveNet);
+  }
+}
+
+function getDspViewState() {
+  const ui = ensureSocialUI();
+  ui.dspView ||= {
+    tidal: { range: 'all', period: '' },
+    soundcloud: { range: 'all', period: '' }
+  };
+  return ui.dspView;
+}
+
+const _dspOrigMigrate = migrateState;
+migrateState = function(s) {
+  s = _dspOrigMigrate(s);
+  ensureDspLedger(s);
+  return s;
+};
+
+// Track exact daily streams + gross/net dollars per platform
+const _dspOrigStepOneDay = stepOneDay;
+stepOneDay = function() {
+  if (!state) return _dspOrigStepOneDay();
+  const nextD = new Date(state.meta.date);
+  nextD.setDate(nextD.getDate() + 1);
+  const wkNum = state.meta.week;
+  const wkKey = 'W' + String(wkNum).padStart(4, '0');
+  const moKey = `${nextD.getFullYear()}-${String(nextD.getMonth() + 1).padStart(2, '0')}`;
+  const yrKey = String(nextD.getFullYear());
+  const wkLabel = `Week ${wkNum} (${nextD.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })})`;
+  const moLabel = getDspMonthLabel(moKey);
+
+  const before = {};
+  state.catalog.tracks.forEach(t => {
+    before[t.id] = {
+      tidal: t.platforms?.tidal || 0,
+      soundcloud: t.platforms?.soundcloud || 0,
+      cut: getDspTrackCut(t)
+    };
+  });
+
+  const res = _dspOrigStepOneDay();
+
+  const led = ensureDspLedger(state);
+  ['tidal', 'soundcloud'].forEach(p => {
+    const rate = PLATFORM_RATES[p];
+    let addStreams = 0, addGross = 0, addNet = 0;
+    state.catalog.tracks.forEach(t => {
+      const prev = before[t.id];
+      const cur = t.platforms?.[p] || 0;
+      const diff = Math.max(0, cur - (prev ? prev.tidal : 0));
+      const dStr = p === 'tidal' ? Math.max(0, cur - (prev ? prev.tidal : 0)) : Math.max(0, cur - (prev ? prev.soundcloud : 0));
+      if (dStr > 0) {
+        const g = dStr * rate;
+        addStreams += dStr;
+        addGross += g;
+        addNet += g * (prev ? prev.cut : getDspTrackCut(t));
+      }
+    });
+
+    if (addStreams > 0) {
+      const b = led[p];
+      b.totals.streams += addStreams;
+      b.totals.gross += addGross;
+      b.totals.net += addNet;
+
+      const addRec = (bucket, key, label) => {
+        bucket[key] ||= { key, label, streams: 0, gross: 0, net: 0 };
+        bucket[key].streams += addStreams;
+        bucket[key].gross += addGross;
+        bucket[key].net += addNet;
+      };
+      addRec(b.weeks, wkKey, wkLabel);
+      addRec(b.months, moKey, moLabel);
+      addRec(b.years, yrKey, yrKey);
+    }
+  });
+
+  return res;
+};
+
+// 4. Shared earnings dashboard renderer (styled per platform theme)
+function renderDspArtistEarningsSection(platform) {
+  syncLegacyDspBaseline(platform);
+  const b = ensureDspLedger(state)[platform];
+  const view = getDspViewState()[platform];
+  const rate = PLATFORM_RATES[platform];
+  const isTidal = platform === 'tidal';
+  const accent = isTidal ? '#00ffff' : '#ff7733';
+  const barBg = isTidal ? 'linear-gradient(90deg,#06b6d4,#00ffff)' : 'linear-gradient(90deg,#ea580c,#ff7733)';
+  const dspName = isTidal ? 'TIDAL' : 'SoundCloud';
+
+  const range = view.range || 'all';
+  let bucket = null;
+  let rangeNoun = 'Period';
+  if (range === 'week') { bucket = b.weeks; rangeNoun = 'Week'; }
+  else if (range === 'month') { bucket = b.months; rangeNoun = 'Month'; }
+  else if (range === 'year') { bucket = b.years; rangeNoun = 'Year'; }
+
+  const entries = bucket
+    ? Object.values(bucket).sort((x, y) => String(y.key).localeCompare(String(x.key)))
+    : [];
+
+  let activeRec;
+  let activeTitle = 'All Time';
+  if (range === 'all') {
+    activeRec = { streams: b.totals.streams || 0, gross: b.totals.gross || 0, net: b.totals.net || 0 };
+  } else if (entries.length) {
+    const found = entries.find(e => e.key === view.period) || entries[0];
+    view.period = found.key;
+    activeRec = found;
+    activeTitle = found.label;
+  } else {
+    activeRec = { streams: 0, gross: 0, net: 0 };
+    activeTitle = `No ${rangeNoun.toLowerCase()}ly data logged yet`;
+  }
+
+  const maxNet = entries.length ? Math.max(1, ...entries.map(e => e.net)) : 1;
+  const tracks = [...state.catalog.tracks].sort((x, y) => (y.platforms?.[platform] || 0) - (x.platforms?.[platform] || 0));
+  const totalTrackStreams = Math.max(1, tracks.reduce((s, t) => s + (t.platforms?.[platform] || 0), 0));
+
+  return `
+    <div class="da-card">
+      <div class="card-hd" style="margin-bottom:14px;">
+        <div>
+          <div style="font-size:0.7rem;font-weight:800;letter-spacing:0.1em;color:${accent};text-transform:uppercase;">STREAMING REVENUE</div>
+          <h3 style="margin-top:2px;">${dspName} Earnings · ${esc(activeTitle)}</h3>
+        </div>
+        <div class="da-controls">
+          <select class="da-select" onchange="getDspViewState()['${platform}'].range=this.value; getDspViewState()['${platform}'].period=''; saveCurrentSlot(); renderAll();">
+            <option value="all" ${range==='all'?'selected':''}>All Time</option>
+            <option value="week" ${range==='week'?'selected':''}>Every Week</option>
+            <option value="month" ${range==='month'?'selected':''}>Every Month</option>
+            <option value="year" ${range==='year'?'selected':''}>Every Year</option>
+          </select>
+          ${range !== 'all' && entries.length ? `
+            <select class="da-select" onchange="getDspViewState()['${platform}'].period=this.value; saveCurrentSlot(); renderAll();">
+              ${entries.map(e => `<option value="${esc(e.key)}" ${view.period===e.key?'selected':''}>${esc(e.label)} — ${fmtMoneyExact(e.net)}</option>`).join('')}
+            </select>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="grid-3" style="gap:12px;">
+        <div class="kpi" style="background:rgba(255,255,255,0.03);border-color:${isTidal?'rgba(0,255,255,0.28)':'rgba(255,85,0,0.32)'};">
+          <div class="lbl">${range === 'all' ? 'All-Time' : rangeNoun} Earnings (Artist Share)</div>
+          <div class="val mono" style="color:${accent};font-size:1.65rem;">${fmtMoneyExact(activeRec.net)}</div>
+          <div class="sub mono">Gross before splits: ${fmtMoneyExact(activeRec.gross)}</div>
+        </div>
+        <div class="kpi" style="background:rgba(255,255,255,0.03);">
+          <div class="lbl">${range === 'all' ? 'All-Time' : rangeNoun} Streams</div>
+          <div class="val mono">${fmtInt(activeRec.streams)}</div>
+          <div class="sub">${dspName} verified plays</div>
+        </div>
+        <div class="kpi" style="background:rgba(255,255,255,0.03);">
+          <div class="lbl">Effective Payout Rate</div>
+          <div class="val mono" style="color:#10b981;">$${activeRec.streams > 0 ? (activeRec.net / activeRec.streams).toFixed(4) : rate.toFixed(4)}</div>
+          <div class="sub">After label & feature splits</div>
+        </div>
+      </div>
+
+      <div class="da-fine">
+        * ${dspName} pays <strong>$${rate.toFixed(4)} per stream</strong> (gross rate before label contract splits, featured artist splits, and recoupment balances).${range !== 'all' && b.priorStreams ? ' Pre-update catalog streams are included inside All Time.' : ''}
+      </div>
+    </div>
+
+    ${range !== 'all' ? `
+      <div class="da-card">
+        <div class="card-hd" style="margin-bottom:10px;">
+          <h3>Every ${rangeNoun} Breakdown (${entries.length})</h3>
+          <span class="muted" style="font-size:0.74rem;">Click any row to inspect</span>
+        </div>
+        ${entries.length ? `
+          <div class="da-table-row" style="cursor:default;font-size:0.68rem;font-weight:800;color:#8a93a8;text-transform:uppercase;letter-spacing:0.06em;">
+            <div>${rangeNoun}</div>
+            <div>Earnings Share</div>
+            <div style="text-align:right;">Streams</div>
+            <div class="da-hide-sm" style="text-align:right;">Made</div>
+          </div>
+          <div style="max-height:290px;overflow-y:auto;">
+            ${entries.map(e => `
+              <div class="da-table-row ${view.period===e.key?'active':''}" onclick="getDspViewState()['${platform}'].period='${esc(e.key)}';saveCurrentSlot();renderAll();">
+                <div style="font-weight:700;">${esc(e.label)}</div>
+                <div><div class="bar-bg" style="margin:0;height:6px;"><div class="bar-fill" style="width:${Math.max(4, Math.round((e.net / maxNet) * 100))}%;background:${barBg};"></div></div></div>
+                <div class="mono muted" style="text-align:right;">${fmtCompact(e.streams)}</div>
+                <div class="mono da-hide-sm" style="text-align:right;font-weight:800;color:${accent};">${fmtMoneyExact(e.net)}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<p class="muted" style="font-size:0.84rem;">Advance a day or week to start logging ${rangeNoun.toLowerCase()}ly ${dspName} earnings!</p>`}
+      </div>
+    ` : ''}
+
+    <div class="da-card">
+      <div class="card-hd" style="margin-bottom:10px;">
+        <h3>All-Time Revenue by Track</h3>
+        <span class="muted mono" style="font-size:0.74rem;">${tracks.length} releases</span>
+      </div>
+      ${tracks.length ? `
+        <div class="da-track-row" style="font-size:0.66rem;font-weight:800;color:#8a93a8;text-transform:uppercase;letter-spacing:0.06em;">
+          <div></div><div>Track</div><div class="da-hide-sm" style="text-align:right;">Streams</div><div class="da-hide-sm" style="text-align:right;">Gross</div><div style="text-align:right;">You Made</div>
+        </div>
+        <div style="max-height:310px;overflow-y:auto;">
+          ${tracks.map(t => {
+            const st = t.platforms?.[platform] || 0;
+            const gr = st * rate;
+            const nt = gr * getDspTrackCut(t);
+            const pct = Math.round((st / totalTrackStreams) * 100);
+            return `<div class="da-track-row">
+              <div class="cover-art" style="width:36px;height:36px;border-radius:6px;background:${t.coverColor};">${fbImg(t.coverUrl, t.title[0])}</div>
+              <div style="min-width:0;">
+                <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.title)}</div>
+                <div class="muted" style="font-size:0.7rem;">${pct}% of ${dspName} catalog ${isTidal ? '· MAX FLAC' : '· Fan-Powered'}</div>
+              </div>
+              <div class="mono muted da-hide-sm" style="text-align:right;">${fmtCompact(st)}</div>
+              <div class="mono muted da-hide-sm" style="text-align:right;">${fmtMoneyExact(gr)}</div>
+              <div class="mono" style="text-align:right;font-weight:800;color:${accent};">${fmtMoneyExact(nt)}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      ` : `<p class="muted" style="font-size:0.84rem;">No ${dspName} streams yet — release a track in the Studio first!</p>`}
+    </div>
+  `;
+}
+
+// 5. Wire up both pages + add quick-jump buttons inside TIDAL & SoundCloud
+const _dspOrigRenderSingleApp = renderSingleApp;
+renderSingleApp = function(id) {
+  const a = state.artist;
+
+  if (id === 'tidal_artists') {
+    const followers = Math.round(a.fans * 0.24);
+    const totalTidal = state.catalog.tracks.reduce((s, t) => s + (t.platforms?.tidal || 0), 0);
+    return `${auBackBar('TIDAL Artist Home', `<button class="btn btn-ghost btn-sm" onclick="openAppDirect('tidal')">Open TIDAL →</button>`)}
+      <div class="td-shell">
+        <div class="td-nav">
+          <div class="td-logo"><span>◆◆<br/><span style="font-size:0.72em;letter-spacing:0;position:relative;top:-6px;">◆</span></span> TIDAL <span class="td-badge" style="margin-left:6px;">ARTIST HOME</span></div>
+          <span class="mono" style="font-size:0.74rem;color:#00ffff;">HiRes Royalties · Live</span>
+        </div>
+        <div class="td-hero" style="padding:28px 24px;">
+          <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+            <div class="td-avatar" style="width:92px;height:92px;">${fbImg(a.photoUrl, a.name[0])}</div>
+            <div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                <span class="td-badge">✓ VERIFIED ARTIST</span>
+                <span class="td-badge gold">MAX · 24-BIT / 192 kHz</span>
+              </div>
+              <h2 style="font-size:1.85rem;line-height:1.05;">${esc(a.name)}</h2>
+              <div class="muted" style="font-size:0.82rem;margin-top:6px;"><strong class="mono" style="color:#fff;">${fmtCompact(followers)}</strong> TIDAL followers · <strong class="mono" style="color:#00ffff;">${fmtCompact(totalTidal)}</strong> lifetime streams</div>
+            </div>
+          </div>
+        </div>
+        <div class="td-body">
+          ${renderDspArtistEarningsSection('tidal')}
+        </div>
+      </div>`;
+  }
+
+  if (id === 'soundcloud_artists') {
+    const followers = Math.round(a.fans * 0.42);
+    const totalSc = state.catalog.tracks.reduce((s, t) => s + (t.platforms?.soundcloud || 0), 0);
+    return `${auBackBar('SoundCloud for Artists', `<button class="btn btn-ghost btn-sm" onclick="openAppDirect('soundcloud')">Open SoundCloud →</button>`)}
+      <div class="sc-shell">
+        <div class="sc-nav">
+          <div style="display:flex;align-items:center;gap:10px;font-weight:900;font-family:'Outfit',sans-serif;">
+            <span style="background:#ff5500;color:#fff;padding:3px 9px;border-radius:6px;">☁</span> SOUNDCLOUD <span class="sc-pro" style="margin-left:2px;">FOR ARTISTS</span>
+          </div>
+          <span class="mono" style="font-size:0.74rem;color:#ff7733;">Fan-Powered Royalties · Live</span>
+        </div>
+        <div class="sc-hero" style="padding:22px 24px;">
+          <div class="sc-avatar" style="width:90px;height:90px;">${fbImg(a.photoUrl, a.name[0])}</div>
+          <div>
+            <div><span class="sc-tag" style="font-size:1.35rem;">${esc(a.name)}<span class="sc-pro">PRO UNLIMITED</span></span></div>
+            <div><span class="sc-subtag"><strong class="mono">${fmtCompact(followers)}</strong> followers · <strong class="mono">${fmtCompact(totalSc)}</strong> lifetime plays · Monetization Active</span></div>
+          </div>
+        </div>
+        <div style="padding:20px;display:flex;flex-direction:column;gap:18px;">
+          ${renderDspArtistEarningsSection('soundcloud')}
+        </div>
+      </div>`;
+  }
+
+  // Add quick-jump buttons inside the main TIDAL & SoundCloud pages
+  let html = _dspOrigRenderSingleApp(id);
+  if (id === 'tidal') {
+    html = html.replace(
+      `<button class="td-btn-ghost" onclick="shuffleArtist('TIDAL')">🔀 Shuffle</button>`,
+      `<button class="td-btn-ghost" onclick="shuffleArtist('TIDAL')">🔀 Shuffle</button><button class="td-btn-ghost" style="border-color:rgba(0,255,255,0.45);color:#00ffff;" onclick="openAppDirect('tidal_artists')">💠 Artist Home</button>`
+    );
+  } else if (id === 'soundcloud') {
+    html = html.replace(
+      `<button class="btn btn-sm" style="background:#ff5500;color:#fff;" onclick="setTab('studio')">+ Record Track</button>`,
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" style="border-color:rgba(255,85,0,0.5);color:#ff7733;" onclick="openAppDirect('soundcloud_artists')">📊 SC for Artists</button><button class="btn btn-sm" style="background:#ff5500;color:#fff;" onclick="setTab('studio')">+ Record Track</button></div>`
+    );
+  }
+  return html;
+};
