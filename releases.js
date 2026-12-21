@@ -1,7 +1,7 @@
 // ============================================================
 // 12-FORMAT RELEASE STUDIO + OSCAR/EMMY + AUTO-PITCH MANAGER
 // + FULL 100/200 BILLBOARD CHARTS + WIKIPEDIA APP
-// Drop-in replacement for releases.js (no other edits needed)
+// + SPOTIFY/APPLE GRABBER, REAL DURATION & BATCH ALBUM IMPORTER
 // ============================================================
 
 // 1. WIKIPEDIA CSS
@@ -967,10 +967,9 @@ renderSingleApp = function(id) {
       <div class="card"><div class="card-hd"><h3>Brand Deals</h3></div><div class="list-stack">${BRAND_DEALS.map(brand=>{const ok=a.popularity>=brand.minPop&&a.monthlyListeners>=brand.minListeners,active=m.activeBrandDeals.find(d=>d.brandId===brand.id);return `<div class="list-row"><div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:.74rem;">Req Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} listeners</div></div><button class="btn btn-sm" ${!manager||!ok||active||m.brandDeals>=(manager?.brandDeals||0)?'disabled':''} onclick="signBrandDeal('${brand.id}')">${active?'Active':`Sign (${fmtMoney(getBrandDealPayout(brand))}/mo)`}</button></div>`;}).join('')}</div></div>`;
   }
   return _origRenderSingleApp(id);
-  // ============================================================
-// UPGRADED SPOTIFY / APPLE MUSIC / SONG-SEARCH GRABBER
-// Paste at the very bottom of releases.js (no edits needed)
-// ============================================================
+};
+
+// 9. UPGRADED SPOTIFY / APPLE MUSIC / SONG-SEARCH GRABBER
 function fetchJsonp(url, ms = 6000) {
   return new Promise((resolve, reject) => {
     const cb = '__cl_jsonp_' + Date.now() + '_' + Math.random().toString(16).slice(2, 7);
@@ -1003,7 +1002,6 @@ function normalizeOembedData(raw) {
   const title = src && (src.title || '').trim();
   const coverUrl = (src && (src.thumbnail_url || (src.image && src.image.url) || '')) || '';
   if (!title || src.error) return null;
-  // Clean "Song - Single by Artist | Spotify" if returned from HTML/microlink
   const cleanTitle = title.replace(/\s*\|\s*Spotify$/i, '').replace(/\s*-\s*song and lyrics by\s+.+$/i, '').trim();
   return { title: cleanTitle || title, coverUrl };
 }
@@ -1013,38 +1011,31 @@ async function fetchItunesJsonp(raw) {
   const amSong = s.match(/music\.apple\.com\/[^?#]*[?&]i=(\d+)/i);
   const amId = s.match(/music\.apple\.com\/[^?#]*\/(\d{6,})/i);
   let res;
-  if (amSong) {
-    res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amSong[1]}`);
-  } else if (amId) {
-    res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amId[1]}`);
-  } else {
-    res = await fetchJsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(s)}&media=music&limit=1`);
-  }
+  if (amSong) res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amSong[1]}`);
+  else if (amId) res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amId[1]}`);
+  else res = await fetchJsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(s)}&media=music&limit=1`);
   const hit = res && res.results && res.results[0];
   if (!hit) throw new Error('No match found.');
   const title = (hit.trackName || hit.collectionName || '').trim();
   const art = (hit.artworkUrl100 || '').replace('100x100bb', '600x600bb');
+  const durationSecs = hit.trackTimeMillis ? Math.max(60, Math.min(599, Math.round(hit.trackTimeMillis / 1000))) : null;
   if (!title) throw new Error('No title returned.');
-  return { title, coverUrl: art };
+  return { title, coverUrl: art, durationSecs };
 }
 
 fetchSpotifyLink = async function(rawUrl) {
   const input = String(rawUrl || '').trim();
   if (!input) throw new Error('Paste a Spotify link, Apple Music link, or type "Song Name Artist".');
 
-  // 1. Apple Music link or plain text search -> instant zero-CORS JSONP
   if (/music\.apple\.com/i.test(input) || (!/spotify\.com|spotify:|spotify\.link/i.test(input) && !/^https?:\/\//i.test(input))) {
     return await fetchItunesJsonp(input);
   }
 
-  // 2. Parse Spotify URL / embed URL / spotify: URI
-  let m = input.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album)\/([A-Za-z0-9]+)/i)
-       || input.match(/spotify:(track|album):([A-Za-z0-9]+)/i);
-
+  const m = input.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album)\/([A-Za-z0-9]+)/i)
+         || input.match(/spotify:(track|album):([A-Za-z0-9]+)/i);
   const targetUrl = m ? `https://open.spotify.com/${m[1].toLowerCase()}/${m[2]}` : input;
   const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`;
 
-  // 3. Race all CORS gateways in parallel — fastest valid result wins
   const attempts = [
     `https://api.allorigins.win/get?url=${encodeURIComponent(oembedUrl)}`,
     `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(oembedUrl)}`,
@@ -1064,10 +1055,9 @@ fetchSpotifyLink = async function(rawUrl) {
   } catch {
     throw new Error('Spotify proxies blocked this request — try typing "Song Title Artist" or paste an Apple Music link instead!');
   }
-  // ============================================================
-// SPOTIFY REAL DURATION + BATCH ALBUM TRACKLIST IMPORTER
-// Paste at the very bottom of releases.js (no other edits needed)
-// ============================================================
+};
+
+// 10. SPOTIFY REAL DURATION + BATCH ALBUM TRACKLIST IMPORTER
 function extractSpotifyMeta(raw) {
   const s = String(raw || '').trim();
   const m = s.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album)\/([A-Za-z0-9]+)/i)
@@ -1196,7 +1186,6 @@ async function fetchItunesAlbumTracks(queryOrId, isId = false, country = 'us') {
   };
 }
 
-// --- SINGLE TRACK: Spotify info + real duration ---
 const _baseFetchSpotifyLink2 = fetchSpotifyLink;
 fetchSpotifyLink = async function(rawUrl) {
   const input = String(rawUrl || '').trim();
@@ -1239,12 +1228,10 @@ importSpotifyToStudio = async function() {
   } catch (err) { showToast(err.message); }
 };
 
-// --- BATCH MODE: Import entire album tracklist ---
 async function fetchAlbumTracklist(rawInput) {
   const input = String(rawInput || '').trim();
   if (!input) throw new Error('Paste a Spotify/Apple Music album link or type an album name.');
 
-  // 1. Spotify album or track link
   const sp = extractSpotifyMeta(input);
   if (sp) {
     const embedRes = await fetchSpotifyEmbed(sp.type, sp.id);
@@ -1252,25 +1239,17 @@ async function fetchAlbumTracklist(rawInput) {
 
     if (sp.type === 'track') {
       const info = await fetchSpotifyLink(input);
-      return {
-        title: info.title,
-        coverUrl: info.coverUrl || '',
-        tracks: [{ title: info.title, secs: info.durationSecs || 195 }]
-      };
+      return { title: info.title, coverUrl: info.coverUrl || '', tracks: [{ title: info.title, secs: info.durationSecs || 195 }] };
     }
 
     if (ent && Array.isArray(ent.trackList) && ent.trackList.length) {
       const tracks = ent.trackList
         .filter(t => t && (t.title || t.name))
-        .map(t => ({
-          title: String(t.title || t.name).trim(),
-          secs: clampDurSecs(t.duration) || 195
-        }));
+        .map(t => ({ title: String(t.title || t.name).trim(), secs: clampDurSecs(t.duration) || 195 }));
       const coverUrl = ent.coverArt?.sources?.[0]?.url || ent.visualIdentity?.image?.[0]?.url || '';
       if (tracks.length) return { title: ent.name || ent.title || 'Album', coverUrl, tracks };
     }
 
-    // Fallback: get Spotify album title (+ artist) -> pull full tracklist via iTunes JSONP
     const targetUrl = `https://open.spotify.com/album/${sp.id}`;
     const spInfo = await _baseFetchSpotifyLink2(targetUrl).catch(() => null);
     if (spInfo && spInfo.title) {
@@ -1285,7 +1264,6 @@ async function fetchAlbumTracklist(rawInput) {
     throw new Error('Could not read tracks from that Spotify album. Try the Apple Music link or type "Album Name Artist".');
   }
 
-  // 2. Apple Music album link
   const ccMatch = input.match(/music\.apple\.com\/([a-z]{2})\//i);
   const country = ccMatch ? ccMatch[1].toLowerCase() : 'us';
   const amAlb = input.match(/music\.apple\.com\/[^?#]*\/album\/[^/]*\/(\d+)/i);
@@ -1295,7 +1273,6 @@ async function fetchAlbumTracklist(rawInput) {
     throw new Error('No tracks found for that Apple Music album.');
   }
 
-  // 3. Plain-text album search (e.g., "Short n Sweet Sabrina Carpenter")
   if (!/^https?:\/\//i.test(input)) {
     const itAlb = await fetchItunesAlbumTracks(input, false, country);
     if (itAlb) return itAlb;
@@ -1316,11 +1293,9 @@ async function importAlbumToBatch(overrideRaw) {
     studioState.batchText = lines.join('\n');
     if (album.coverUrl) studioState.pendingCoverUrl = album.coverUrl;
     renderAll();
-    const note = lines.length > 20 ? ` (Studio records first 20 at once)` : '';
+    const note = lines.length > 20 ? ' (Studio records first 20 at once)' : '';
     showToast(`✅ Loaded ${lines.length} songs from "${album.title}"${note}!`);
-  } catch (err) {
-    showToast(err.message);
-  }
+  } catch (err) { showToast(err.message); }
 }
 
 function handleBatchPaste(ev) {
@@ -1345,6 +1320,4 @@ renderStudio = function() {
   return html
     .replace('<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label>', `${bar}<div style="margin-bottom:12px;"><label>Tracklist (One per line — or paste album link directly below)</label>`)
     .replace('id="batchInput" rows="4"', 'id="batchInput" rows="6" onpaste="handleBatchPaste(event)"');
-};
-};
 };
