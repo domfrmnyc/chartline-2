@@ -95,7 +95,7 @@
   function addEvent(e) {
     const db = ledger(); db.events.push(e); write(db);
   }
-  function send(type, to, subject, trackId) {
+  function send(type, to, subject, trackId, boost) {
     if (!linked(state)) return;
     const target = others().find(x => x.id === to);
     if (!target || !['collab','tour','label','rivalry'].includes(type)) return showToast('Choose a linked career.');
@@ -107,6 +107,10 @@
       return showToast('A request of this type is already pending.');
     if (type === 'rivalry' && db.events.some(e => e.type === 'rivalry' && e.from === currentId() && e.to === to && e.week === state.meta.week))
       return showToast('You already started a fan debate this week.');
+    if (type === 'label') {
+      boost = boost == null || boost === '' ? 75 : Number(boost);
+      if (!Number.isInteger(boost) || boost < 75 || boost > 80) return showToast('Choose a stream boost from 75% to 80%.');
+    }
     const cost = type === 'tour' ? 15000 : type === 'label' ? 25000 : 0;
     if (state.artist.cash < cost) return showToast('You need ' + fmtMoney(cost) + '.');
     if (type === 'collab') subject = state.catalog.unreleased.find(t => clean(t.id) === clean(trackId)).title;
@@ -114,7 +118,7 @@
     if (type === 'label') subject = state.industry.ownedLabel.name;
     const text = state.artist.name + ' and ' + target.s.artist.name + ' fans are comparing their latest chart runs. The timelines are busy tonight.';
     const e = {id:uidFor(),type,from:currentId(),to,fromName:state.artist.name,toName:target.s.artist.name,
-      subject:clean(subject),trackId:clean(trackId),cost,week:state.meta.week,status:type === 'rivalry' ? 'notice' : 'pending',text};
+      subject:clean(subject),trackId:clean(trackId),cost,boost:type === 'label' ? boost : null,week:state.meta.week,status:type === 'rivalry' ? 'notice' : 'pending',text};
     db.events.push(e); write(db);
     state.artist.cash -= cost;
     if (type === 'rivalry') {
@@ -154,10 +158,10 @@
         state.artist.cash += e.cost;
         const date = state.meta.date;
         state.industry.labelContract = {id:e.id,name:e.subject,group:'Universe',tier:'Independent',
-          streamBonus:5,split:80,freedom:90,universeOwner:e.from,universeSettled:{},advance:e.cost,recoupBalance:0,recoupedTotal:0,completed:false,
-          years:1,signedDate:date,endDate:getLabelContractEndDate(date,1),albumsReq:0,albumsDone:0,
+          streamBonus:Math.max(75,Math.min(80,Number(e.boost) || 75)),split:80,freedom:90,universeOwner:e.from,universeSettled:{},advance:e.cost,recoupBalance:0,recoupedTotal:0,completed:false,
+          universeBoostVersion:1,years:1,signedDate:date,endDate:getLabelContractEndDate(date,1),albumsReq:0,albumsDone:0,
           singlesReq:0,singlesDone:0,mvsReq:0,mvsDone:0,terminationFee:0};
-        log('Universe label deal', 'Signed with ' + e.subject + ' for one year. 80% artist split.');
+        log('Universe label deal', 'Signed with ' + e.subject + ' for one year. 80% artist split, +'+ state.industry.labelContract.streamBonus +'% streams.');
       }
       social(state.artist.name + ' accepted a ' + e.type + ' offer from ' + e.fromName + '.');
     } else log('Universe request declined',e.fromName + ' · ' + e.subject);
@@ -266,18 +270,19 @@
     const peerOptions = peers.map(p => '<option value="' + esc(p.id) + '">' + esc(p.s.artist.name) + ' · Slot ' + (p.slot+1) + '</option>').join('');
     const tracks = state.catalog.unreleased.map(t => '<option value="' + esc(t.id) + '">' + esc(t.title) + '</option>').join('');
     const roster = peers.map(p => '<div class="list-row"><strong>' + esc(p.s.artist.name) + '</strong><span class="muted">Slot ' + (p.slot+1) + ' · ' + esc(fmtDateStr(p.s.meta.date)) + '</span></div>').join('');
-    const requests = pending.map(e => '<div class="list-row"><div><strong>' + esc(e.fromName) + ' · ' + esc(e.type) + '</strong><div class="muted">' + esc(e.subject) + '</div></div><div>' +
+    const requests = pending.map(e => '<div class="list-row"><div><strong>' + esc(e.fromName) + ' · ' + esc(e.type) + '</strong><div class="muted">' + esc(e.subject) + (e.type === 'label' ? ' · +' + (e.boost || 75) + '% streams · 80% artist split · 1 year · ' + fmtMoney(e.cost) + ' signing fee' : '') + '</div></div><div>' +
       button('Accept','ChartlineUniverse.respond(' + JSON.stringify(e.id) + ',true)') + ' ' +
       button('Decline','ChartlineUniverse.respond(' + JSON.stringify(e.id) + ',false)','btn-ghost') + '</div></div>').join('');
     const offers = peers.length ? '<form onsubmit="ChartlineUniverse.offer(event)" style="display:grid;gap:10px">' +
       '<label>Other career<select name="peer">' + peerOptions + '</select></label>' +
       '<label>Interaction<select name="type"><option value="collab">Feature request · choose a vault track</option><option value="tour">Tour invitation · $15,000</option><option value="label">Label offer · $25,000</option><option value="rivalry">Start a fan debate</option></select></label>' +
+      '<label>Label stream boost<select name="boost">' + [75,76,77,78,79,80].map(n => '<option value="' + n + '">+' + n + '%</option>').join('') + '</select></label>' +
       '<label>Vault track for features<select name="track">' + (tracks || '<option value="">No vault tracks</option>') + '</select></label>' +
-      '<button class="btn" type="submit">Send interaction</button></form><p class="muted">Tour offers require an active tour. Label offers require your own label. Booking and signing fees are returned if declined. Accepted label deals last one year with an 80% artist split and 20% label share on eligible track royalties.</p>'
+      '<button class="btn" type="submit">Send interaction</button></form><p class="muted">Tour offers require an active tour. Label offers require your own label. Booking and signing fees are returned if declined. Accepted label deals last one year with an 80% artist split, 20% label share, and the selected 75–80% stream boost.</p>'
       : '<p class="muted">Load another save, open Apps → Shared Universe, and join there too.</p>';
     const history = db.events.filter(e => (e.from === id || e.to === id) && ['accepted','declined'].includes(e.status)).slice(-12).reverse().map(e => '<div>' + esc(e.type + ' · ' + (e.from === id ? e.toName : e.fromName) + ' · ' + e.subject + ' · ' + e.status) + '</div>').join('');
     const awards = db.awards.slice(-3).reverse().map(a => '<div>' + esc(a.year + ' · ' + a.winner + ' · ' + a.score + ' points') + '</div>').join('');
-    return card(WORLD,'<p class="muted">Linked careers share official chart rankings using their latest saved results. Calendars advance independently. Changes appear when each career is loaded.</p><div class="list-stack">' +
+    return contractCard() + card(WORLD,'<p class="muted">Linked careers share official chart rankings using their latest saved results. Calendars advance independently. Changes appear when each career is loaded.</p><div class="list-stack">' +
       '<div class="list-row"><strong>' + esc(state.artist.name) + '</strong><span>Current career</span></div>' + roster + '</div>') +
       card('Incoming requests',requests || '<p class="muted">No pending requests.</p>') +
       card('Connect with another career',offers) +
@@ -288,12 +293,35 @@
       card('Universe settings','<p class="muted">Linked saves and requests live on this browser. Exported individual saves do not include the shared request history.</p>' +
         button('Leave universe','ChartlineUniverse.leave()','btn-ghost'));
   }
+  function contractCard() {
+    const c = state?.industry?.labelContract;
+    if (!c?.universeOwner) return '';
+    return card('Active shared label contract','<div class="list-stack">' +
+      '<div class="list-row"><strong>' + esc(c.name) + '</strong><span>Active</span></div>' +
+      '<div class="list-row"><span>Stream boost</span><strong>+' + c.streamBonus + '%</strong></div>' +
+      '<div class="list-row"><span>Artist royalty split</span><strong>' + c.split + '%</strong></div>' +
+      '<div class="list-row"><span>Signing fee</span><strong>' + fmtMoney(c.advance) + '</strong></div>' +
+      '<div class="list-row"><span>Ends</span><strong>' + esc(fmtDateStr(c.endDate)) + '</strong></div></div>' +
+      '<p class="muted">Select this label in Release Studio → Release Under to use the deal.</p>');
+  }
   function offer(event) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
-    send(f.get('type'),f.get('peer'),'',f.get('track'));
+    send(f.get('type'),f.get('peer'),'',f.get('track'),f.get('boost'));
   }
   window.ChartlineUniverse = {join,leave,send,cancel,respond,ceremony,offer,sync,render,overlayCharts};
+  CLBus.onMigrate(s => {
+    const c = s.industry?.labelContract;
+    if (c?.universeOwner && !c.universeBoostVersion) {
+      c.streamBonus = Math.max(75,Math.min(80,Number(c.streamBonus) || 75));
+      c.universeBoostVersion = 1;
+    }
+  });
+  const originalApp = renderSingleApp;
+  renderSingleApp = function (id) {
+    const html = originalApp(id);
+    return id === 'labels' ? contractCard() + html : html;
+  };
   CLBus.onWeek(weekly);
   CLBus.registerApp({id:'shared_universe',name:'Shared Universe',cat:'Career',icon:'🌐',bg:'#155e75',fg:'#fff'},render);
 })();
