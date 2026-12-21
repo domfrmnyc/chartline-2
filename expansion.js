@@ -1695,3 +1695,504 @@ renderSingleApp = function(id) {
 
   return _ex2OrigRenderSingleApp(id);
 };
+// ============================================================
+// BALANCE FIX (REALISTIC STREAMS + 3-WEEK PENALTY)
+// + IRL-STYLE SPOTIFY DAILY 50, UK OFFICIAL 40 & APPLE TOP 100
+// Paste at the VERY BOTTOM of expansion.js
+// ============================================================
+
+(function injectEx3Css() {
+  if (document.getElementById('cl-ex3-css')) return;
+  const s = document.createElement('style');
+  s.id = 'cl-ex3-css';
+  s.textContent = `
+    /* ===== SPOTIFY DAILY TOP 50 ===== */
+    .spd-shell { background:#121212; color:#fff; border-radius:16px; overflow:hidden; border:1px solid rgba(255,255,255,0.09); }
+    .spd-hero { padding:28px 26px 22px; background:linear-gradient(180deg,#0f6b47 0%,#0b3b29 48%,#121212 100%); display:flex; align-items:flex-end; gap:22px; flex-wrap:wrap; }
+    .spd-cover { width:164px; height:164px; border-radius:8px; flex-shrink:0; background:radial-gradient(circle at 25% 25%,#34d399,#059669 45%,#064e3b 100%); box-shadow:0 16px 40px rgba(0,0,0,0.6); padding:16px; display:flex; flex-direction:column; justify-content:space-between; }
+    .spd-cover-top { font-family:'Outfit',sans-serif; font-weight:900; font-size:2.1rem; line-height:0.95; color:#fff; letter-spacing:-0.04em; }
+    .spd-cover-bot { font-size:0.78rem; font-weight:800; letter-spacing:0.22em; color:#d1fae5; border-top:2px solid rgba(255,255,255,0.5); padding-top:8px; }
+    .spd-ctrl { padding:14px 26px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:rgba(18,18,18,0.85); }
+    .spd-play { width:52px; height:52px; border-radius:999px; background:#1ed760; color:#000; border:none; font-size:1.25rem; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .spd-play:hover { transform:scale(1.05); }
+    .spd-search { max-width:230px; background:#242424; border:1px solid #333; border-radius:999px; padding:7px 14px; font-size:0.8rem; color:#fff; }
+    .spd-hdr, .spd-row { display:grid; grid-template-columns:52px 44px 1fr 56px 56px 110px; gap:12px; align-items:center; padding:8px 24px; }
+    .spd-hdr { font-size:0.68rem; font-weight:700; color:#a7a7a7; letter-spacing:0.08em; text-transform:uppercase; border-bottom:1px solid rgba(255,255,255,0.08); }
+    .spd-row { cursor:pointer; transition:background 0.12s; border-radius:6px; margin:1px 8px; padding:8px 16px; }
+    .spd-row:hover { background:rgba(255,255,255,0.08); }
+    .spd-row.you { background:rgba(30,215,96,0.12); }
+    .spd-row.you .spd-title { color:#1ed760; }
+    .spd-art { width:42px; height:42px; border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; font-weight:800; color:#0b0c10; flex-shrink:0; font-size:0.95rem; }
+    .spd-art img { width:100%; height:100%; object-fit:cover; }
+    .spd-title { font-weight:700; font-size:0.9rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .spd-sub { font-size:0.76rem; color:#a7a7a7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .spd-e { display:inline-block; background:#6b7280; color:#121212; font-size:0.56rem; font-weight:900; padding:1px 4px; border-radius:2px; margin-right:5px; vertical-align:middle; }
+    @media(max-width:740px){ .spd-hdr,.spd-row { grid-template-columns:42px 40px 1fr 86px; } .spd-hide { display:none; } }
+
+    /* ===== UK OFFICIAL SINGLES TOP 40 ===== */
+    .uk-shell { background:#fff; color:#0f172a; border-radius:14px; overflow:hidden; border:1px solid #cbd5e1; box-shadow:0 16px 40px rgba(0,0,0,0.4); }
+    .uk-stripe { height:5px; background:linear-gradient(90deg,#c8102e 0%,#c8102e 33%,#ffffff 33%,#ffffff 66%,#012169 66%,#012169 100%); }
+    .uk-nav { background:#fff; padding:14px 24px; border-bottom:2px solid #0f172a; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    .uk-logo { font-family:'Outfit',sans-serif; font-weight:900; font-size:1.35rem; letter-spacing:-0.04em; color:#0f172a; line-height:1; }
+    .uk-logo span { color:#c8102e; }
+    .uk-hero1 { background:linear-gradient(110deg,#f8fafc,#eef2ff); padding:20px 24px; border-bottom:3px solid #c8102e; display:grid; grid-template-columns:72px 86px 1fr auto; gap:18px; align-items:center; }
+    .uk-rank1 { font-family:'Outfit',sans-serif; font-weight:900; font-size:3rem; color:#c8102e; text-align:center; line-height:1; }
+    .uk-hdr, .uk-row { display:grid; grid-template-columns:64px 52px 1fr 56px 56px 56px 86px; gap:10px; align-items:center; padding:10px 22px; border-bottom:1px solid #e2e8f0; }
+    .uk-hdr { background:#0f172a; color:#cbd5e1; font-size:0.66rem; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; }
+    .uk-row.you { background:#fef9c3; }
+    .uk-row:hover { background:#f8fafc; }
+    .uk-rank-box { font-family:'Outfit',sans-serif; font-weight:900; font-size:1.35rem; text-align:center; padding:5px 0; border-radius:4px; color:#0f172a; }
+    .uk-rank-box.top3 { background:#c8102e; color:#fff; }
+    .uk-art { width:48px; height:48px; border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center; font-weight:900; color:#fff; background:#0f172a; flex-shrink:0; }
+    .uk-art img { width:100%; height:100%; object-fit:cover; }
+    .uk-title { font-family:'Outfit',sans-serif; font-weight:900; font-size:0.9rem; text-transform:uppercase; color:#0f172a; letter-spacing:-0.01em; }
+    .uk-artist { font-size:0.78rem; font-weight:700; color:#475569; margin-top:1px; }
+    @media(max-width:760px){ .uk-hdr,.uk-row { grid-template-columns:48px 42px 1fr 72px; } .uk-hide { display:none; } .uk-hero1 { grid-template-columns:54px 64px 1fr; } }
+
+    /* ===== APPLE MUSIC TOP 100 GLOBAL ===== */
+    .amc-shell { background:#1c1c1e; color:#fff; border-radius:16px; overflow:hidden; border:1px solid rgba(255,255,255,0.1); font-family:-apple-system,BlinkMacSystemFont,'Plus Jakarta Sans',sans-serif; }
+    .amc-hero { padding:28px 26px 22px; background:radial-gradient(circle at 20% 15%,rgba(250,36,60,0.34),transparent 52%),linear-gradient(180deg,#2c161b 0%,#1c1c1e 100%); display:flex; align-items:flex-end; gap:24px; flex-wrap:wrap; }
+    .amc-cover { width:168px; height:168px; border-radius:12px; flex-shrink:0; background:linear-gradient(135deg,#ff2d55 0%,#c1124f 52%,#2a0f2e 100%); box-shadow:0 18px 42px rgba(250,36,60,0.32); padding:16px; display:flex; flex-direction:column; justify-content:space-between; }
+    .amc-cover-top { font-size:0.84rem; font-weight:700; color:rgba(255,255,255,0.92); display:flex; align-items:center; gap:5px; }
+    .amc-cover-main { font-family:'Outfit',sans-serif; font-weight:900; font-size:1.75rem; line-height:0.98; color:#fff; }
+    .amc-btn { background:#fa243c; color:#fff; border:none; border-radius:8px; padding:9px 22px; font-weight:700; font-size:0.86rem; cursor:pointer; display:inline-flex; align-items:center; gap:7px; }
+    .amc-btn-soft { background:rgba(250,36,60,0.18); color:#ff6477; }
+    .amc-row { display:grid; grid-template-columns:46px 46px 1fr 94px 56px; gap:12px; align-items:center; padding:8px 22px; border-bottom:1px solid rgba(255,255,255,0.06); cursor:pointer; }
+    .amc-row:hover { background:rgba(255,255,255,0.05); }
+    .amc-row.you { background:rgba(250,36,60,0.14); }
+    .amc-row.you .amc-title { color:#ff6477; }
+    .amc-art { width:44px; height:44px; border-radius:7px; overflow:hidden; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; flex-shrink:0; font-size:0.95rem; }
+    .amc-art img { width:100%; height:100%; object-fit:cover; }
+    .amc-title { font-weight:600; font-size:0.9rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .amc-artist { font-size:0.76rem; color:#98989d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    @media(max-width:680px){ .amc-row { grid-template-columns:40px 42px 1fr 78px; } .amc-hide { display:none; } }
+
+    .ex3-mv { font-family:'JetBrains Mono',monospace; font-size:0.68rem; font-weight:800; display:inline-block; min-width:34px; text-align:center; }
+    .ex3-mv.up { color:#1ed760; }
+    .ex3-mv.dn { color:#ef4444; }
+    .ex3-mv.new { background:#3b82f6; color:#fff; padding:1px 5px; border-radius:4px; font-size:0.58rem; }
+    .ex3-mv.flat { color:#71717a; }
+  `;
+  document.head.appendChild(s);
+})();
+
+// ============================================================
+// 1. TIGHTER 3-WEEK SATURATION & MAJOR-HIT SHADOW PENALTY
+// ============================================================
+function getBalRecentPenalty() {
+  if (!state || state.meta.difficulty === 'Sandbox') {
+    return { mult: 1, pct: 0, weeksLeft: 0, reason: '' };
+  }
+  const nowWk = state.meta.week;
+  const recentSingles = state.catalog.tracks.filter(t =>
+    t.type === 'Single' && (nowWk - (t.releaseWeek ?? -99)) >= 0 && (nowWk - (t.releaseWeek ?? -99)) <= 3
+  );
+  const recentMajorHit = state.catalog.tracks.find(t =>
+    (nowWk - (t.releaseWeek ?? -99)) >= 0 && (nowWk - (t.releaseWeek ?? -99)) <= 3 &&
+    ((t.peakHot100 && t.peakHot100 <= 10) || (t.lastClosedWeekStreams || 0) >= 2500000 || (t.totalStreams || 0) >= 4000000)
+  );
+  const newestSingleWk = recentSingles.reduce((m, t) => Math.max(m, t.releaseWeek ?? -99), -99);
+  const hitWk = recentMajorHit ? (recentMajorHit.releaseWeek ?? -99) : -99;
+  const weeksLeft = Math.max(0, Math.max(newestSingleWk, hitWk) + 4 - nowWk);
+
+  if (recentSingles.length >= 2) return { mult: 0.16, pct: 84, weeksLeft, reason: '2+ singles dropped within 3 weeks' };
+  if (recentMajorHit && recentSingles.length >= 1) return { mult: 0.18, pct: 82, weeksLeft, reason: `Overshadowed by major hit "${recentMajorHit.title}"` };
+  if (recentMajorHit) return { mult: 0.25, pct: 75, weeksLeft, reason: `Overshadowed by major hit "${recentMajorHit.title}"` };
+  if (recentSingles.length === 1) return { mult: 0.35, pct: 65, weeksLeft, reason: `Another single ("${recentSingles[0].title}") dropped within 3 weeks` };
+  return { mult: 1, pct: 0, weeksLeft: 0, reason: '' };
+}
+
+getSaturationMultiplier = function() {
+  const p = getBalRecentPenalty();
+  return { mult: p.mult, pct: p.pct, weeksLeft: p.weeksLeft, reason: p.reason };
+};
+
+// Apply 3-week penalty clearly on newly published tracks
+const _balOrigPublishProject = publishProject;
+publishProject = function(args) {
+  const pen = getBalRecentPenalty();
+  const prevIds = new Set(state.catalog.tracks.map(t => t.id));
+  _balOrigPublishProject(args);
+  if (pen.pct > 0 && state.meta.difficulty !== 'Sandbox') {
+    state.catalog.tracks.forEach(t => {
+      if (!prevIds.has(t.id)) {
+        t.satMult = Math.min(t.satMult || 1, pen.mult);
+        t.balShadowMult = pen.mult;
+      }
+    });
+    showToast(`⚠️ 3-Week Cooldown Active (-${pen.pct}% debut streams): ${pen.reason}. Wait ${pen.weeksLeft}w between big drops!`);
+  }
+};
+
+// Show clear warning banner inside Release Modal
+if (typeof renderReleaseStudioModal === 'function') {
+  const _balOrigRelModal = renderReleaseStudioModal;
+  renderReleaseStudioModal = function() {
+    _balOrigRelModal();
+    const p = getBalRecentPenalty();
+    if (p.pct > 0 && typeof relUI !== 'undefined' && relUI.format === 'single') {
+      const mb = document.getElementById('modalBody');
+      if (mb && !mb.querySelector('.ex3-sat-warn')) {
+        const w = document.createElement('div');
+        w.className = 'warn-banner ex3-sat-warn';
+        w.style.marginBottom = '12px';
+        w.innerHTML = `<strong>⏳ 3-Week Release Cooldown (-${p.pct}% penalty):</strong> ${esc(p.reason)}. Wait <strong>${p.weeksLeft} more week(s)</strong> for full chart potential!`;
+        const h = mb.querySelector('.rel-header');
+        if (h) h.insertAdjacentElement('afterend', w);
+      }
+    }
+  };
+}
+
+// ============================================================
+// 2. REALISTIC STREAMING SOFT-CAP (STOPS 18B/WEEK RUNAWAY!)
+// ============================================================
+function ex3SoftCapDaily(raw, isFocus) {
+  const knee = isFocus ? 180000 : 75000;
+  const hardMax = isFocus ? 1800000 : 650000; // ~12.6M/wk max peak #1 smash!
+  if (raw <= knee) return raw;
+  return Math.min(hardMax, Math.round(knee + Math.sqrt(raw - knee) * (isFocus ? 280 : 160)));
+}
+
+function ex3RebalanceSave() {
+  if (!state) return;
+  state.artist.fans = Math.min(state.artist.fans, 45000000);
+  state.artist.monthlyListeners = Math.min(state.artist.monthlyListeners, 95000000);
+  state.catalog.tracks.forEach(t => {
+    t.visBoost = Math.min(t.visBoost || 0, 50);
+    t.mvBoost = Math.min(t.mvBoost || 0, 40);
+    t.firstWeekStreamBoost = Math.min(t.firstWeekStreamBoost || 0, 0.55);
+    t.todayStreams = Math.min(t.todayStreams || 0, 1400000);
+    t.lastClosedWeekStreams = Math.min(t.lastClosedWeekStreams || 0, 9500000);
+  });
+  saveCurrentSlot(); renderAll();
+  showToast('⚖️ Save rebalanced to realistic superstar scale!');
+}
+
+const _balOrigStepOneDay = stepOneDay;
+stepOneDay = function() {
+  if (!state) return _balOrigStepOneDay();
+
+  // Cap runaway boost stacking BEFORE sim runs
+  state.catalog.tracks.forEach(t => {
+    t.visBoost = Math.min(t.visBoost || 0, 55);
+    t.mvBoost = Math.min(t.mvBoost || 0, 40);
+    t.firstWeekStreamBoost = Math.min(t.firstWeekStreamBoost || 0, 0.65);
+    t.satMult = Math.min(t.satMult || 1, 1.2);
+  });
+
+  const beforeFans = state.artist.fans;
+  const beforeCash = state.artist.cash;
+  const snap = {};
+  state.catalog.tracks.forEach(t => {
+    snap[t.id] = {
+      wk: t.weekStreams || 0,
+      tot: t.totalStreams || 0,
+      ytd: t.ytdStreams || 0,
+      rev: t.totalRev || 0,
+      saves: t.saves || 0,
+      shazams: t.shazams || 0,
+      p: { ...(t.platforms || {}) }
+    };
+  });
+
+  const recap = _balOrigStepOneDay();
+
+  // Soft-compress runaway daily streams per track + adjust revenue proportionally
+  let cashExcess = 0;
+  state.catalog.tracks.forEach(t => {
+    const s = snap[t.id];
+    if (!s) return;
+    const rawDay = Math.max(0, (t.totalStreams || 0) - s.tot);
+    if (rawDay <= 0) return;
+
+    const shadowMult = t.balShadowMult && (state.meta.week - (t.releaseWeek ?? -99)) <= 3 ? t.balShadowMult : 1;
+    const targetDay = Math.max(80, Math.round(ex3SoftCapDaily(rawDay, !!t.isFocusSingle) * shadowMult));
+    if (targetDay < rawDay) {
+      const ratio = targetDay / rawDay;
+      t.todayStreams = targetDay;
+      t.weekStreams = Math.max(0, s.wk + targetDay);
+      t.totalStreams = s.tot + targetDay;
+      t.ytdStreams = s.ytd + targetDay;
+      t.saves = s.saves + Math.round(((t.saves || 0) - s.saves) * ratio);
+      t.shazams = s.shazams + Math.round(((t.shazams || 0) - s.shazams) * ratio);
+      if (t.platforms && s.p) {
+        Object.keys(t.platforms).forEach(k => {
+          const prevP = s.p[k] || 0;
+          t.platforms[k] = prevP + Math.round(((t.platforms[k] || 0) - prevP) * ratio);
+        });
+      }
+      const rawRev = Math.max(0, (t.totalRev || 0) - s.rev);
+      const newRev = rawRev * ratio;
+      t.totalRev = s.rev + newRev;
+      cashExcess += (rawRev - newRev);
+    }
+  });
+
+  if (cashExcess > 0) {
+    state.artist.cash = Math.max(0, Math.round(state.artist.cash - cashExcess));
+    state.meta.lastDayRev = Math.round(state.artist.cash - beforeCash);
+  }
+
+  // Keep weekly fan growth realistic (no billion-fan snowball)
+  if (recap) {
+    const fanGain = state.artist.fans - beforeFans;
+    if (fanGain > 220000) {
+      state.artist.fans = beforeFans + Math.round(220000 + Math.sqrt(fanGain - 220000) * 180);
+    }
+    state.artist.fans = Math.min(state.artist.fans, 180000000);
+    state.artist.monthlyListeners = Math.min(state.artist.monthlyListeners, 135000000);
+    // Keep recap's displayed top songs aligned with capped streams
+    if (recap.totalStreams > 180000000) {
+      recap.totalStreams = state.catalog.tracks.reduce((sum, t) => sum + (t.lastClosedWeekStreams || 0), 0);
+    }
+  }
+
+  // Tune GWR targets so they're actually realistic & fun with capped streams
+  if (typeof EX2_GWR_DEFS !== 'undefined') {
+    const d20 = EX2_GWR_DEFS.find(x => x.id === 'day_20m');
+    if (d20) { d20.target = 1500000; d20.desc = 'Break 1.5M single-day streams on one track.'; }
+    const mw = EX2_GWR_DEFS.find(x => x.id === 'mega_week');
+    if (mw) { mw.target = 10000000; mw.desc = 'Pull 10M+ weekly streams on one track.'; }
+  }
+
+  return recap;
+};
+
+// ============================================================
+// 3. IRL-STYLE SPOTIFY DAILY 50, UK OFFICIAL 40 & APPLE TOP 100
+// ============================================================
+let ex3ChartSearch = '';
+
+function ex3MoveHtml(lw, pos, style = 'dark') {
+  if (!lw) return `<span class="ex3-mv new">NEW</span>`;
+  const diff = lw - pos;
+  if (diff > 0) return `<span class="ex3-mv up">▲ ${diff}</span>`;
+  if (diff < 0) return `<span class="ex3-mv dn">▼ ${Math.abs(diff)}</span>`;
+  return `<span class="ex3-mv flat">${style === 'uk' ? '=' : '●'}</span>`;
+}
+
+function ex3BuildRows(board) {
+  const euWeight = 0.55 + (state.artist.regions['Europe'] || 15) / 140;
+  const rows = [];
+  const seed = state.meta.week * 17;
+
+  const pickMove = (i, key) => {
+    const h = Math.abs((key.charCodeAt(0) * 13 + seed + i * 7) % 11);
+    if (h === 0) return null; // NEW
+    if (h <= 4) return i + 1 + (h % 3); // up
+    if (h <= 7) return Math.max(1, i + 1 - ((h % 2) + 1)); // down
+    return i + 1; // flat
+  };
+
+  if (board === 'sp_daily') {
+    state.industry.npcTracks.forEach(n => rows.push({
+      id: n.id, title: n.title, artist: n.artist, coverUrl: '', coverColor: n.coverColor || '#1db954',
+      val: Math.round((n.streams || 500000) / 7), days: Math.max(1, (n.woc || 1) * 7), peak: n.peak || 20, isYou: false
+    }));
+    state.catalog.tracks.forEach(t => rows.push({
+      id: t.id, title: t.featuredArtist ? `${t.title} (feat. ${t.featuredArtist})` : t.title,
+      artist: state.artist.name, coverUrl: t.coverUrl || '', coverColor: t.coverColor || '#1ed760',
+      val: Math.round((t.todayStreams || 0) * 0.44), days: Math.max(1, (state.meta.week - (t.releaseWeek || 0)) * 7 + 1),
+      peak: t.peakHot100 || 25, isYou: true, dur: t.duration || 195
+    }));
+    rows.sort((a, b) => b.val - a.val);
+    return rows.slice(0, 50).map((r, i) => ({ ...r, pos: i + 1, lw: pickMove(i, r.title) }));
+  }
+
+  if (board === 'uk_40') {
+    state.industry.npcTracks.forEach(n => rows.push({
+      id: n.id, title: n.title, artist: n.artist, coverUrl: '', coverColor: n.coverColor || '#0f172a',
+      val: Math.round((n.pts || 400) * 0.42), woc: Math.max(1, n.woc || 1), peak: n.peak || 12, isYou: false
+    }));
+    state.catalog.tracks.forEach(t => rows.push({
+      id: t.id, title: t.featuredArtist ? `${t.title} (feat. ${t.featuredArtist})` : t.title,
+      artist: state.artist.name, coverUrl: t.coverUrl || '', coverColor: t.coverColor || '#c8102e',
+      val: Math.round(((t.lastClosedWeekStreams || t.weekStreams || 0) / 1400) * euWeight),
+      woc: Math.max(1, t.woc || 1), peak: t.peakHot100 || 20, isYou: true
+    }));
+    rows.sort((a, b) => b.val - a.val);
+    return rows.slice(0, 40).map((r, i) => ({ ...r, pos: i + 1, lw: pickMove(i, r.title) }));
+  }
+
+  // Apple Music Top 100 Global
+  state.industry.npcTracks.forEach(n => rows.push({
+    id: n.id, title: n.title, artist: n.artist, coverUrl: '', coverColor: n.coverColor || '#fa243c',
+    val: Math.round((n.streams || 400000) * 0.22), isYou: false, dur: 198
+  }));
+  state.catalog.tracks.forEach(t => rows.push({
+    id: t.id, title: t.featuredArtist ? `${t.title} (feat. ${t.featuredArtist})` : t.title,
+    artist: state.artist.name, coverUrl: t.coverUrl || '', coverColor: t.coverColor || '#fa243c',
+    val: Math.round((t.todayStreams || 0) * 0.31), isYou: true, dur: t.duration || 195
+  }));
+  rows.sort((a, b) => b.val - a.val);
+  return rows.slice(0, 100).map((r, i) => ({ ...r, pos: i + 1, lw: pickMove(i, r.title) }));
+}
+
+const _ex3OrigRenderCharts = renderCharts;
+renderCharts = function() {
+  ensureEx2State(state);
+  const b = state.industry.extraChartBoard;
+  const bloated = state.artist.fans > 180000000 || (state.catalog.tracks[0]?.lastClosedWeekStreams || 0) > 25000000;
+  const fixBtn = bloated ? `<button class="btn btn-danger btn-sm" onclick="ex3RebalanceSave()">⚖️ Rebalance Inflated Save</button>` : '';
+  const bar = `
+    <div class="ex2-chart-bar">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><strong style="font-size:0.82rem;">🌍 Global & Daily Charts</strong>${fixBtn}</div>
+      <div class="pill-tabs">
+        <button class="pill-tab ${!b?'active':''}" onclick="state.industry.extraChartBoard=null;ex3ChartSearch='';renderAll();">Billboard Hub</button>
+        <button class="pill-tab ${b==='sp_daily'?'active':''}" onclick="state.industry.extraChartBoard='sp_daily';ex3ChartSearch='';renderAll();">🎧 Spotify Daily 50</button>
+        <button class="pill-tab ${b==='uk_40'?'active':''}" onclick="state.industry.extraChartBoard='uk_40';ex3ChartSearch='';renderAll();">🇬🇧 UK Official 40</button>
+        <button class="pill-tab ${b==='am_100'?'active':''}" onclick="state.industry.extraChartBoard='am_100';ex3ChartSearch='';renderAll();"> Apple Top 100</button>
+      </div>
+    </div>`;
+
+  if (!b) return bar + _ex2OrigRenderCharts();
+
+  const q = ex3ChartSearch.trim().toLowerCase();
+  const full = ex3BuildRows(b);
+  const list = q ? full.filter(r => r.title.toLowerCase().includes(q) || r.artist.toLowerCase().includes(q)) : full;
+  const dateLabel = new Date(state.meta.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+  // ----- 1. SPOTIFY DAILY TOP 50 GLOBAL -----
+  if (b === 'sp_daily') {
+    const firstYou = full.find(r => r.isYou);
+    return `${bar}
+      <div class="spd-shell">
+        <div class="spd-hero">
+          <div class="spd-cover">
+            <div class="spd-cover-top">Top 50</div>
+            <div class="spd-cover-bot">GLOBAL</div>
+          </div>
+          <div style="flex:1;min-width:220px;">
+            <div style="font-size:0.74rem;font-weight:700;color:#d1fae5;margin-bottom:4px;">Public Playlist</div>
+            <h1 style="font-size:clamp(1.9rem,4vw,3.2rem);line-height:1.02;color:#fff;">Top 50 - Global</h1>
+            <div style="font-size:0.84rem;color:#d1fae5;margin-top:8px;">Your daily update of the most played tracks right now — Global.</div>
+            <div style="font-size:0.78rem;color:#a7a7a7;margin-top:6px;"><strong style="color:#fff;">Spotify</strong> · Updated ${dateLabel} · 50 songs</div>
+          </div>
+        </div>
+        <div class="spd-ctrl">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <button class="spd-play" onclick="playTrack('${firstYou?.id || ''}','Spotify Daily 50')">▶</button>
+            <button class="sp-chip" onclick="shuffleArtist('Spotify')">Shuffle</button>
+          </div>
+          <input class="spd-search" placeholder="Search in Top 50..." value="${esc(ex3ChartSearch)}" oninput="ex3ChartSearch=this.value;renderAll();const el=document.querySelector('.spd-search');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}" />
+        </div>
+        <div class="spd-hdr">
+          <div style="text-align:center;">#</div><div></div><div>Title</div>
+          <div class="spd-hide" style="text-align:center;">Peak</div>
+          <div class="spd-hide" style="text-align:center;">Days</div>
+          <div style="text-align:right;">Streams</div>
+        </div>
+        <div style="max-height:66vh;overflow-y:auto;padding-bottom:14px;">
+          ${list.map(r => `<div class="spd-row ${r.isYou?'you':''}" onclick="${r.isYou?`playTrack('${r.id}','Spotify Daily 50')`:`showToast('Preview not available for ${esc(r.artist).replace(/'/g,'')}')`}">
+            <div style="text-align:center;line-height:1.1;"><div class="mono" style="font-weight:800;font-size:0.96rem;">${r.pos}</div>${ex3MoveHtml(r.lw, r.pos)}</div>
+            <div class="spd-art" style="background:${r.coverColor};">${fbImg(r.coverUrl, r.title[0])}</div>
+            <div style="min-width:0;">
+              <div class="spd-title">${esc(r.title)} ${r.isYou?'<span class="badge" style="background:#1ed760;color:#000;font-size:0.56rem;padding:1px 5px;margin-left:4px;">YOU</span>':''}</div>
+              <div class="spd-sub"><span class="spd-e">E</span>${esc(r.artist)}</div>
+            </div>
+            <div class="spd-hide mono muted" style="text-align:center;font-size:0.78rem;">#${r.peak}</div>
+            <div class="spd-hide mono muted" style="text-align:center;font-size:0.78rem;">${r.days}</div>
+            <div class="mono" style="text-align:right;font-weight:700;font-size:0.82rem;">${fmtInt(r.val)}</div>
+          </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  // ----- 2. UK OFFICIAL SINGLES TOP 40 -----
+  if (b === 'uk_40') {
+    const no1 = full[0];
+    return `${bar}
+      <div class="uk-shell">
+        <div class="uk-stripe"></div>
+        <div class="uk-nav">
+          <div>
+            <div class="uk-logo">OFFICIAL <span>CHARTS</span></div>
+            <div style="font-size:0.7rem;font-weight:800;color:#64748b;letter-spacing:0.1em;">OFFICIAL SINGLES CHART TOP 40 · UK</div>
+          </div>
+          <div style="font-size:0.76rem;font-weight:800;color:#0f172a;" class="mono">${dateLabel.toUpperCase()}</div>
+        </div>
+        ${no1 ? `
+          <div class="uk-hero1">
+            <div class="uk-rank1">1</div>
+            <div class="uk-art" style="width:86px;height:86px;background:${no1.coverColor};font-size:1.8rem;">${fbImg(no1.coverUrl, no1.title[0])}</div>
+            <div>
+              <div style="font-size:0.68rem;font-weight:900;color:#c8102e;letter-spacing:0.12em;">NUMBER 1 IN THE UK</div>
+              <div class="uk-title" style="font-size:1.3rem;margin-top:2px;">${esc(no1.title)} ${no1.isYou?'<span class="bb-you-tag">YOU</span>':''}</div>
+              <div class="uk-artist" style="font-size:0.9rem;">${esc(no1.artist)}</div>
+              <div class="mono" style="display:flex;gap:14px;font-size:0.74rem;color:#334155;margin-top:6px;">
+                <span>LW: <strong>${no1.lw || 'NEW'}</strong></span><span>PEAK: <strong>#${Math.min(no1.peak, 1)}</strong></span><span>WKS: <strong>${no1.woc}</strong></span>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              ${ex3MoveHtml(no1.lw, 1, 'uk')}
+              <div class="mono" style="font-weight:900;font-size:1.05rem;margin-top:4px;">${fmtInt(no1.val)}</div>
+              <div style="font-size:0.64rem;color:#64748b;font-weight:800;">UK PTS</div>
+            </div>
+          </div>
+        ` : ''}
+        <div class="uk-hdr">
+          <div style="text-align:center;">Pos</div><div></div><div>Title / Artist</div>
+          <div class="uk-hide" style="text-align:center;">LW</div>
+          <div class="uk-hide" style="text-align:center;">Peak</div>
+          <div class="uk-hide" style="text-align:center;">Wks</div>
+          <div style="text-align:right;">Pts</div>
+        </div>
+        <div style="max-height:64vh;overflow-y:auto;">
+          ${list.map(r => `<div class="uk-row ${r.isYou?'you':''}">
+            <div style="text-align:center;">
+              <div class="uk-rank-box ${r.pos<=3?'top3':''}">${r.pos}</div>
+              <div style="margin-top:2px;">${ex3MoveHtml(r.lw, r.pos, 'uk')}</div>
+            </div>
+            <div class="uk-art" style="background:${r.coverColor};">${fbImg(r.coverUrl, r.title[0])}</div>
+            <div style="min-width:0;">
+              <div class="uk-title">${esc(r.title)} ${r.isYou?'<span class="bb-you-tag">YOU</span>':''}</div>
+              <div class="uk-artist">${esc(r.artist)}</div>
+            </div>
+            <div class="uk-hide mono" style="text-align:center;font-size:0.78rem;color:#475569;font-weight:700;">${r.lw || '—'}</div>
+            <div class="uk-hide mono" style="text-align:center;font-size:0.78rem;color:#0f172a;font-weight:800;">#${Math.min(r.peak, r.pos)}</div>
+            <div class="uk-hide mono" style="text-align:center;font-size:0.78rem;color:#475569;font-weight:700;">${r.woc}</div>
+            <div class="mono" style="text-align:right;font-weight:800;font-size:0.84rem;color:#0f172a;">${fmtInt(r.val)}</div>
+          </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  // ----- 3. APPLE MUSIC TOP 100 GLOBAL -----
+  const firstYouAm = full.find(r => r.isYou);
+  return `${bar}
+    <div class="amc-shell">
+      <div class="amc-hero">
+        <div class="amc-cover">
+          <div class="amc-cover-top"> Music</div>
+          <div class="amc-cover-main">Top 100:<br/>Global</div>
+        </div>
+        <div style="flex:1;min-width:220px;">
+          <h1 style="font-size:clamp(1.8rem,3.6vw,2.6rem);line-height:1.05;">Top 100: Global</h1>
+          <div style="color:#ff6477;font-weight:700;font-size:0.9rem;margin-top:4px;">Apple Music</div>
+          <div style="color:#98989d;font-size:0.78rem;margin-top:4px;">Updated daily · ${dateLabel} · The most-played songs around the world.</div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+            <button class="amc-btn" onclick="playTrack('${firstYouAm?.id || ''}','Apple Music Top 100')">▶ Play</button>
+            <button class="amc-btn amc-btn-soft" onclick="shuffleArtist('Apple Music')">🔀 Shuffle</button>
+            <span class="am-badge">LOSSLESS</span><span class="am-badge">DOLBY ATMOS</span>
+            <input class="spd-search" style="margin-left:auto;background:#2c2c2e;border-color:#3a3a3c;" placeholder="Filter Top 100..." value="${esc(ex3ChartSearch)}" oninput="ex3ChartSearch=this.value;renderAll();const el=document.querySelector('.amc-shell .spd-search');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}" />
+          </div>
+        </div>
+      </div>
+      <div style="max-height:66vh;overflow-y:auto;padding-bottom:14px;">
+        ${list.map(r => `<div class="amc-row ${r.isYou?'you':''}" onclick="${r.isYou?`playTrack('${r.id}','Apple Music Top 100')`:`showToast('Preview not available for ${esc(r.artist).replace(/'/g,'')}')`}">
+          <div style="text-align:center;">
+            <div class="mono" style="font-weight:700;font-size:0.88rem;color:${r.pos<=10?'#ff6477':'#98989d'};">${r.pos}</div>
+            ${ex3MoveHtml(r.lw, r.pos)}
+          </div>
+          <div class="amc-art" style="background:${r.coverColor};">${fbImg(r.coverUrl, r.title[0])}</div>
+          <div style="min-width:0;">
+            <div class="amc-title">${esc(r.title)} ${r.isYou?'<span class="badge" style="background:#fa243c;color:#fff;font-size:0.56rem;padding:1px 5px;margin-left:4px;">YOU</span>':''}</div>
+            <div class="amc-artist">${esc(r.artist)}</div>
+          </div>
+          <div class="mono" style="text-align:right;font-size:0.78rem;color:#d1d1d6;">${fmtCompact(r.val)}/d</div>
+          <div class="amc-hide mono muted" style="text-align:right;font-size:0.76rem;">${fmtDur(r.dur)}</div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+};
