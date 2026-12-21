@@ -13,7 +13,7 @@
     scarlet: ['Scarlet','#ff6868','#280909'], ice: ['Ice','#78d7f5','#09232c']
   };
   const outlets = ['The Chartline Ledger','After Hours Review','Sound Industry Daily'];
-  let tab = 'video', broadcastStep = 0, broadcastId = null, pendingNews = false;
+  let tab = 'video', broadcastStep = 0, broadcastId = null, pendingNews = false, newsError = '';
   const h = x => esc(String(x ?? ''));
   const money = n => fmtMoney(n);
   const bound = (n,a,b) => Math.max(a,Math.min(b,n));
@@ -141,7 +141,7 @@
   }
   function newsView(c) {
     return card('Music news network', '<p class="muted">Career events produce local headlines automatically. Generate a fresh Gemini report using your X backend and one AI credit.</p>' +
-      button('news-ai','',pendingNews ? 'Generating…' : 'Generate with Gemini · 1 cr') + ' ' + button('news-local','','Publish local report')) +
+      button('news-ai','',pendingNews ? 'Generating…' : 'Generate with Gemini · 1 cr') + ' ' + button('news-local','','Publish local report') + (newsError ? '<p class="muted" role="status">' + h(newsError) + '</p>' : '')) +
       card('Latest reports',rows(c.articles,a => '<article><small class="muted">' + h(a.outlet) + ' · ' + h(a.date) + ' · ' + h(a.source) + '</small><h3>' + h(a.headline) + '</h3><p>' + h(a.body) + '</p></article>','No articles yet. Publish a report or advance a week.'));
   }
   const editionTypes = [['cd','CD'],['vinyl','Color vinyl'],['signed_vinyl','Signed vinyl'],['cassette','Cassette'],['box_set','Collector box']];
@@ -312,7 +312,7 @@
     if (pendingNews) return;
     const s = state, f = window.CLStanFeed?.ensure(s);
     if (!f?.aiEnabled || f.credits < 1 || !f.backendUrl) return showToast('Enable Gemini in X settings and check your credits.');
-    pendingNews = true; renderAll();
+    pendingNews = true; newsError = ''; renderAll();
     try {
       const facts = {
         artist:s.artist.name, genre:s.artist.genre, era:s.meta.eraName, year:s.meta.year,
@@ -321,13 +321,14 @@
         events:(s.industry.careerLog || []).slice(0,5).map(x => ({title:x.title,description:x.desc})),
         outlets
       };
-      const controller = new AbortController(), timer = setTimeout(() => controller.abort(),30000);
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(),50000);
       let response;
       try {
         response = await fetch(f.backendUrl.replace(/\/+$/,'') + '/api/news/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({facts}),signal:controller.signal});
       } finally { clearTimeout(timer); }
-      if (!response.ok) throw Error('News service unavailable');
-      const data = await response.json(), articles = Array.isArray(data.articles) ? data.articles : [];
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(response.status === 404 ? 'News endpoint unavailable. Redeploy the latest Render backend.' : data.error || 'News service returned HTTP ' + response.status + '.');
+      const articles = Array.isArray(data.articles) ? data.articles : [];
       if (!articles.length) throw Error('No articles returned');
       if (state !== s) return;
       const c = ensure(s);
@@ -339,7 +340,10 @@
       c.articles = c.articles.slice(0,60);
       f.credits = Math.max(0,f.credits - 1); f.creditsSpentTotal = (f.creditsSpentTotal || 0) + 1;
       save('News reports published.');
-    } catch { showToast('News generation failed. No credits charged.'); }
+    } catch (error) {
+      newsError = (error.name === 'AbortError' ? 'The news request timed out.' : error.message === 'Failed to fetch' ? 'Could not reach the Render backend. Check the X backend URL.' : error.message || 'News generation failed.') + ' No credits charged.';
+      showToast(newsError);
+    }
     finally { pendingNews = false; if (state === s) renderAll(); }
   }
   function weekly(s) {

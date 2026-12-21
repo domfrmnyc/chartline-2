@@ -32,6 +32,26 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, hasKey: !!API_KEY, model: MODEL });
 });
 
+// Retry temporary Gemini capacity errors with a short backoff.
+async function generateGemini(body) {
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(MODEL) + ':generateContent';
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(12000)
+      });
+      if (![500, 502, 503].includes(response.status) || attempt >= 2) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (attempt >= 2) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 700 * Math.pow(2, attempt)));
+  }
+}
+
 function buildSystemPrompt(mode, ctx) {
   if (mode === 'reply') {
     return [
@@ -66,7 +86,6 @@ app.post('/api/stan/generate', rateLimit, async (req, res) => {
   const ctx = req.body?.context;
   if (!ctx || !ctx.artist || !ctx.accounts) return res.status(400).json({ error: 'Missing game context.' });
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
   const body = {
     systemInstruction: { parts: [{ text: buildSystemPrompt(mode, ctx) }] },
     contents: [{
@@ -80,11 +99,7 @@ app.post('/api/stan/generate', rateLimit, async (req, res) => {
   };
 
   try {
-    const apiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
-      body: JSON.stringify(body)
-    });
+    const apiRes = await generateGemini(body);
     const raw = await apiRes.json().catch(() => ({}));
     if (!apiRes.ok) {
       return res.status(apiRes.status).json({ error: raw?.error?.message || `Gemini API HTTP ${apiRes.status}` });
@@ -117,18 +132,18 @@ app.post('/api/news/generate', rateLimit, async (req, res) => {
   if (!API_KEY) return res.status(500).json({ error: 'Gemini is unavailable.' });
   const facts = req.body?.facts;
   if (!facts || !facts.artist) return res.status(400).json({ error: 'Missing career facts.' });
-  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(MODEL) + ':generateContent';
   try {
-    const result = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
-      body: JSON.stringify({
+    const result = await generateGemini({
         systemInstruction: { parts: [{ text: 'Write three short original fictional music-industry news articles for Chartline. Use only the supplied game facts. Do not invent events, quotes, statistics or real-world allegations. Use the supplied fictional outlet names. Return JSON only as {"articles":[{"outlet":"...","headline":"...","body":"..."}]}. Each body should be 1–3 sentences.' }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify(facts) }] }],
         generationConfig: { temperature: 0.8, responseMimeType: 'application/json' }
-      })
     });
-    if (!result.ok) return res.status(502).json({ error: 'News generation failed.' });
+    if (!result.ok) {
+      const message = result.status === 503 ? 'Gemini is temporarily busy. Try again in a moment.' :
+        result.status === 429 ? 'Gemini quota was reached. Check your usage or try later.' :
+        'Gemini returned HTTP ' + result.status + '.';
+      return res.status(result.status >= 400 && result.status <= 599 ? result.status : 502).json({ error: message });
+    }
     const data = await result.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const parsed = JSON.parse(raw.replace(/^\x60{3}json\s*/i, '').replace(/\x60{3}\s*$/, '').trim());
