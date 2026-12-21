@@ -418,77 +418,69 @@
     }
   </style>
 </head>
-<body>
+<body class="console-ui">
 
   <!-- LAUNCHER -->
   <div id="launcherView" class="launcher">
     <div class="launcher-head">
-      <div>
-        <div class="badge badge-accent" style="margin-bottom:8px;">MUSIC CAREER SIMULATOR</div>
-        <h1 style="font-size:2.3rem;">CHARTLINE</h1>
-        <p class="muted" style="margin-top:4px;">Interconnected music industry sim: Spotify & Apple for Artists, Billboard 2026 charts, 12 Release Formats, Forbes Rich List, Ticketmaster Touring, Merch Drops & Brand Empires.</p>
+      <div class="console-launch-intro">
+        <div class="console-launch-brand"><span class="console-mark" aria-hidden="true">C</span><span>CHARTLINE <small>STUDIO CONSOLE</small></span></div>
+        <div class="console-kicker">CAREER LIBRARY</div>
+        <h1>Choose a career.</h1>
+        <p>Open a save or start a new music career.</p>
       </div>
-      <div style="display:flex; gap:8px;">
-        <button class="btn btn-ghost btn-sm" onclick="triggerImportSave()">Import JSON</button>
+      <div class="console-launch-actions">
+        <button class="btn btn-ghost" onclick="triggerImportSave()">Import save</button>
         <input id="importFileInput" type="file" accept=".json" style="display:none;" onchange="handleImportSave(event)" />
       </div>
     </div>
+    <div class="console-library-label"><span>Save slots</span><span>LOCAL LIBRARY</span></div>
     <div id="slotsGrid" class="slots-grid"></div>
   </div>
 
   <!-- MAIN SHELL -->
   <div id="shellView" class="shell">
     <aside class="sidebar">
-      <div>
+      <div class="console-sidebar-main">
         <div class="brand-row">
-          <div class="brand-dot">C</div>
-          <div>
-            <div class="outfit" style="font-weight:800; font-size:1.05rem;">CHARTLINE</div>
-            <div class="muted" style="font-size:0.7rem;">Music Industry Sim</div>
-          </div>
+          <span class="console-mark" aria-hidden="true">C</span>
+          <div class="console-brand-name">CHARTLINE <small>STUDIO CONSOLE</small></div>
         </div>
-        <nav class="nav-list">
-          <button class="nav-item active" data-tab="home" onclick="setTab('home')">🏠 Home</button>
-          <button class="nav-item" data-tab="studio" onclick="setTab('studio')">🎙️ Studio</button>
-          <button class="nav-item" data-tab="radio" onclick="setTab('radio')">📻 Radio</button>
-          <button class="nav-item" data-tab="charts" onclick="setTab('charts')">📊 Charts</button>
-          <button class="nav-item" data-tab="apps" onclick="setTab('apps')">📱 Apps</button>
-          <button class="nav-item" data-tab="profile" onclick="setTab('profile')">👤 Profile</button>
+        <div class="console-nav-label">WORKSPACE</div>
+        <nav class="nav-list" aria-label="Game navigation">
+          <button class="nav-item active" data-tab="home" onclick="setTab('home')">Home</button>
+          <button class="nav-item" data-tab="studio" onclick="setTab('studio')">Studio</button>
+          <button class="nav-item" data-tab="radio" onclick="setTab('radio')">Radio</button>
+          <div class="console-nav-label console-nav-label-secondary">INDUSTRY</div>
+          <button class="nav-item" data-tab="charts" onclick="setTab('charts')">Charts</button>
+          <button class="nav-item" data-tab="apps" onclick="setTab('apps')">Apps</button>
+          <button class="nav-item" data-tab="profile" onclick="setTab('profile')">Profile</button>
         </nav>
       </div>
-
       <div class="sidebar-footer">
         <div class="mini-artist">
-          <div id="sideAvatar" class="avatar" style="width:36px; height:36px; font-size:0.9rem;">A</div>
-          <div style="min-width:0;">
-            <div id="sideName" style="font-weight:700; font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Artist</div>
-            <div id="sideSub" class="muted" style="font-size:0.72rem;">Pop · Slot 1</div>
+          <div id="sideAvatar" class="avatar">A</div>
+          <div class="console-artist-name">
+            <div id="sideName">Artist</div><div id="sideSub" class="muted">Slot 1</div>
           </div>
         </div>
-        <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="openLauncher()">💾 Saves / Menu</button>
+        <button class="btn btn-ghost console-save-button" onclick="openLauncher()">Saves / Menu</button>
       </div>
     </aside>
 
     <div class="content-col">
       <header class="topbar">
-        <div class="topbar-left">
-          <div id="topAvatar" class="avatar" style="width:38px; height:38px;">A</div>
-          <div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <strong id="topName" class="outfit" style="font-size:1rem;">Artist</strong>
-              <span class="badge badge-blue">✓</span>
-              <span id="topCash" class="mono" style="color:var(--green); font-weight:700; font-size:0.9rem;">$0</span>
-              <span id="topLabelTag" class="badge">Independent</span>
-            </div>
-            <div id="topDate" class="muted mono" style="font-size:0.76rem; margin-top:2px;">Fri, Jan 1, 2027</div>
-          </div>
-        </div>
+        <div class="console-breadcrumb"><span>Workspace</span><span class="console-crumb-divider">/</span><strong id="consoleCrumb">Overview</strong></div>
         <div class="topbar-right">
-          <button id="recapBtn" class="btn btn-ghost btn-sm" style="display:none;" onclick="openWeeklyRecapModal(state.industry.lastWeeklyRecap)">📊 Last Recap</button>
+          <span id="topCash" class="console-cash">$0</span>
+          <span id="topDate" class="console-date">Fri, Jan 1, 2027</span>
+          <button id="recapBtn" class="btn btn-ghost btn-sm" style="display:none;" onclick="openWeeklyRecapModal(state.industry.lastWeeklyRecap)">Last Recap</button>
           <button class="btn btn-ghost btn-sm" onclick="advanceDays(1)">+1 Day</button>
           <button id="quickAdvanceBtn" class="btn btn-sm" onclick="quickAdvance()">+1 Week (Fri)</button>
         </div>
+        <div hidden><span id="topName"></span><span id="topAvatar"></span><span id="topLabelTag"></span></div>
       </header>
+      <div id="consolePageHeading" class="console-page-heading" hidden></div>
 
       <main id="mainContent" class="main-pad"></main>
     </div>
@@ -524,5 +516,7 @@
   <script src="creative-world.js"></script>
   <script src="artist-workshop.js"></script>
   <script src="shared-universe.js"></script>
+  <link rel="stylesheet" href="console-ui.css" />
+  <script src="console-ui.js"></script>
 </body>
 </html>
