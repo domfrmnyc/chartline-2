@@ -117,7 +117,7 @@
     const p = {
       id, name, handle, role, color, verified, text: cleanText, week: s.meta?.week || 1,
       likes: opts.you ? 0 : (120 + ((id * 7919) % 24000) + Math.round((s.artist?.popularity || 10) * 60)),
-      replies: opts.you ? 0 : (4 + (id % 140)),
+      replies: 0,
       reposts: opts.you ? 0 : (12 + (id % 620)),
       gif: validGif, parent: opts.parent || null, quote: opts.quote || null,
       you: !!opts.you, ai: !!opts.ai, tag: opts.tag || null
@@ -301,17 +301,24 @@
       if (!item || !item.text) continue;
       const acct = findAccount(item.accountHandle) || ACCOUNTS[idx % ACCOUNTS.length];
       let parentId = null, quoteId = null;
-      const ref = typeof item.targetPostRef === 'string' ? item.targetPostRef.trim() : '';
+      // Resolve references against this batch or the saved timeline.
+      const ref = String(item.targetPostRef ?? item.targetRef ?? item.replyTo ?? '').trim();
+      const batchMatch = /^batch:(\d+)$/.exec(ref);
+      const postMatch = /^post:(\d+)$/.exec(ref);
       let targetId = null;
-      if (ref.startsWith('batch:')) {
-        const bi = parseInt(ref.slice(6), 10);
-        if (Number.isInteger(bi) && refs[bi]) targetId = refs[bi].id;
-      } else if (ref.startsWith('post:')) {
-        const pi = parseInt(ref.slice(5), 10);
-        if (f.posts.some(p => p.id === pi)) targetId = pi;
+      if (batchMatch) targetId = refs[Number(batchMatch[1])]?.id ?? null;
+      else if (postMatch) {
+        const id = Number(postMatch[1]);
+        if (f.posts.some(p => Number(p.id) === id)) targetId = id;
       }
-      if (item.kind === 'reply' && targetId) parentId = targetId;
-      else if (item.kind === 'quote' && targetId) quoteId = targetId;
+      const kind = String(item.kind || 'tweet').toLowerCase();
+      // Gemini occasionally omits a reply reference. Attach to the first
+      // successfully created post in this batch so the conversation stays visible.
+      if ((kind === 'reply' || kind === 'quote') && targetId === null) {
+        targetId = refs.find(p => p && p.id != null)?.id ?? null;
+      }
+      if (kind === 'reply') parentId = targetId;
+      else if (kind === 'quote') quoteId = targetId;
 
       const p = addPost(s, acct, item.text, { gif: item.gif, parent: parentId, quote: quoteId, ai: source === 'gemini', tag });
       refs[idx] = p;
@@ -412,7 +419,52 @@
 
   function capture() { const el = document.getElementById('clsf-draft'); if (el) view.draft = el.value; }
   function change(tab) { capture(); view.tab = tab; view.thread = null; view.filterHandle = null; redraw(); }
-  function thread(id) { capture(); view.thread = id; view.settingsOpen = false; redraw(); }
+  function thread(id) {
+    capture();
+    view.thread = id == null ? null : Number(id);
+    view.filterHandle = null;
+    view.settingsOpen = false;
+    redraw();
+  }
+
+  // Show ancestors first, then the full reply tree and associated quote posts.
+  // A quote is a separate post, but its replies can still be viewed from here.
+  function threadPosts(posts, selectedId) {
+    const byId = new Map(posts.map(p => [Number(p.id), p]));
+    const selected = byId.get(Number(selectedId));
+    if (!selected) return [];
+    const ancestors = [];
+    const visited = new Set([Number(selected.id)]);
+    let p = selected;
+    while (p.parent != null) {
+      const id = Number(p.parent);
+      if (visited.has(id) || !byId.has(id)) break;
+      visited.add(id);
+      p = byId.get(id);
+      ancestors.unshift(p);
+    }
+    const result = [...ancestors, selected];
+    const queue = [Number(selected.id)];
+    const chronological = [...posts].reverse();
+    while (queue.length) {
+      const id = queue.shift();
+      for (const child of chronological) {
+        const cid = Number(child.id);
+        if (visited.has(cid)) continue;
+        const isReply = child.parent != null && Number(child.parent) === id;
+        const isQuote = child.quote != null && Number(child.quote) === id;
+        if (!isReply && !isQuote) continue;
+        visited.add(cid);
+        result.push(child);
+        queue.push(cid);
+      }
+    }
+    return result;
+  }
+
+  function directReplyCount(posts, id) {
+    return posts.filter(p => p.parent != null && Number(p.parent) === Number(id)).length;
+  }
   function filterAccount(h) { capture(); view.filterHandle = view.filterHandle === h ? null : h; view.thread = null; redraw(); }
   function picker() { capture(); view.picker = !view.picker; redraw(); }
   function gif(k) { capture(); view.gif = getGifs()[k] ? k : null; view.picker = false; redraw(); }
@@ -522,7 +574,7 @@
         ${q ? `<div class="clsf-quote" style="cursor:pointer" onclick="CLStanFeed.thread(${q.id})"><b>${safe(q.name)}</b> <span class="clsf-muted">@${safe(q.handle)}</span><div>${safe(q.text)}</div></div>` : ''}
         <div class="clsf-actions">
           <button onclick="CLStanFeed.thread(${p.id})">Thread</button>
-          <button onclick="CLStanFeed.target(${p.id},'reply')">💬 ${short(p.replies)}</button>
+          <button onclick="CLStanFeed.target(${p.id},'reply')">💬 ${short(directReplyCount(f.posts, p.id))}</button>
           <button onclick="CLStanFeed.target(${p.id},'quote')">❝ Quote</button>
           <button class="${repost ? 'on' : ''}" onclick="CLStanFeed.toggle(${p.id},'repost')">↻ ${short((p.reposts || 0) + Number(repost))}</button>
           <button class="${liked ? 'liked' : ''}" onclick="CLStanFeed.toggle(${p.id},'like')">${liked ? '♥' : '♡'} ${short((p.likes || 0) + Number(liked))}</button>
@@ -540,8 +592,7 @@
     if (f.lastWeek === null) tick(s);
 
     const trends = buildEventList(s);
-    const posts = f.posts.filter(p => {
-      if (view.thread !== null) return p.id === view.thread || p.parent === view.thread || p.quote === view.thread;
+    const posts = view.thread !== null ? threadPosts(f.posts, view.thread) : f.posts.filter(p => {
       if (view.filterHandle) return p.handle === view.filterHandle;
       if (view.tab === 'Following') return p.you || ACCOUNTS.some((a, i) => a.handle === p.handle && f.following[i]);
       return true;
@@ -597,6 +648,7 @@
             </div>
           </div>
           ${posts.map(p => card(p, f)).join('') || '<p class="clsf-empty">No posts in this view yet.</p>'}
+          ${view.thread !== null && posts.length === 1 ? '<p class="clsf-empty">No replies saved for this post yet. Use the reply button to start the conversation.</p>' : ''}
         </main>
         <aside>
           <div class="clsf-panel"><h3>Trends for you</h3>${trends.slice(0, 5).map(e => `<div class="clsf-trend"><span class="clsf-muted">Music · Trending</span><b>#${safe(e.tag)}</b><span>${safe(e.subject)}</span></div>`).join('')}</div>
