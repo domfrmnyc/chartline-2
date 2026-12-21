@@ -1321,3 +1321,562 @@ renderStudio = function() {
     .replace('<div style="margin-bottom:12px;"><label>Tracklist (One per line)</label>', `${bar}<div style="margin-bottom:12px;"><label>Tracklist (One per line — or paste album link directly below)</label>`)
     .replace('id="batchInput" rows="4"', 'id="batchInput" rows="6" onpaste="handleBatchPaste(event)"');
 };
+
+// ============================================================
+// WEALTH HUB APP — TAB 1: STOCKS (26) · TAB 2: ASSETS & CATALOGS (22)
+// Paste at the very bottom of releases.js (after the last };)
+// ============================================================
+
+(function injectWealthStyles() {
+  if (document.getElementById('chartline-wealth-css')) return;
+  const s = document.createElement('style');
+  s.id = 'chartline-wealth-css';
+  s.textContent = `
+    .wl-hero{background:linear-gradient(125deg,#0f172a 0%,#101827 55%,rgba(16,185,129,.16) 100%);border:1px solid rgba(16,185,129,.3);border-radius:16px;padding:20px 22px}
+    .wl-tabs{display:flex;gap:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:4px;width:fit-content}
+    .wl-tab{background:transparent;border:none;color:var(--muted);padding:9px 18px;border-radius:9px;font-family:'Outfit',sans-serif;font-weight:700;font-size:.9rem;cursor:pointer;transition:.14s}
+    .wl-tab.active{background:var(--accent);color:var(--accent-fg)}
+    .wl-split{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;align-items:start}
+    @media(max-width:960px){.wl-split{grid-template-columns:1fr}}
+    .wl-stock-row{display:grid;grid-template-columns:72px 1fr 94px 96px;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);cursor:pointer;transition:.12s}
+    .wl-stock-row:hover{border-color:var(--border-strong);background:var(--surface-3)}
+    .wl-stock-row.selected{border-color:var(--accent);background:var(--accent-soft)}
+    .wl-ticker-pill{font-family:'JetBrains Mono',monospace;font-weight:800;font-size:.78rem;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.07);color:var(--text);text-align:center}
+    .wl-detail{background:var(--surface);border:1px solid var(--border-strong);border-radius:16px;padding:18px;position:sticky;top:76px}
+    .wl-chart-box{background:#0b0e14;border:1px solid var(--border);border-radius:12px;padding:12px 12px 8px;margin:12px 0}
+    .wl-qbtns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+    .wl-asset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px}
+    .wl-asset-card{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+    .wl-asset-card.owned{border-color:rgba(16,185,129,.45);background:linear-gradient(155deg,var(--surface-2),rgba(16,185,129,.06))}
+    .wl-asset-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+    .wl-asset-ico{width:44px;height:44px;border-radius:12px;background:var(--surface-3);display:flex;align-items:center;justify-content:center;font-size:1.35rem;flex-shrink:0}
+  `;
+  document.head.appendChild(s);
+})();
+
+// Add Wealth Hub app icon right next to Forbes
+if (typeof APPS_LIST !== 'undefined' && !APPS_LIST.some(a => a.id === 'wealth')) {
+  const fIdx = APPS_LIST.findIndex(a => a.id === 'forbes');
+  const wlApp = { id: 'wealth', name: 'Wealth Hub', cat: 'Career', icon: '🏦', bg: 'linear-gradient(135deg,#065f46,#10b981)', fg: '#ffffff' };
+  if (fIdx >= 0) APPS_LIST.splice(fIdx + 1, 0, wlApp);
+  else APPS_LIST.push(wlApp);
+}
+
+// 26 STOCK COMPANIES
+const WL_STOCKS = [
+  // Music Labels & Publishing
+  { ticker:'UMG',   name:'Universal Music Group', sector:'Music',     price:26.40, vol:0.022, drift:0.0005, div:0.021, desc:'World’s largest record label (Republic, Interscope).' },
+  { ticker:'SONM',  name:'Sony Music Ent.',       sector:'Music',     price:88.50, vol:0.020, drift:0.0005, div:0.014, desc:'Global major behind Columbia, RCA & Epic.' },
+  { ticker:'WMG',   name:'Warner Music Group',    sector:'Music',     price:33.20, vol:0.026, drift:0.0004, div:0.023, desc:'Major label home to Atlantic & Warner Records.' },
+  { ticker:'HYBE',  name:'HYBE Labels',           sector:'Music',     price:142.0, vol:0.038, drift:0.0007, div:0.006, desc:'K-Pop powerhouse & global entertainment group.' },
+  { ticker:'UMGP',  name:'Universal Publishing',  sector:'Music',     price:54.80, vol:0.018, drift:0.0004, div:0.026, desc:'Songwriting & global publishing rights catalog.' },
+  { ticker:'RSVR',  name:'Reservoir Media',       sector:'Music',     price:9.60,  vol:0.031, drift:0.0004, div:0.018, desc:'Independent music catalog & royalty acquirer.' },
+
+  // Streaming & Social
+  { ticker:'SPOT',  name:'Spotify Technology',    sector:'Streaming', price:418.0, vol:0.034, drift:0.0007, div:0.000, desc:'World’s largest music streaming platform.' },
+  { ticker:'AAPL',  name:'Apple Inc.',            sector:'Streaming', price:228.5, vol:0.019, drift:0.0006, div:0.005, desc:'Apple Music, iPhone, Shazam & services giant.' },
+  { ticker:'GOOGL', name:'Alphabet (YouTube)',    sector:'Streaming', price:184.2, vol:0.022, drift:0.0006, div:0.005, desc:'YouTube, YouTube Music & global video ads.' },
+  { ticker:'AMZN',  name:'Amazon Music & Cloud',  sector:'Streaming', price:212.4, vol:0.024, drift:0.0006, div:0.000, desc:'Prime Music, vinyl retail, Twitch & AWS.' },
+  { ticker:'TME',   name:'Tencent Music',         sector:'Streaming', price:13.80, vol:0.036, drift:0.0004, div:0.015, desc:'Leading Asian streaming & karaoke network.' },
+  { ticker:'SIRI',  name:'SiriusXM Holdings',     sector:'Streaming', price:24.90, vol:0.029, drift:0.0002, div:0.041, desc:'Satellite radio & Pandora audio platform.' },
+  { ticker:'META',  name:'Meta (Instagram)',      sector:'Streaming', price:586.0, vol:0.030, drift:0.0007, div:0.004, desc:'Instagram Reels, music discovery & social ads.' },
+
+  // Touring & Live Events
+  { ticker:'LYV',   name:'Live Nation Ent.',      sector:'Touring',   price:134.5, vol:0.028, drift:0.0006, div:0.000, desc:'Ticketmaster parent & global arena promoter.' },
+  { ticker:'MSGE',  name:'MSG Entertainment',     sector:'Touring',   price:39.40, vol:0.025, drift:0.0004, div:0.000, desc:'Madison Square Garden & flagship venues.' },
+  { ticker:'SPHR',  name:'Sphere Entertainment',  sector:'Touring',   price:46.70, vol:0.044, drift:0.0006, div:0.000, desc:'Next-gen immersive residency arenas.' },
+  { ticker:'CTSE',  name:'CTS Eventim',           sector:'Touring',   price:96.20, vol:0.023, drift:0.0005, div:0.016, desc:'Europe’s largest ticketing & festival promoter.' },
+
+  // Luxury, Fashion & Beauty
+  { ticker:'LVMUY', name:'LVMH (Louis Vuitton)',  sector:'Luxury',    price:148.6, vol:0.024, drift:0.0005, div:0.022, desc:'Louis Vuitton, Dior, Fenty & luxury spirits.' },
+  { ticker:'NKE',   name:'Nike Inc.',             sector:'Luxury',    price:82.40, vol:0.026, drift:0.0003, div:0.019, desc:'Global sneaker & artist collab powerhouse.' },
+  { ticker:'ADS',   name:'Adidas AG',             sector:'Luxury',    price:236.0, vol:0.027, drift:0.0004, div:0.011, desc:'Sportswear & celebrity streetwear icon.' },
+  { ticker:'EL',    name:'Estée Lauder',          sector:'Luxury',    price:76.80, vol:0.032, drift:0.0002, div:0.025, desc:'Prestige beauty, MAC, La Mer & fragrances.' },
+  { ticker:'PPRUY', name:'Kering (Gucci)',        sector:'Luxury',    price:29.50, vol:0.030, drift:0.0002, div:0.032, desc:'Gucci, Saint Laurent & Balenciaga group.' },
+
+  // Index Funds & Safe Bonds
+  { ticker:'SPY',   name:'S&P 500 Index ETF',     sector:'Funds',     price:594.0, vol:0.011, drift:0.0005, div:0.013, desc:'Top 500 US companies. Steady wealth park.' },
+  { ticker:'QQQ',   name:'Nasdaq 100 Tech ETF',   sector:'Funds',     price:512.0, vol:0.015, drift:0.0006, div:0.006, desc:'Top 100 tech, streaming & media leaders.' },
+  { ticker:'MUBD',  name:'US Treasury Bond ETF',  sector:'Funds',     price:102.0, vol:0.003, drift:0.0001, div:0.048, desc:'Ultra-safe bond fund with 4.8% yield.' },
+  { ticker:'GLD',   name:'Gold Bullion Trust',    sector:'Funds',     price:246.0, vol:0.010, drift:0.0003, div:0.000, desc:'Safe-haven physical gold hedge.' }
+];
+
+// 22 REAL ESTATE, JETS, YACHTS & RIVAL ARTIST CATALOGS
+const WL_ASSETS = [
+  // Real Estate & Mansions (9)
+  { id:'re_hollywood', cat:'realestate', icon:'🏡', name:'Hollywood Hills Modern Villa',    loc:'Los Angeles, CA',      price:4500000,   wkRate:0.0012, upkeep:4500,   prestige:2, desc:'Glass-walled hillside estate with recording suite.' },
+  { id:'re_miami',     cat:'realestate', icon:'🌴', name:'Miami Star Island Waterfront',    loc:'Miami Beach, FL',      price:12000000,  wkRate:0.0013, upkeep:11000,  prestige:4, desc:'Private gated island mansion with dock.' },
+  { id:'re_nyc',       cat:'realestate', icon:'🌆', name:'Tribeca Sky Penthouse',           loc:'New York, NY',         price:18500000,  wkRate:0.0011, upkeep:15000,  prestige:5, desc:'Full-floor Manhattan skyline penthouse & terrace.' },
+  { id:'re_london',    cat:'realestate', icon:'🏛️', name:'Mayfair Georgian Townhouse',      loc:'London, UK',           price:22000000,  wkRate:0.0010, upkeep:16500,  prestige:5, desc:'Historic 6-story residence in central London.' },
+  { id:'re_bev',       cat:'realestate', icon:'🏰', name:'Beverly Hills Historic Estate',   loc:'Beverly Hills, CA',    price:26000000,  wkRate:0.0012, upkeep:22000,  prestige:6, desc:'Gated 2-acre mansion with pool house & cinema.' },
+  { id:'re_como',      cat:'realestate', icon:'⛰️', name:'Lake Como Italian Villa',         loc:'Lombardy, Italy',      price:34000000,  wkRate:0.0011, upkeep:24000,  prestige:7, desc:'18th-century lakeside villa & private boat house.' },
+  { id:'re_malibu',    cat:'realestate', icon:'🌊', name:'Malibu Cliffside Compound',       loc:'Malibu, CA',           price:38000000,  wkRate:0.0013, upkeep:28000,  prestige:7, desc:'Oceanfront architectural masterpiece above the surf.' },
+  { id:'re_belair',    cat:'realestate', icon:'👑', name:'Bel-Air Mega-Compound',           loc:'Bel-Air, CA',          price:85000000,  wkRate:0.0012, upkeep:58000,  prestige:10, desc:'30,000 sq ft billionaire compound + 4 studios.' },
+  { id:'re_island',    cat:'realestate', icon:'🏝️', name:'Private Bahamian Island',         loc:'Exuma Cays, Bahamas',  price:145000000, wkRate:0.0014, upkeep:95000,  prestige:14, desc:'40-acre private island with airstrip & resort.' },
+
+  // Private Jets & Yachts (6)
+  { id:'lx_cit',       cat:'luxury',     icon:'🛩️', name:'Citation Latitude Midsize Jet',   loc:'Aviation',             price:19000000,  wkRate:-0.0005, upkeep:18000, prestige:4, desc:'Fast regional tour jet (9 passengers).' },
+  { id:'lx_yacht65',   cat:'luxury',     icon:'🛥️', name:'65m Mediterranean Superyacht',    loc:'Monaco / St. Barts',   price:62000000,  wkRate:-0.0004, upkeep:48000, prestige:8, desc:'6 VIP cabins, helipad, deck pool & spa.' },
+  { id:'lx_g650',      cat:'luxury',     icon:'✈️', name:'Gulfstream G650ER Ultra-Long',    loc:'Aviation',             price:68000000,  wkRate:-0.0003, upkeep:38000, prestige:9, desc:'Nonstop NY → Tokyo ultra-long-range icon.' },
+  { id:'lx_global',    cat:'luxury',     icon:'🛫', name:'Bombardier Global 7500',          loc:'Aviation',             price:78000000,  wkRate:-0.0003, upkeep:42000, prestige:10, desc:'Master bedroom suite in the sky.' },
+  { id:'lx_a320',      cat:'luxury',     icon:'🌐', name:'Custom Tour Airbus A320neo',      loc:'World Tour Fleet',     price:118000000, wkRate:-0.0004, upkeep:72000, prestige:12, desc:'Move your entire band, glam & crew globally.' },
+  { id:'lx_yacht95',   cat:'luxury',     icon:'🚢', name:'95m Custom Oceanco Megayacht',    loc:'International Waters', price:210000000, wkRate:-0.0003, upkeep:125000,prestige:16, desc:'Billionaire-class floating palace & studio.' },
+
+  // Rival Artist Catalogs / Masters (7) — pay real weekly royalties!
+  { id:'cat_indie',    cat:'catalogs',   icon:'🎸', name:'2010s Indie-Alt Masters Vault',   loc:'110 tracks',           price:8000000,   wkRate:0.0004, wkRoyalty:44000,   prestige:3, desc:'Festival evergreens with steady Spotify tail.' },
+  { id:'cat_boombap',  cat:'catalogs',   icon:'🎤', name:'90s Boom-Bap Hip-Hop Catalog',    loc:'165 tracks',           price:18000000,  wkRate:0.0005, wkRoyalty:108000,  prestige:5, desc:'Golden-era classics licensed across film & TV.' },
+  { id:'cat_country',  cat:'catalogs',   icon:'🤠', name:'Classic Country Icon Publishing', loc:'240 songs',            price:32000000,  wkRate:0.0004, wkRoyalty:192000,  prestige:6, desc:'Timeless radio & sync staples with low decay.' },
+  { id:'cat_pop2000',  cat:'catalogs',   icon:'💿', name:'2000s Pop Anthems Masters',       loc:'190 tracks',           price:55000000,  wkRate:0.0006, wkRoyalty:335000,  prestige:8, desc:'Billion-stream throwback hits & wedding staples.' },
+  { id:'cat_latin',    cat:'catalogs',   icon:'🔥', name:'Global Latin Megahits Catalog',   loc:'210 tracks',           price:85000000,  wkRate:0.0008, wkRoyalty:530000,  prestige:10, desc:'Fast-growing worldwide streaming juggernaut.' },
+  { id:'cat_80s',      cat:'catalogs',   icon:'🎹', name:'80s Synth-Pop Legends Archive',   loc:'310 tracks',           price:130000000, wkRate:0.0006, wkRoyalty:820000,  prestige:12, desc:'Massive global syncs, commercials & nostalgia.' },
+  { id:'cat_rock',     cat:'catalogs',   icon:'⚡', name:'Arena Rock Immortal Masters',     loc:'420 tracks',           price:260000000, wkRate:0.0007, wkRoyalty:1680000, prestige:16, desc:'Trophy-tier catalog generating stadium-level cash.' }
+];
+
+let wlTab = 'stocks'; // 'stocks' | 'assets'
+let wlSector = 'All';
+let wlAssetCat = 'all';
+let wlSelectedTicker = 'SPOT';
+
+function wlEnsureState(s) {
+  if (!s) return;
+  s.industry.wealth ||= { stocks: {}, holdings: {}, ownedAssets: {}, drip: true, totalDividends: 0, totalRoyalties: 0, totalUpkeep: 0, news: [] };
+  const w = s.industry.wealth;
+  w.stocks ||= {}; w.holdings ||= {}; w.ownedAssets ||= {}; w.news ||= [];
+  w.drip ??= true; w.totalDividends ||= 0; w.totalRoyalties ||= 0; w.totalUpkeep ||= 0;
+  WL_STOCKS.forEach(def => {
+    if (!w.stocks[def.ticker]) {
+      // Seed 24 points of mini price history
+      let p = def.price * rand(0.91, 1.05);
+      const hist = [];
+      for (let i = 0; i < 24; i++) {
+        p = Math.max(1.5, p * (1 + def.drift + rand(-def.vol, def.vol) * 0.65));
+        hist.push(Math.round(p * 100) / 100);
+      }
+      w.stocks[def.ticker] = { price: hist[hist.length - 1], prevPrice: hist[hist.length - 2] || hist[0], basePrice: def.price, history: hist };
+    }
+  });
+}
+
+const _wlOrigMigrateState = migrateState;
+migrateState = function(s) {
+  s = _wlOrigMigrateState(s);
+  wlEnsureState(s);
+  return s;
+};
+
+function wlGetPortfolioValues() {
+  wlEnsureState(state);
+  const w = state.industry.wealth;
+  let stocksVal = 0, stocksCost = 0;
+  Object.entries(w.holdings).forEach(([ticker, h]) => {
+    const st = w.stocks[ticker];
+    if (st && h.shares > 0) {
+      stocksVal += st.price * h.shares;
+      stocksCost += (h.avgCost || st.price) * h.shares;
+    }
+  });
+  let realEstateVal = 0, luxuryVal = 0, acqCatalogsVal = 0;
+  Object.entries(w.ownedAssets).forEach(([id, rec]) => {
+    const def = WL_ASSETS.find(a => a.id === id);
+    if (!def) return;
+    if (def.cat === 'realestate') realEstateVal += rec.value;
+    else if (def.cat === 'luxury') luxuryVal += rec.value;
+    else if (def.cat === 'catalogs') acqCatalogsVal += rec.value;
+  });
+  return {
+    stocksVal: Math.round(stocksVal),
+    stocksCost: Math.round(stocksCost),
+    stocksPL: Math.round(stocksVal - stocksCost),
+    realEstateVal: Math.round(realEstateVal),
+    luxuryVal: Math.round(luxuryVal),
+    acqCatalogsVal: Math.round(acqCatalogsVal),
+    totalAssets: Math.round(realEstateVal + luxuryVal + acqCatalogsVal),
+    grandTotal: Math.round(stocksVal + realEstateVal + luxuryVal + acqCatalogsVal)
+  };
+}
+
+// Sync Wealth Hub directly into Forbes Net Worth
+const _wlOrigForbes = getPlayerForbesBreakdown;
+getPlayerForbesBreakdown = function() {
+  const base = _wlOrigForbes();
+  const pv = wlGetPortfolioValues();
+  return {
+    ...base,
+    stocksVal: pv.stocksVal,
+    realEstateVal: pv.realEstateVal,
+    luxuryVal: pv.luxuryVal,
+    acqCatalogsVal: pv.acqCatalogsVal,
+    wealthVal: pv.grandTotal,
+    total: Math.round(base.total + pv.grandTotal)
+  };
+};
+
+// Daily stock simulation
+function wlTickStocksDaily() {
+  wlEnsureState(state);
+  const w = state.industry.wealth;
+  const activeTour = state.industry.activeTour && state.industry.activeTour.stage === 'active';
+  const lblName = state.industry.labelContract?.name || '';
+  const marketMood = Math.random() < 0.03 ? rand(-0.045, -0.015) : Math.random() < 0.04 ? rand(0.015, 0.045) : rand(-0.004, 0.004);
+  if (Math.abs(marketMood) >= 0.022) {
+    w.news.unshift({ date: state.meta.date, text: marketMood > 0 ? '📈 Market Rally: Investors surge into music, streaming & entertainment equities.' : '📉 Market Pullback: Broad selloff hits entertainment and tech stocks.' });
+    w.news = w.news.slice(0, 12);
+  }
+
+  WL_STOCKS.forEach(def => {
+    const st = w.stocks[def.ticker];
+    st.prevPrice = st.price;
+    let careerNudge = 0;
+    if (activeTour && (def.ticker === 'LYV' || def.ticker === 'MSGE')) careerNudge += 0.003;
+    if (lblName.includes('Republic') || lblName.includes('Interscope')) { if (def.ticker === 'UMG') careerNudge += 0.002; }
+    if (lblName.includes('Columbia') && def.ticker === 'SONM') careerNudge += 0.002;
+    if (lblName.includes('Atlantic') && def.ticker === 'WMG') careerNudge += 0.002;
+    // Soft mean reversion prevents infinite runaway or $0 collapse
+    const ratio = st.price / st.basePrice;
+    const rev = ratio > 2.8 ? -0.005 : ratio < 0.35 ? 0.006 : 0;
+    const pct = def.drift + marketMood * (def.sector === 'Funds' ? 0.45 : 0.85) + careerNudge + rev + rand(-def.vol, def.vol);
+    st.price = Math.max(1.25, Math.round(st.price * (1 + pct) * 100) / 100);
+    st.history.push(st.price);
+    if (st.history.length > 30) st.history.shift();
+  });
+}
+
+// Weekly Friday dividends, catalog royalties, asset appreciation & upkeep
+function wlSettleWeekly() {
+  wlEnsureState(state);
+  const w = state.industry.wealth;
+  let divTotal = 0;
+  Object.entries(w.holdings).forEach(([ticker, h]) => {
+    const def = WL_STOCKS.find(x => x.ticker === ticker);
+    const st = w.stocks[ticker];
+    if (!def || !st || h.shares <= 0 || !def.div) return;
+    const payout = st.price * h.shares * (def.div / 52);
+    if (w.drip) {
+      h.shares += payout / st.price;
+    } else {
+      divTotal += payout;
+    }
+  });
+  let royTotal = 0, upkeepTotal = 0;
+  Object.entries(w.ownedAssets).forEach(([id, rec]) => {
+    const def = WL_ASSETS.find(a => a.id === id);
+    if (!def) return;
+    const drift = def.wkRate * rand(0.65, 1.35);
+    rec.value = Math.max(Math.round(def.price * 0.45), Math.round(rec.value * (1 + drift)));
+    upkeepTotal += def.upkeep || 0;
+    if (def.wkRoyalty) {
+      royTotal += Math.round(def.wkRoyalty * rand(0.88, 1.15));
+    }
+  });
+  const net = Math.round(divTotal + royTotal - upkeepTotal);
+  state.artist.cash += net;
+  w.totalDividends = Math.round((w.totalDividends || 0) + divTotal);
+  w.totalRoyalties = Math.round((w.totalRoyalties || 0) + royTotal);
+  w.totalUpkeep = Math.round((w.totalUpkeep || 0) + upkeepTotal);
+}
+
+const _wlOrigStepOneDay = stepOneDay;
+stepOneDay = function() {
+  if (state) wlTickStocksDaily();
+  return _wlOrigStepOneDay();
+};
+
+const _wlOrigCloseTrackingWeek = closeTrackingWeek;
+closeTrackingWeek = function(d, allowTourShows = true) {
+  wlSettleWeekly();
+  return _wlOrigCloseTrackingWeek(d, allowTourShows);
+};
+
+// Trade actions
+function wlBuyStockDollars(ticker, dollars) {
+  wlEnsureState(state);
+  const w = state.industry.wealth, st = w.stocks[ticker];
+  if (!st) return;
+  const amt = Math.min(Math.max(0, Number(dollars) || 0), state.artist.cash);
+  if (amt < 1) return showToast('Not enough cash to buy.');
+  const shares = amt / st.price;
+  const h = (w.holdings[ticker] ||= { shares: 0, avgCost: st.price });
+  const prevVal = h.shares * h.avgCost;
+  h.shares += shares;
+  h.avgCost = (prevVal + amt) / h.shares;
+  state.artist.cash -= Math.round(amt);
+  saveCurrentSlot(); renderAll();
+  showToast(`📈 Bought ${shares.toFixed(2)} shares of ${ticker} for ${fmtMoney(amt)}!`);
+}
+
+function wlBuyStockKeepReserve(ticker, reserveAmt) {
+  const excess = Math.floor(state.artist.cash - reserveAmt);
+  if (excess <= 0) return showToast(`Cash is already at or below ${fmtMoney(reserveAmt)}.`);
+  wlBuyStockDollars(ticker, excess);
+}
+
+function wlSellStockPct(ticker, pct) {
+  wlEnsureState(state);
+  const w = state.industry.wealth, st = w.stocks[ticker], h = w.holdings[ticker];
+  if (!st || !h || h.shares <= 0) return showToast(`You don't own any ${ticker}.`);
+  const sellShares = h.shares * pct;
+  const proceeds = Math.round(sellShares * st.price);
+  h.shares = pct >= 0.999 ? 0 : h.shares - sellShares;
+  if (h.shares <= 0.0001) delete w.holdings[ticker];
+  state.artist.cash += proceeds;
+  saveCurrentSlot(); renderAll();
+  showToast(`💵 Sold ${ticker} for ${fmtMoney(proceeds)}!`);
+}
+
+function wlBuyAsset(assetId) {
+  wlEnsureState(state);
+  const def = WL_ASSETS.find(a => a.id === assetId);
+  if (!def) return;
+  const w = state.industry.wealth;
+  if (w.ownedAssets[assetId]) return showToast('You already own this!');
+  if (state.artist.cash < def.price) return showToast(`Need ${fmtMoney(def.price)} to buy ${def.name}.`);
+  state.artist.cash -= def.price;
+  w.ownedAssets[assetId] = { id: assetId, value: def.price, boughtPrice: def.price, boughtDate: state.meta.date };
+  state.artist.prestige = clamp(state.artist.prestige + def.prestige, 0, 100);
+  addCareerLog(`Acquired: ${def.name}`, `Purchased for ${fmtMoney(def.price)} (+${def.prestige} Prestige).`);
+  pushFeed('@PopBase', 'Pop Base', `💎 MOGUL MOVE: ${state.artist.name} just acquired "${def.name}" for ${fmtMoney(def.price)}!`, Math.round(state.artist.fans * 0.14) + 1200);
+  saveCurrentSlot(); renderAll();
+  showToast(`${def.icon} Bought "${def.name}" for ${fmtMoney(def.price)}!`);
+}
+
+function wlSellAsset(assetId) {
+  wlEnsureState(state);
+  const w = state.industry.wealth, rec = w.ownedAssets[assetId], def = WL_ASSETS.find(a => a.id === assetId);
+  if (!rec || !def) return;
+  const saleVal = Math.round(rec.value);
+  state.artist.cash += saleVal;
+  delete w.ownedAssets[assetId];
+  addCareerLog(`Sold: ${def.name}`, `Liquidated for ${fmtMoney(saleVal)}.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`💵 Sold "${def.name}" for ${fmtMoney(saleVal)}!`);
+}
+
+function wlSparkSvg(history, up, width = 92, height = 30) {
+  if (!history || history.length < 2) return '';
+  const min = Math.min(...history), max = Math.max(...history);
+  const span = Math.max(0.01, max - min);
+  const pts = history.map((v, i) => {
+    const x = (i / (history.length - 1)) * width;
+    const y = height - 3 - ((v - min) / span) * (height - 6);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const col = up ? '#10b981' : '#ef4444';
+  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="overflow:visible;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/></svg>`;
+}
+
+function wlBigChartSvg(history, up) {
+  const width = 460, height = 135;
+  if (!history || history.length < 2) return '';
+  const min = Math.min(...history), max = Math.max(...history);
+  const span = Math.max(0.01, max - min);
+  const coords = history.map((v, i) => {
+    const x = (i / (history.length - 1)) * width;
+    const y = height - 10 - ((v - min) / span) * (height - 20);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const col = up ? '#10b981' : '#ef4444';
+  const fillPts = `0,${height} ${coords.join(' ')} ${width},${height}`;
+  return `<svg width="100%" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" style="display:block;">
+    <polygon points="${fillPts}" fill="${col}" fill-opacity="0.14"/>
+    <polyline fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" points="${coords.join(' ')}"/>
+  </svg>`;
+}
+
+function renderWealthApp() {
+  wlEnsureState(state);
+  const w = state.industry.wealth;
+  const pv = wlGetPortfolioValues();
+  const wkRoyalty = Object.keys(w.ownedAssets).reduce((s, id) => s + (WL_ASSETS.find(a => a.id === id)?.wkRoyalty || 0), 0);
+  const wkUpkeep = Object.keys(w.ownedAssets).reduce((s, id) => s + (WL_ASSETS.find(a => a.id === id)?.upkeep || 0), 0);
+
+  let tabHtml = '';
+  if (wlTab === 'stocks') {
+    const sectors = ['All','Music','Streaming','Touring','Luxury','Funds','Owned'];
+    const filtered = WL_STOCKS.filter(def => {
+      if (wlSector === 'Owned') return (w.holdings[def.ticker]?.shares || 0) > 0;
+      return wlSector === 'All' || def.sector === wlSector;
+    });
+    const selDef = WL_STOCKS.find(d => d.ticker === wlSelectedTicker) || WL_STOCKS[0];
+    const selSt = w.stocks[selDef.ticker];
+    const selHold = w.holdings[selDef.ticker];
+    const selVal = selHold ? selHold.shares * selSt.price : 0;
+    const selPL = selHold ? selVal - selHold.shares * selHold.avgCost : 0;
+    const selUp = selSt.price >= (selSt.history[0] || selSt.prevPrice);
+    const dayPct = selSt.prevPrice ? (((selSt.price - selSt.prevPrice) / selSt.prevPrice) * 100) : 0;
+    const hi = Math.max(...selSt.history), lo = Math.min(...selSt.history);
+
+    tabHtml = `
+      ${w.news.length ? `<div class="ticker mono" style="margin-bottom:12px;"><span class="badge badge-accent">MARKET</span><span>${esc(w.news[0].text)}</span></div>` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div class="pill-tabs">${sectors.map(sec => `<button class="pill-tab ${wlSector===sec?'active':''}" onclick="wlSector='${sec}';renderAll();">${sec}</button>`).join('')}</div>
+        <button class="btn btn-ghost btn-sm" onclick="state.industry.wealth.drip=!state.industry.wealth.drip;saveCurrentSlot();renderAll();">DRIP Reinvest: ${w.drip ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="wl-split">
+        <div class="list-stack" style="max-height:68vh;overflow-y:auto;padding-right:4px;">
+          ${filtered.length === 0 ? `<div class="card"><p class="muted">You don't own any stocks yet — click any company to invest!</p></div>` : filtered.map(def => {
+            const st = w.stocks[def.ticker], hold = w.holdings[def.ticker];
+            const chg = st.prevPrice ? ((st.price - st.prevPrice) / st.prevPrice) * 100 : 0;
+            const up = chg >= 0;
+            return `<div class="wl-stock-row ${wlSelectedTicker===def.ticker?'selected':''}" onclick="wlSelectedTicker='${def.ticker}';renderAll();">
+              <div class="wl-ticker-pill">${def.ticker}</div>
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(def.name)}</div>
+                <div class="muted" style="font-size:.72rem;">${def.sector}${def.div ? ` · ${(def.div*100).toFixed(1)}% div` : ''}${hold?.shares ? ` · <strong style="color:var(--accent);">${fmtCompact(hold.shares * st.price)}</strong>` : ''}</div>
+              </div>
+              <div>${wlSparkSvg(st.history, st.price >= st.history[0])}</div>
+              <div class="mono" style="text-align:right;">
+                <div style="font-weight:700;">$${st.price.toFixed(2)}</div>
+                <div style="font-size:.74rem;color:${up?'var(--green)':'var(--red)'};">${up?'+':''}${chg.toFixed(2)}%</div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+
+        <div class="wl-detail">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+            <div>
+              <div class="badge badge-accent">${selDef.ticker} · ${selDef.sector}</div>
+              <h3 style="margin-top:6px;">${esc(selDef.name)}</h3>
+              <div class="muted" style="font-size:.78rem;">${esc(selDef.desc)}</div>
+            </div>
+            <div class="mono" style="text-align:right;">
+              <div style="font-size:1.4rem;font-weight:800;">$${selSt.price.toFixed(2)}</div>
+              <div style="font-size:.78rem;color:${dayPct>=0?'var(--green)':'var(--red)'};">${dayPct>=0?'+':''}${dayPct.toFixed(2)}% today</div>
+            </div>
+          </div>
+
+          <div class="wl-chart-box">
+            ${wlBigChartSvg(selSt.history, selUp)}
+            <div class="mono muted" style="display:flex;justify-content:space-between;font-size:.7rem;margin-top:6px;">
+              <span>30d Low: $${lo.toFixed(2)}</span>
+              <span>Yield: ${(selDef.div*100).toFixed(1)}%/yr</span>
+              <span>30d High: $${hi.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap:8px;margin-bottom:12px;">
+            <div class="list-row" style="padding:10px;"><span class="muted" style="font-size:.72rem;">YOUR POSITION</span><strong class="mono">${fmtMoney(selVal)}</strong></div>
+            <div class="list-row" style="padding:10px;"><span class="muted" style="font-size:.72rem;">UNREALIZED P/L</span><strong class="mono" style="color:${selPL>=0?'var(--green)':'var(--red)'};">${selPL>=0?'+':''}${fmtMoney(selPL)}</strong></div>
+          </div>
+
+          <label>Quick Buy (${fmtMoney(state.artist.cash)} Cash Available)</label>
+          <div class="wl-qbtns">
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}',10000)">$10K</button>
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}',100000)">$100K</button>
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}',1000000)">$1M</button>
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}',Math.floor(state.artist.cash*0.25))">25%</button>
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}',Math.floor(state.artist.cash*0.5))">50%</button>
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}',state.artist.cash)">MAX</button>
+          </div>
+
+          <div style="display:flex;gap:6px;margin-bottom:12px;">
+            <input id="wlCustomAmt" type="number" min="100" step="1000" placeholder="Custom $ amount..." />
+            <button class="btn btn-sm" onclick="wlBuyStockDollars('${selDef.ticker}', Number(document.getElementById('wlCustomAmt').value))">Buy</button>
+          </div>
+
+          <label>Park Excess Cash (One-Click Clear)</label>
+          <div class="wl-qbtns">
+            <button class="btn btn-ghost btn-sm" onclick="wlBuyStockKeepReserve('${selDef.ticker}',100000)">Keep $100K</button>
+            <button class="btn btn-ghost btn-sm" onclick="wlBuyStockKeepReserve('${selDef.ticker}',1000000)">Keep $1M</button>
+            <button class="btn btn-ghost btn-sm" onclick="wlBuyStockKeepReserve('${selDef.ticker}',10000000)">Keep $10M</button>
+          </div>
+
+          ${selHold?.shares > 0 ? `
+            <label style="margin-top:8px;">Sell ${selDef.ticker} (${selHold.shares.toFixed(2)} shares)</label>
+            <div class="wl-qbtns" style="margin-bottom:0;">
+              <button class="btn btn-danger btn-sm" onclick="wlSellStockPct('${selDef.ticker}',0.25)">Sell 25%</button>
+              <button class="btn btn-danger btn-sm" onclick="wlSellStockPct('${selDef.ticker}',0.5)">Sell 50%</button>
+              <button class="btn btn-danger btn-sm" onclick="wlSellStockPct('${selDef.ticker}',1)">Sell All</button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  } else {
+    const shown = WL_ASSETS.filter(a => {
+      if (wlAssetCat === 'owned') return !!w.ownedAssets[a.id];
+      return wlAssetCat === 'all' || a.cat === wlAssetCat;
+    });
+    tabHtml = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div class="pill-tabs">
+          ${[['all','All'],['realestate','Mansions & Real Estate'],['luxury','Jets & Yachts'],['catalogs','Artist Catalogs'],['owned',`Owned (${Object.keys(w.ownedAssets).length})`]].map(([id,nm]) =>
+            `<button class="pill-tab ${wlAssetCat===id?'active':''}" onclick="wlAssetCat='${id}';renderAll();">${nm}</button>`
+          ).join('')}
+        </div>
+        <div class="mono muted" style="font-size:.8rem;">Weekly Royalties: <strong style="color:var(--green);">+${fmtMoney(wkRoyalty)}</strong> · Upkeep: <strong style="color:var(--red);">-${fmtMoney(wkUpkeep)}</strong></div>
+      </div>
+      <div class="wl-asset-grid">
+        ${shown.length === 0 ? `<div class="card"><p class="muted">You haven't bought any assets yet.</p></div>` : shown.map(def => {
+          const rec = w.ownedAssets[def.id];
+          const curVal = rec ? rec.value : def.price;
+          const canBuy = state.artist.cash >= def.price;
+          const catBadge = def.cat === 'realestate' ? 'Real Estate' : def.cat === 'luxury' ? 'Jet / Yacht' : 'Artist Catalog';
+          return `<div class="wl-asset-card ${rec?'owned':''}">
+            <div>
+              <div class="wl-asset-top">
+                <div style="display:flex;gap:10px;align-items:center;">
+                  <div class="wl-asset-ico">${def.icon}</div>
+                  <div>
+                    <span class="badge ${rec?'badge-green':''}">${rec ? 'OWNED' : catBadge}</span>
+                    <div style="font-weight:800;font-size:.94rem;margin-top:4px;">${esc(def.name)}</div>
+                    <div class="muted" style="font-size:.73rem;">${esc(def.loc)}</div>
+                  </div>
+                </div>
+              </div>
+              <div class="muted" style="font-size:.78rem;margin-top:10px;">${esc(def.desc)}</div>
+              <div class="mono" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:.74rem;">
+                <span>+${def.prestige} Prestige</span>
+                ${def.wkRoyalty ? `<span style="color:var(--green);">+${fmtMoney(def.wkRoyalty)}/wk royalties</span>` : ''}
+                ${def.upkeep ? `<span style="color:var(--red);">-${fmtMoney(def.upkeep)}/wk upkeep</span>` : ''}
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--border);padding-top:10px;">
+              <div>
+                <div class="muted" style="font-size:.66rem;text-transform:uppercase;">${rec ? 'Current Value' : 'Purchase Price'}</div>
+                <strong class="mono" style="font-size:1.02rem;">${fmtMoney(curVal)}</strong>
+              </div>
+              ${rec
+                ? `<button class="btn btn-danger btn-sm" onclick="wlSellAsset('${def.id}')">Sell (${fmtCompact(curVal)})</button>`
+                : `<button class="btn btn-sm" ${!canBuy?'disabled':''} onclick="wlBuyAsset('${def.id}')">${canBuy ? 'Buy Now' : 'Need Cash'}</button>`
+              }
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+      <button class="btn btn-ghost btn-sm" onclick="activeAppId=null;renderAll();">← Apps</button>
+      <button class="btn btn-ghost btn-sm" onclick="openAppDirect('forbes')">💵 View Forbes Rank</button>
+    </div>
+    <div class="wl-hero">
+      <div class="card-hd" style="margin-bottom:14px;">
+        <div>
+          <div class="badge badge-green" style="margin-bottom:6px;">WEALTH & INVESTMENTS</div>
+          <h2>${esc(state.artist.name)} · Wealth Hub</h2>
+          <div class="muted" style="font-size:.82rem;">Park excess cash into 26 global stocks, mansions, private jets, superyachts, and rival artist catalogs.</div>
+        </div>
+        <div class="wl-tabs">
+          <button class="wl-tab ${wlTab==='stocks'?'active':''}" onclick="wlTab='stocks';renderAll();">📈 Stocks</button>
+          <button class="wl-tab ${wlTab==='assets'?'active':''}" onclick="wlTab='assets';renderAll();">🏰 Assets & Catalogs</button>
+        </div>
+      </div>
+      <div class="grid-4">
+        <div class="kpi"><div class="lbl">Liquid Cash</div><div class="val mono" style="color:var(--green);">${fmtMoney(state.artist.cash)}</div></div>
+        <div class="kpi"><div class="lbl">Stock Portfolio</div><div class="val mono">${fmtMoney(pv.stocksVal)}</div><div class="sub mono" style="color:${pv.stocksPL>=0?'var(--green)':'var(--red)'};">${pv.stocksPL>=0?'+':''}${fmtMoney(pv.stocksPL)} P/L</div></div>
+        <div class="kpi"><div class="lbl">Assets & Catalogs</div><div class="val mono">${fmtMoney(pv.totalAssets)}</div><div class="sub">${Object.keys(w.ownedAssets).length} owned</div></div>
+        <div class="kpi"><div class="lbl">Total Forbes Worth</div><div class="val mono" style="color:var(--accent);">${fmtCompact(getPlayerForbesBreakdown().total)}</div><div class="sub">Cash + Stocks + Assets + Career</div></div>
+      </div>
+    </div>
+    ${tabHtml}
+  `;
+}
+
+const _wlOrigRenderSingleApp = renderSingleApp;
+renderSingleApp = function(id) {
+  if (id === 'wealth') return renderWealthApp();
+  return _wlOrigRenderSingleApp(id);
+};
