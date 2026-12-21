@@ -1174,3 +1174,524 @@ renderSingleApp = function(id) {
 
   return html;
 };
+// ============================================================
+// CHARTLINE — EXPANSION PACK PART 2
+// Guinness World Records · Concert Films · Ghostwriting Vault ·
+// Track Version Hub · Daily Spotify / UK / Apple Charts ·
+// PR Crises & Stan Loyalty · Hall of Fame / Legacy Milestones
+// Paste at the VERY BOTTOM of expansion.js
+// ============================================================
+
+(function injectEx2Css() {
+  if (document.getElementById('cl-ex2-css')) return;
+  const s = document.createElement('style');
+  s.id = 'cl-ex2-css';
+  s.textContent = `
+    .gwr-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(265px,1fr)); gap:14px; }
+    .gwr-card { background:linear-gradient(155deg,#0f1f3d,#090d16); border:2px solid #2563eb; border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:10px; box-shadow:0 10px 26px rgba(0,0,0,0.45); }
+    .gwr-card.locked { border-color:rgba(255,255,255,0.1); background:var(--surface-2); opacity:0.78; box-shadow:none; }
+    .gwr-card.earned { border-color:#f59e0b; background:linear-gradient(155deg,#1e293b 0%,#0b1530 60%,rgba(245,158,11,0.14) 100%); }
+    .gwr-seal { width:44px; height:44px; border-radius:999px; background:linear-gradient(135deg,#2563eb,#1d4ed8); border:2px solid #93c5fd; display:flex; align-items:center; justify-content:center; font-size:1.25rem; flex-shrink:0; }
+    .gwr-card.earned .gwr-seal { background:linear-gradient(135deg,#d97706,#fbbf24); border-color:#fef08a; color:#1c1917; }
+    .ex2-ver-grid { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .ex2-chart-bar { background:var(--surface); border:1px solid var(--border-strong); border-radius:14px; padding:14px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+    .ex2-stan-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:99px; background:rgba(236,72,153,0.16); border:1px solid rgba(236,72,153,0.4); color:#f9a8d4; font-size:0.74rem; font-weight:800; }
+    .ex2-pr-banner { background:linear-gradient(110deg,rgba(239,68,68,0.22),rgba(127,29,29,0.25)); border:1px solid rgba(239,68,68,0.6); border-radius:12px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  `;
+  document.head.appendChild(s);
+})();
+
+// 1. Register new app tiles
+(function registerEx2Apps() {
+  if (typeof APPS_LIST === 'undefined') return;
+  const add = (afterId, app) => {
+    if (APPS_LIST.some(a => a.id === app.id)) return;
+    const i = APPS_LIST.findIndex(a => a.id === afterId);
+    if (i >= 0) APPS_LIST.splice(i + 1, 0, app);
+    else APPS_LIST.push(app);
+  };
+  add('records', { id: 'gwr', name: 'Guinness Records', cat: 'Awards', icon: '📘', bg: 'linear-gradient(135deg,#1d4ed8,#0b192c)', fg: '#fbbf24' });
+  add('studio', { id: 'vault_hub', name: 'Films & Vault', cat: 'Career', icon: '🎞️', bg: 'linear-gradient(135deg,#7c2d12,#ea580c)', fg: '#ffffff' });
+  // Ensure Guinness Records appears in Career/Charts filter even if Awards isn't a filter tab
+  const g = APPS_LIST.find(a => a.id === 'gwr');
+  if (g) g.cat = 'Charts';
+})();
+
+// 2. Constants
+const EX2_TRACK_VERSIONS = [
+  { id: 'sped_up', name: 'Sped Up', cost: 1500, vis: 26, streamBoost: 0.22, sales: 0.14 },
+  { id: 'slowed', name: 'Slowed + Reverb', cost: 1500, vis: 22, streamBoost: 0.18, sales: 0.10 },
+  { id: 'acoustic', name: 'Acoustic', cost: 3500, vis: 20, streamBoost: 0.15, sales: 0.18, callout: 5 },
+  { id: 'instrumental', name: 'Instrumental', cost: 1000, vis: 10, streamBoost: 0.08, sales: 0.12 },
+  { id: 'radio_edit', name: 'Radio Edit', cost: 2000, vis: 18, streamBoost: 0.14, sales: 0.10, callout: 6 },
+  { id: 'extended', name: 'Extended Club Mix', cost: 4000, vis: 24, streamBoost: 0.20, sales: 0.16 }
+];
+
+const EX2_FILM_TIERS = [
+  { id: 'stream_doc', name: 'Streaming Mini-Doc', cost: 85000, minPop: 25, revMult: 1.9, hype: 14, prestige: 5, vis: 26, desc: 'Intimate behind-the-scenes studio documentary.' },
+  { id: 'netflix_doc', name: 'Global Netflix Documentary', cost: 260000, minPop: 42, revMult: 2.3, hype: 22, prestige: 8, vis: 42, desc: 'Worldwide release — unlocks Emmy & Oscar buzz!' },
+  { id: 'imax_film', name: 'IMAX Theatrical Concert Film', cost: 750000, minPop: 60, revMult: 2.9, hype: 30, prestige: 12, vis: 65, desc: 'Eras-level global cinema event + massive catalog boost!' }
+];
+
+const EX2_GHOST_BUYERS = [
+  { name: 'Sabrina Carpenter', genre: 'Pop', feeMult: 1.0, ptsBase: 1900 },
+  { name: 'Beyoncé', genre: 'R&B', feeMult: 1.6, ptsBase: 3100 },
+  { name: 'Drake', genre: 'Hip-Hop/Rap', feeMult: 1.5, ptsBase: 3200 },
+  { name: 'SZA', genre: 'R&B', feeMult: 1.2, ptsBase: 2600 },
+  { name: 'Kendrick Lamar', genre: 'Hip-Hop/Rap', feeMult: 1.4, ptsBase: 2900 },
+  { name: 'Billie Eilish', genre: 'Pop', feeMult: 1.3, ptsBase: 2800 },
+  { name: 'Bad Bunny', genre: 'Latin', feeMult: 1.5, ptsBase: 3000 },
+  { name: 'Dua Lipa', genre: 'Pop', feeMult: 1.1, ptsBase: 2200 },
+  { name: 'The Weeknd', genre: 'R&B', feeMult: 1.6, ptsBase: 3400 }
+];
+
+const EX2_PR_CRISES = [
+  { title: 'Onstage Mic Fail Goes Viral', desc: 'A clip of your backing track cutting out mid-chorus hit 14M views on TikTok.' },
+  { title: 'Leaked Group Chat Screenshots', desc: 'Old messages from an anonymous insider are trending #1 worldwide on X.' },
+  { title: 'Awkward Red Carpet Interview', desc: 'A clipped 8-second quote sparked a massive stan war overnight.' },
+  { title: 'Paparazzi Confrontation Outside Studio', desc: 'TMZ posted video of a tense late-night exchange leaving the recording studio.' }
+];
+
+const EX2_GWR_DEFS = [
+  { id: 'day_20m', title: 'Most Streamed Song in 24 Hours', target: 2000000, unit: 'streams/day', desc: 'Break 2M single-day streams on one track.', read: s => Math.max(0, s.industry.records?.biggestStreamDay || 0) },
+  { id: 'club_100m', title: '100 Million Stream Club', target: 100000000, unit: 'streams', desc: 'Hit 100M total streams on a single track.', read: s => Math.max(0, ...s.catalog.tracks.map(t => t.totalStreams || 0)) },
+  { id: 'club_1b', title: 'Billions Club Plaque', target: 1000000000, unit: 'streams', desc: 'Surpass 1 Billion total streams on a single song.', read: s => Math.max(0, ...s.catalog.tracks.map(t => t.totalStreams || 0)) },
+  { id: 'hot100_sim', title: 'Most Simultaneous Hot 100 Entries', target: 5, unit: 'songs', desc: 'Chart 5+ songs on the Hot 100 in the same week.', read: s => (s.industry.hot100 || []).filter(e => e.isPlayer).length },
+  { id: 'hot100_ones', title: 'Multiple Hot 100 #1 Singles', target: 3, unit: '#1s', desc: 'Earn 3+ career Billboard Hot 100 #1 singles.', read: s => s.catalog.tracks.filter(t => t.peakHot100 === 1).length },
+  { id: 'mega_week', title: 'Biggest Streaming Week Record', target: 25000000, unit: 'streams/wk', desc: 'Pull 25M+ weekly streams on one track.', read: s => Math.max(0, s.industry.records?.biggestStreamWeek || 0) },
+  { id: 'tour_100m', title: '$100M+ Blockbuster Tour', target: 100000000, unit: 'gross', desc: 'Gross over $100M on a single tour.', read: s => Math.max(0, s.industry.records?.biggestTourGross || 0) },
+  { id: 'egot_win', title: 'Grand Slam EGOT Winner', target: 4, unit: 'awards', desc: 'Win Emmy, Grammy, Oscar, and Tony.', read: s => {
+    const w = s.industry.awardsWon || [];
+    const h = k => w.some(x => (x.show || '').toLowerCase().includes(k)) ? 1 : 0;
+    return h('emmy') + h('grammy') + (h('oscar') || h('academy')) + h('tony');
+  } }
+];
+
+// 3. State migration
+function ensureEx2State(s) {
+  if (!s) return;
+  s.industry.gwr ||= { earned: {}, tab: 'records' };
+  s.industry.gwr.earned ||= {};
+  s.industry.films ||= [];
+  s.industry.publishing ||= []; // [{id, title, buyer, upfront, weeklyRoyalty, totalEarned, date}]
+  s.industry.trackVersions ||= {}; // { [trackId]: ['sped_up', ...] }
+  s.industry.vaultHubTab ||= 'films';
+  s.industry.extraChartBoard ||= null; // null | 'sp_daily' | 'uk_40' | 'am_100'
+  s.industry.stanLoyalty ??= 52;
+  s.industry.prCrisis ||= null; // { title, desc, week }
+  s.industry.hallOfFame ||= { vanguard: false, decade: false, rrhof: false };
+}
+
+const _ex2OrigMigrate = migrateState;
+migrateState = function(s) {
+  s = _ex2OrigMigrate(s);
+  ensureEx2State(s);
+  return s;
+};
+
+// 4. Guinness World Records + Hall of Fame checker
+function checkGwrAndLegacy(notify = true) {
+  ensureEx2State(state);
+  EX2_GWR_DEFS.forEach(def => {
+    if (state.industry.gwr.earned[def.id]) return;
+    const val = def.read(state);
+    if (val >= def.target) {
+      state.industry.gwr.earned[def.id] = { date: state.meta.date, value: val };
+      state.artist.prestige = clamp(state.artist.prestige + 4, 0, 100);
+      addCareerLog(`GWR Certified: ${def.title}`, `Official Guinness World Record plaque earned (${fmtCompact(val)} ${def.unit})!`);
+      if (typeof addMail === 'function') {
+        addMail({
+          cat: 'awards',
+          sender: 'Guinness World Records',
+          subject: `Official World Record Certified: ${def.title}`,
+          body: `Congratulations, ${state.artist.name}!\n\nGuinness World Records officially certified "${fmtCompact(val)} ${def.unit}" for "${def.title}". Your blue-and-gold plaque is now displayed inside the Guinness Records app!`,
+          relatedApp: 'gwr'
+        });
+      }
+      if (notify) showToast(`📘 GUINNESS WORLD RECORD: ${def.title}!`);
+    }
+  });
+
+  // Legacy milestones
+  const yrs = Math.max(0, state.meta.year - (state.meta.startYear || state.meta.year));
+  const hof = state.industry.hallOfFame;
+  if (!hof.vanguard && (yrs >= 4 || state.industry.videos.length >= 6) && state.artist.prestige >= 55) {
+    hof.vanguard = true;
+    state.artist.prestige = clamp(state.artist.prestige + 6, 0, 100);
+    addCareerLog('MTV Video Vanguard Award!', 'Honored for iconic career-defining music videos.');
+    if (typeof addMail === 'function') addMail({ cat: 'awards', sender: 'MTV Awards Committee', subject: 'Honoree: MTV Video Vanguard Award', body: `${state.artist.name}, you have been selected to receive this year's MTV Video Vanguard Award!`, relatedApp: 'gwr' });
+  }
+  if (!hof.decade && yrs >= 9 && state.artist.popularity >= 65) {
+    hof.decade = true;
+    state.artist.prestige = clamp(state.artist.prestige + 8, 0, 100);
+    addCareerLog('Billboard Artist of the Decade!', 'Named the defining hitmaker of your generation!');
+  }
+  if (!hof.rrhof && yrs >= 15 && state.artist.prestige >= 70) {
+    hof.rrhof = true;
+    state.artist.prestige = clamp(state.artist.prestige + 10, 0, 100);
+    addCareerLog('Rock & Roll Hall of Fame!', 'Officially inducted into the Hall of Fame!');
+  }
+}
+
+// 5. Actions: Track Versions, Concert Films, Ghostwriting Vault, PR Crisis
+function ex2DropTrackVersion(trackId, verId) {
+  ensureEx2State(state);
+  const trk = state.catalog.tracks.find(t => t.id === trackId);
+  const ver = EX2_TRACK_VERSIONS.find(v => v.id === verId);
+  if (!trk || !ver) return;
+  state.industry.trackVersions[trackId] ||= [];
+  if (state.industry.trackVersions[trackId].includes(verId)) return showToast('Already released this version!');
+  if (state.artist.cash < ver.cost) return showToast(`Need ${fmtMoney(ver.cost)}.`);
+
+  state.artist.cash -= ver.cost;
+  state.industry.trackVersions[trackId].push(verId);
+  trk.visBoost += ver.vis;
+  trk.firstWeekStreamBoost = Math.max(trk.firstWeekStreamBoost || 0, ver.streamBoost);
+  trk.firstWeekSalesBoost = Math.max(trk.firstWeekSalesBoost || 0, ver.sales);
+  if (ver.callout) trk.calloutScore = clamp((trk.calloutScore || 65) + ver.callout, 25, 100);
+  trk.recurrent = false;
+  state.industry.stanLoyalty = clamp((state.industry.stanLoyalty || 52) + 1, 0, 100);
+  addCareerLog(`Version Drop: ${trk.title} (${ver.name})`, `Stacked extra streams & Hot 100 points!`);
+  pushFeed('@ChartData', 'Chart Data', `🎵 NEW VERSION: ${state.artist.name} drops "${trk.title} (${ver.name})" to boost chart momentum!`, Math.round(state.artist.fans * 0.09) + 300);
+  saveCurrentSlot(); renderAll();
+  showToast(`🎚️ Released "${trk.title} (${ver.name})"!`);
+}
+
+function ex2ShootFilm(tierId) {
+  ensureEx2State(state);
+  const tier = EX2_FILM_TIERS.find(f => f.id === tierId);
+  if (!tier) return;
+  if (state.artist.popularity < tier.minPop) return showToast(`Requires Popularity ${tier.minPop}/100.`);
+  if (state.artist.cash < tier.cost) return showToast(`Need ${fmtMoney(tier.cost)}.`);
+
+  state.artist.cash -= tier.cost;
+  const tourRef = state.industry.pastTours[0] || state.industry.activeTour;
+  const filmTitle = tourRef ? `${tourRef.name}: The Film` : `${state.artist.name}: ${state.meta.eraName} Documentary`;
+  const gross = Math.round(tier.cost * tier.revMult * (0.7 + state.artist.popularity / 100) * rand(0.9, 1.35));
+  state.artist.cash += gross;
+  state.artist.hype = clamp(state.artist.hype + tier.hype, 0, 100);
+  state.artist.prestige = clamp(state.artist.prestige + tier.prestige, 0, 100);
+  state.catalog.tracks.slice(0, 5).forEach(t => { t.visBoost += tier.vis; t.recurrent = false; });
+  state.industry.films.unshift({ id: uid('film_'), title: filmTitle, tier: tier.name, gross, profit: gross - tier.cost, date: state.meta.date });
+
+  // Unlocks Oscar / Emmy!
+  if (tierId !== 'stream_doc') {
+    state.catalog.albums.unshift({
+      id: uid('flmost_'), title: `${filmTitle} (Live OST)`, format: 'Soundtrack', eraName: state.meta.eraName,
+      coverUrl: '', coverColor: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)],
+      releaseDate: state.meta.date, releaseWeek: state.meta.week,
+      quality: clamp(Math.round(78 + state.artist.prestige * 0.16), 72, 99), trackCount: 1,
+      ownsMasters: true, releasedUnder: tier.name, contractSplit: 100, mastersSold: false, oscarEmmyEligible: true,
+      weekStreams: 0, totalStreams: 0, weekUnits: 0, totalUnits: 0, totalRev: gross - tier.cost,
+      weekPhysicalSales: 0, totalPhysicalSales: 0, deluxeAdded: false, cohesionScore: 94,
+      peakBB200: null, lastWeekBB200: null, prevWeekBB200: null, woc: 0
+    });
+  }
+  addCareerLog(`Film Premiered: ${filmTitle}`, `Grossed ${fmtMoney(gross)} (${fmtMoney(gross - tier.cost)} net profit)!`);
+  pushFeed('@PopBase', 'Pop Base', `🎬 BOX OFFICE: ${state.artist.name}'s "${filmTitle}" debuts with ${fmtMoney(gross)} gross!`, Math.round(state.artist.fans * 0.18) + 2800);
+  saveCurrentSlot(); renderAll();
+  showToast(`🎬 "${filmTitle}" grossed ${fmtMoney(gross)}!`);
+}
+
+function ex2SellVaultSong(unrelId, buyerName) {
+  ensureEx2State(state);
+  const idx = state.catalog.unreleased.findIndex(u => u.id === unrelId);
+  if (idx < 0) return;
+  const buyer = EX2_GHOST_BUYERS.find(b => b.name === buyerName) || EX2_GHOST_BUYERS[0];
+  const trk = state.catalog.unreleased.splice(idx, 1)[0];
+  const upfront = Math.round((15000 + trk.quality * 650) * buyer.feeMult);
+  const wkRoyalty = Math.round((2500 + trk.quality * 110) * buyer.feeMult);
+  state.artist.cash += upfront;
+  state.artist.prestige = clamp(state.artist.prestige + 2, 0, 100);
+  state.industry.publishing.unshift({
+    id: uid('pub_'), title: trk.title, buyer: buyer.name, upfront, weeklyRoyalty: wkRoyalty, totalEarned: upfront, weeksLeft: 26, date: state.meta.date
+  });
+  // Actually chart the rival's song on Hot 100!
+  state.industry.npcTracks.push({
+    id: uid('npc_pub_'), title: trk.title, artist: buyer.name,
+    pts: Math.round(buyer.ptsBase * (trk.quality / 85)), trend: 0.96, lastWeek: null, peak: 100,
+    gLastWeek: null, gPeak: 200, woc: 1, streams: buyer.ptsBase * 1300, ytdStreams: buyer.ptsBase * 1300,
+    sales: 420, radio: 380, mv: 210, coverColor: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)]
+  });
+  addCareerLog(`Publishing Sale: ${trk.title}`, `Sold to ${buyer.name} for ${fmtMoney(upfront)} + ${fmtMoney(wkRoyalty)}/wk royalties!`);
+  saveCurrentSlot(); renderAll();
+  showToast(`✍️ Sold "${trk.title}" to ${buyer.name}! +${fmtMoney(upfront)} + weekly royalties!`);
+}
+
+function ex2OpenPrCrisisModal() {
+  const c = state.industry.prCrisis;
+  if (!c) return;
+  openModal(`
+    <div style="text-align:center;margin-bottom:14px;">
+      <span class="badge badge-red">🚨 PR CRISIS</span>
+      <h2 style="margin-top:8px;">${esc(c.title)}</h2>
+      <p class="muted" style="font-size:0.86rem;margin-top:6px;">${esc(c.desc)}</p>
+    </div>
+    <div class="list-stack">
+      <button class="opt-card" onclick="ex2ResolvePr('apology')"><strong>🙏 Issue Sincere Apology</strong><div class="muted" style="font-size:0.76rem;">+6 Reputation, -6 Hype, +3 Stan Loyalty</div></button>
+      <button class="opt-card" onclick="ex2ResolvePr('double')"><strong>🔥 Double Down & Clout-Chase</strong><div class="muted" style="font-size:0.76rem;">-10 Reputation, +22 Hype, +35 Vis on lead single</div></button>
+      <button class="opt-card" onclick="ex2ResolvePr('quiet')"><strong>🤐 Go Quiet & Let It Blow Over</strong><div class="muted" style="font-size:0.76rem;">-2 Reputation, -4 Hype, neutral loyalty</div></button>
+      <button class="opt-card" onclick="ex2ResolvePr('firm')"><strong>💼 Hire Crisis PR Firm ($50,000)</strong><div class="muted" style="font-size:0.76rem;">+12 Reputation, +4 Stan Loyalty, erases scandal!</div></button>
+    </div>
+  `);
+}
+
+function ex2ResolvePr(choice) {
+  const c = state.industry.prCrisis;
+  if (!c) return;
+  if (choice === 'firm') {
+    if (state.artist.cash < 50000) return showToast('Need $50,000 for Crisis PR Firm.');
+    state.artist.cash -= 50000;
+    state.artist.reputation = clamp(state.artist.reputation + 12, 0, 100);
+    state.industry.stanLoyalty = clamp((state.industry.stanLoyalty || 52) + 4, 0, 100);
+    showToast('💼 Crisis PR neutralized the story! +12 Rep.');
+  } else if (choice === 'apology') {
+    state.artist.reputation = clamp(state.artist.reputation + 6, 0, 100);
+    state.artist.hype = clamp(state.artist.hype - 6, 0, 100);
+    state.industry.stanLoyalty = clamp((state.industry.stanLoyalty || 52) + 3, 0, 100);
+    showToast('🙏 Fans respected the apology. +6 Rep.');
+  } else if (choice === 'double') {
+    state.artist.reputation = clamp(state.artist.reputation - 10, 0, 100);
+    state.artist.hype = clamp(state.artist.hype + 22, 0, 100);
+    if (state.catalog.tracks[0]) state.catalog.tracks[0].visBoost += 35;
+    showToast('🔥 Chaos boosted your streams! +22 Hype, -10 Rep.');
+  } else {
+    state.artist.reputation = clamp(state.artist.reputation - 2, 0, 100);
+    state.artist.hype = clamp(state.artist.hype - 4, 0, 100);
+    showToast('🤐 Story faded quietly.');
+  }
+  addCareerLog(`PR Resolved: ${c.title}`, `Handled via ${choice}.`);
+  state.industry.prCrisis = null;
+  closeModal(); saveCurrentSlot(); renderAll();
+}
+
+// 6. Weekly publishing royalties, GWR check, stan growth, PR crisis trigger
+const _ex2OrigStepOneDay = stepOneDay;
+stepOneDay = function() {
+  if (!state) return _ex2OrigStepOneDay();
+  const res = _ex2OrigStepOneDay();
+  if (res) {
+    ensureEx2State(state);
+    // Publishing royalties
+    let pubSum = 0;
+    state.industry.publishing.forEach(p => {
+      if (p.weeksLeft > 0) {
+        const pay = Math.round(p.weeklyRoyalty * Math.pow(0.95, 26 - p.weeksLeft));
+        pubSum += pay;
+        p.totalEarned += pay;
+        p.weeksLeft -= 1;
+      }
+    });
+    if (pubSum > 0) state.artist.cash += pubSum;
+
+    // Stan loyalty drift from touring / community / hype
+    const loyaltyBump = (state.industry.activeTour ? 1 : 0) + (state.industry.community.discordMembers > 0 ? 0.4 : 0);
+    state.industry.stanLoyalty = clamp(Math.round((state.industry.stanLoyalty || 52) + loyaltyBump), 15, 100);
+
+    // Occasional PR crisis (Pop 25+)
+    if (!state.industry.prCrisis && state.artist.popularity >= 25 && Math.random() < 0.08) {
+      const pick = EX2_PR_CRISES[Math.floor(Math.random() * EX2_PR_CRISES.length)];
+      state.industry.prCrisis = { ...pick, week: state.meta.week };
+      if (typeof addMail === 'function') {
+        addMail({ cat: 'press', sender: 'PR Crisis Desk', subject: `🚨 URGENT: ${pick.title}`, body: `${pick.desc}\n\nOpen Home to choose how ${state.artist.name} responds!`, relatedTab: 'home' });
+      }
+    }
+    checkGwrAndLegacy(true);
+  }
+  return res;
+};
+
+// 7. Extra Daily/Global Charts renderer (Spotify Top 50, UK 40, Apple Top 100)
+function renderEx2ExtraChart(board) {
+  const euWeight = 0.55 + (state.artist.regions['Europe'] || 15) / 140;
+  const rows = [];
+  if (board === 'sp_daily') {
+    state.industry.npcTracks.forEach(n => rows.push({ title: n.title, artist: n.artist, val: Math.round((n.streams || 500000) / 7), color: '#1ed760', isYou: false }));
+    state.catalog.tracks.forEach(t => rows.push({ title: t.title, artist: state.artist.name, val: Math.round((t.todayStreams || 0) * 0.42), color: '#1ed760', isYou: true }));
+    rows.sort((a, b) => b.val - a.val);
+    return { name: 'Spotify Daily Top 50 Global', sub: 'Daily Spotify streams snapshot', unit: 'streams/day', color: '#1ed760', list: rows.slice(0, 50) };
+  }
+  if (board === 'uk_40') {
+    state.industry.npcTracks.forEach(n => rows.push({ title: n.title, artist: n.artist, val: Math.round((n.pts || 500) * 0.42), color: '#3b82f6', isYou: false }));
+    state.catalog.tracks.forEach(t => rows.push({ title: t.title, artist: state.artist.name, val: Math.round(((t.lastClosedWeekStreams || t.weekStreams || 0) / 1200) * euWeight), color: '#3b82f6', isYou: true }));
+    rows.sort((a, b) => b.val - a.val);
+    return { name: 'UK Official Singles Top 40', sub: 'Weighted by Europe Regional Popularity', unit: 'UK pts', color: '#3b82f6', list: rows.slice(0, 40) };
+  }
+  state.industry.npcTracks.forEach(n => rows.push({ title: n.title, artist: n.artist, val: Math.round((n.streams || 300000) * 0.24), color: '#ff4f64', isYou: false }));
+  state.catalog.tracks.forEach(t => rows.push({ title: t.title, artist: state.artist.name, val: Math.round((t.platforms.apple || 0) * 0.25 + (t.todayStreams || 0) * 0.3), color: '#ff4f64', isYou: true }));
+  rows.sort((a, b) => b.val - a.val);
+  return { name: 'Apple Music Top 100 Global', sub: 'Real-time Apple Music plays & discovery', unit: 'index', color: '#ff4f64', list: rows.slice(0, 100) };
+}
+
+const _ex2OrigRenderCharts = renderCharts;
+renderCharts = function() {
+  ensureEx2State(state);
+  const b = state.industry.extraChartBoard;
+  const bar = `
+    <div class="ex2-chart-bar">
+      <div style="font-size:0.8rem;font-weight:700;">🌍 Global & Daily Charts</div>
+      <div class="pill-tabs">
+        <button class="pill-tab ${!b?'active':''}" onclick="state.industry.extraChartBoard=null;renderAll();">Billboard Hub</button>
+        <button class="pill-tab ${b==='sp_daily'?'active':''}" onclick="state.industry.extraChartBoard='sp_daily';renderAll();">🎧 Spotify Daily 50</button>
+        <button class="pill-tab ${b==='uk_40'?'active':''}" onclick="state.industry.extraChartBoard='uk_40';renderAll();">🇬🇧 UK Official 40</button>
+        <button class="pill-tab ${b==='am_100'?'active':''}" onclick="state.industry.extraChartBoard='am_100';renderAll();"> Apple Top 100</button>
+      </div>
+    </div>`;
+  if (!b) return bar + _ex2OrigRenderCharts();
+  const data = renderEx2ExtraChart(b);
+  return `${bar}
+    <div class="card" style="border-color:${data.color}55;">
+      <div class="card-hd">
+        <div><div class="badge" style="background:${data.color}22;color:${data.color};margin-bottom:4px;">LIVE CHART</div><h2>${data.name}</h2><div class="muted" style="font-size:0.78rem;">${data.sub}</div></div>
+        <span class="mono muted">${data.list.length} entries</span>
+      </div>
+      <div class="list-stack" style="max-height:66vh;overflow-y:auto;">
+        ${data.list.map((r, i) => `<div class="list-row ${r.isYou?'you-row':''}">
+          <div><strong class="mono" style="margin-right:10px;color:${r.isYou?data.color:'var(--muted)'};">#${i + 1}</strong><strong>${esc(r.title)}</strong> ${r.isYou?'<span class="badge badge-accent">YOU</span>':''} <span class="muted">· ${esc(r.artist)}</span></div>
+          <strong class="mono">${fmtCompact(r.val)} ${data.unit}</strong>
+        </div>`).join('')}
+      </div>
+    </div>`;
+};
+
+// 8. Inject PR Crisis banner + Stan Loyalty badge into Home
+const _ex2OrigRenderHome = renderHome;
+renderHome = function() {
+  ensureEx2State(state);
+  let html = _ex2OrigRenderHome();
+  const crisis = state.industry.prCrisis;
+  if (crisis) {
+    html = `<div class="ex2-pr-banner"><div><strong>🚨 PR CRISIS: ${esc(crisis.title)}</strong> — <span style="font-size:0.82rem;">Respond now to protect your reputation!</span></div><button class="btn btn-danger btn-sm" onclick="ex2OpenPrCrisisModal()">Respond →</button></div>` + html;
+  }
+  const loyalty = Math.round(state.industry.stanLoyalty || 52);
+  html = html.replace(
+    `Hype ${state.artist.hype} · Prestige ${state.artist.prestige}`,
+    `Hype ${state.artist.hype} · Prestige ${state.artist.prestige} · <span style="color:#f472b6;">Stan Loyalty ${loyalty}%</span>`
+  );
+  return html;
+};
+
+// 9. App Renderers: Guinness World Records & Films/Vault/Versions
+const _ex2OrigRenderSingleApp = renderSingleApp;
+renderSingleApp = function(id) {
+  ensureEx2State(state);
+  const a = state.artist;
+  const back = (lbl) => typeof auBackBar === 'function' ? auBackBar(lbl) : `<button class="btn btn-ghost btn-sm" onclick="activeAppId=null;renderAll();">← Apps</button>`;
+
+  if (id === 'gwr') {
+    checkGwrAndLegacy(false);
+    const tab = state.industry.gwr.tab || 'records';
+    const earnedCount = Object.keys(state.industry.gwr.earned).length;
+    const yrs = Math.max(0, state.meta.year - (state.meta.startYear || state.meta.year));
+    const hof = state.industry.hallOfFame;
+    return `${back('Guinness World Records')}
+      <div class="card" style="background:linear-gradient(120deg,#0f1f3d,#090d16);border-color:#2563eb;">
+        <div class="card-hd" style="margin-bottom:0;">
+          <div>
+            <div class="badge" style="background:#2563eb;color:#fff;margin-bottom:6px;">OFFICIALLY AMAZING</div>
+            <h2>📘 Guinness World Records & Legacy</h2>
+            <div class="muted" style="font-size:0.82rem;">${earnedCount} / ${EX2_GWR_DEFS.length} World Records Certified · ${yrs} yr(s) active</div>
+          </div>
+          <div class="pill-tabs">
+            <button class="pill-tab ${tab==='records'?'active':''}" onclick="state.industry.gwr.tab='records';renderAll();">World Records (${earnedCount})</button>
+            <button class="pill-tab ${tab==='hof'?'active':''}" onclick="state.industry.gwr.tab='hof';renderAll();">Hall of Fame</button>
+          </div>
+        </div>
+      </div>
+      ${tab === 'records' ? `
+        <div class="gwr-grid">
+          ${EX2_GWR_DEFS.map(def => {
+            const got = state.industry.gwr.earned[def.id];
+            const cur = def.read(state);
+            const pct = Math.min(100, Math.round((cur / def.target) * 100));
+            return `<div class="gwr-card ${got?'earned':'locked'}">
+              <div style="display:flex;gap:12px;align-items:center;">
+                <div class="gwr-seal">${got?'🏆':'📘'}</div>
+                <div><strong style="font-size:0.92rem;">${def.title}</strong><div class="muted" style="font-size:0.72rem;">${got?`CERTIFIED · ${fmtDateStr(got.date).slice(5)}`:`Goal: ${fmtCompact(def.target)} ${def.unit}`}</div></div>
+              </div>
+              <div class="muted" style="font-size:0.78rem;">${def.desc}</div>
+              <div>
+                <div class="mono" style="font-size:0.74rem;display:flex;justify-content:space-between;"><span>${fmtCompact(cur)}</span><span>${pct}%</span></div>
+                <div class="bar-bg" style="height:6px;"><div class="bar-fill" style="width:${pct}%;background:${got?'#fbbf24':'#3b82f6'};"></div></div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      ` : `
+        <div class="grid-3">
+          ${[
+            ['🎬 MTV Video Vanguard', hof.vanguard, '4+ yrs or 6+ MVs & Prestige 55+'],
+            ['👑 Artist of the Decade', hof.decade, '9+ yrs active & Pop 65+'],
+            ['🎸 Rock & Roll Hall of Fame', hof.rrhof, '15+ yrs active & Prestige 70+']
+          ].map(([nm, ok, req]) => `<div class="gwr-card ${ok?'earned':'locked'}"><h3>${nm}</h3><div class="muted" style="font-size:0.78rem;">${req}</div><span class="badge ${ok?'badge-green':''}" style="width:fit-content;">${ok?'INDUCTED ✓':'In Progress'}</span></div>`).join('')}
+        </div>
+      `}`;
+  }
+
+  if (id === 'vault_hub') {
+    const tab = state.industry.vaultHubTab || 'films';
+    let body = '';
+    if (tab === 'films') {
+      body = `
+        <div class="grid-3" style="margin-bottom:16px;">
+          ${EX2_FILM_TIERS.map(t => `<div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div>
+              <span class="badge badge-accent">Pop ${t.minPop}+</span>
+              <h3 style="margin-top:6px;">${t.name}</h3>
+              <p class="muted" style="font-size:0.78rem;margin:4px 0 8px;">${t.desc}</p>
+              <div class="mono muted" style="font-size:0.74rem;">Cost: ${fmtMoney(t.cost)} · +${t.hype} Hype · +${t.prestige} Prestige</div>
+            </div>
+            <button class="btn btn-sm" ${a.popularity<t.minPop||a.cash<t.cost?'disabled':''} onclick="ex2ShootFilm('${t.id}')">Produce Film →</button>
+          </div>`).join('')}
+        </div>
+        <div class="card"><div class="card-hd"><h3>Released Films & Documentaries (${state.industry.films.length})</h3></div>
+          <div class="list-stack">${state.industry.films.map(f => `<div class="list-row"><div><strong>🎬 ${esc(f.title)}</strong><div class="muted" style="font-size:0.74rem;">${esc(f.tier)} · ${fmtDateStr(f.date).slice(5)}</div></div><strong class="mono" style="color:var(--green);">Gross ${fmtMoney(f.gross)}</strong></div>`).join('') || '<p class="muted">No concert films yet.</p>'}</div>
+        </div>`;
+    } else if (tab === 'publishing') {
+      const vault = state.catalog.unreleased;
+      body = `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-hd"><h3>Sell Unreleased Songs to Major Stars</h3><span class="badge">${vault.length} in Vault</span></div>
+          <div class="list-stack">${vault.length ? vault.slice(0, 10).map(u => `<div class="list-row">
+            <div><strong>${esc(u.title)}</strong> <span class="badge badge-green">Q: ${u.quality}</span></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <select id="ex2Buyer_${u.id}" style="width:auto;padding:6px 10px;font-size:0.78rem;">${EX2_GHOST_BUYERS.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('')}</select>
+              <button class="btn btn-sm" onclick="ex2SellVaultSong('${u.id}', document.getElementById('ex2Buyer_${u.id}').value)">Sell + Royalties</button>
+            </div>
+          </div>`).join('') : '<p class="muted">Record songs in Studio first to sell to other artists!</p>'}</div>
+        </div>
+        <div class="card"><div class="card-hd"><h3>Active Publishing Credits (${state.industry.publishing.length})</h3></div>
+          <div class="list-stack">${state.industry.publishing.map(p => `<div class="list-row"><div><strong>"${esc(p.title)}"</strong> — written for <strong>${esc(p.buyer)}</strong><div class="muted mono" style="font-size:0.72rem;">${p.weeksLeft}w royalties left</div></div><strong class="mono" style="color:var(--green);">${fmtMoney(p.totalEarned)} earned</strong></div>`).join('') || '<p class="muted">No sold songwriting credits yet.</p>'}</div>
+        </div>`;
+    } else {
+      body = `
+        <div class="list-stack">${state.catalog.tracks.length ? state.catalog.tracks.slice(0, 10).map(t => {
+          const done = state.industry.trackVersions[t.id] || [];
+          return `<div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div><strong>${esc(t.title)}</strong> <span class="muted mono" style="font-size:0.75rem;">· ${fmtCompact(t.totalStreams)} streams · ${done.length}/6 versions</span></div>
+            </div>
+            <div class="ex2-ver-grid">
+              ${EX2_TRACK_VERSIONS.map(v => {
+                const has = done.includes(v.id);
+                return `<button class="btn btn-sm ${has?'btn-ghost':''}" ${has||a.cash<v.cost?'disabled':''} onclick="ex2DropTrackVersion('${t.id}','${v.id}')">${has?`✓ ${v.name}`:`${v.name} (${fmtMoney(v.cost)})`}</button>`;
+              }).join('')}
+            </div>
+          </div>`;
+        }).join('') : '<div class="card"><p class="muted">Release a song first to drop alternate versions!</p></div>'}</div>`;
+    }
+    return `${back('Films, Vault & Versions')}
+      <div class="card" style="background:linear-gradient(120deg,#2a1207,var(--surface));border-color:rgba(234,88,12,0.4);">
+        <div class="card-hd" style="margin-bottom:0;">
+          <div><h2>🎞️ Concert Films, Ghostwriting & Versions</h2><div class="muted" style="font-size:0.82rem;">Drop tour movies, sell vault songs for royalties, and stack Hot 100 alternate versions.</div></div>
+          <div class="pill-tabs">
+            <button class="pill-tab ${tab==='films'?'active':''}" onclick="state.industry.vaultHubTab='films';renderAll();">🎬 Films</button>
+            <button class="pill-tab ${tab==='publishing'?'active':''}" onclick="state.industry.vaultHubTab='publishing';renderAll();">✍️ Ghostwriting</button>
+            <button class="pill-tab ${tab==='versions'?'active':''}" onclick="state.industry.vaultHubTab='versions';renderAll();">🎚️ Track Versions</button>
+          </div>
+        </div>
+      </div>${body}`;
+  }
+
+  return _ex2OrigRenderSingleApp(id);
+};
