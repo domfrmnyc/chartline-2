@@ -1,5 +1,5 @@
 chartline-2/
-├── .gitignore       ← RIGHT HERE (exact name, with the dot at the front)
+├── .gitignore      
 ├── index.html
 ├── core-bus.js
 ├── stan-feed.js
