@@ -352,6 +352,21 @@ function resetWeekAcc() {
   };
 }
 
+// Older careers may contain only some of the weekly totals.
+function normalizeWeekAcc() {
+  const saved = weekAcc;
+  resetWeekAcc();
+  if (!saved || typeof saved !== 'object') return;
+  const defaults = weekAcc;
+  weekAcc = { ...saved };
+  for (const [key, fallback] of Object.entries(defaults)) {
+    const value = saved[key];
+    if (Array.isArray(fallback) ? !Array.isArray(value) : !Number.isFinite(value)) {
+      weekAcc[key] = fallback;
+    }
+  }
+}
+
 function getManagementMonthKey(date = state.meta.date) {
   return date.slice(0, 7);
 }
@@ -893,7 +908,7 @@ function loadSlot(idx) {
   playingTrackId = null;
   weekAcc = state._weekAcc || null;
   delete state._weekAcc;
-  if (!weekAcc) resetWeekAcc();
+  normalizeWeekAcc();
   if (state.industry.hot100.length < Math.min(100, state.industry.npcTracks.length) || state.industry.artist100.length === 0) {
     computeAllCharts(true);
   }
@@ -940,4 +955,5 @@ function exportCurrentSave() {
   a.download = `${state.artist.name.replace(/\s+/g, '_')}_chartline.json`;
   a.click();
 }
+
 
