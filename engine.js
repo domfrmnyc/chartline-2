@@ -538,7 +538,21 @@ function saveCurrentSlot() {
   if (currentSlot === null || !state) return;
   const slots = loadAllSlots();
   slots[currentSlot] = { ...state, _weekAcc: weekAcc };
+  writeCareerSlots(slots);
+}
+
+// Keep all changes to the career library on the same save path.
+function writeCareerSlots(slots) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+  if (window.ChartlineCloud) window.ChartlineCloud.localChanged();
+}
+
+function replaceCareerLibrary(slots) {
+  writeCareerSlots(slots);
+  currentSlot = null;
+  state = null;
+  weekAcc = null;
+  openLauncher();
 }
 
 // ============================================================
@@ -741,7 +755,7 @@ function deleteSlot(idx) {
   if (!confirm(`Delete career in slot ${idx + 1}? This cannot be undone.`)) return;
   const slots = loadAllSlots();
   slots[idx] = null;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+  writeCareerSlots(slots);
   renderLauncher();
 }
 
@@ -910,7 +924,7 @@ function handleImportSave(e) {
         target = pick - 1;
       }
       slots[target] = parsed;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+      writeCareerSlots(slots);
       renderLauncher();
       showToast(`Imported into Slot ${target + 1}!`);
     } catch { showToast('Invalid JSON save file.'); }
@@ -926,3 +940,4 @@ function exportCurrentSave() {
   a.download = `${state.artist.name.replace(/\s+/g, '_')}_chartline.json`;
   a.click();
 }
+
