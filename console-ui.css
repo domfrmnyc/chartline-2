@@ -341,3 +341,8 @@ body.console-ui {
   .console-ui .console-cloud-form { grid-template-columns:minmax(0,1fr) }
   .console-ui .console-cloud-actions .btn,.console-ui .console-cloud-choices .btn { flex:1 1 auto }
 }
+
+/* Chartline gold brand mark */
+.console-ui img.console-mark {
+  display:block; object-fit:contain; border-radius:0; background:none; box-shadow:none;
+}
