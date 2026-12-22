@@ -434,7 +434,16 @@
         <input id="importFileInput" type="file" accept=".json" style="display:none;" onchange="handleImportSave(event)" />
       </div>
     </div>
-    <div class="console-library-label"><span>Save slots</span><span>LOCAL LIBRARY</span></div>
+    <section id="cloudSavePanel" aria-label="Cloud saves" style="margin:16px 0;padding:14px;border:1px solid #596278;border-radius:12px;">
+      <strong>Cloud saves</strong>
+      <p id="cloudSaveStatus" role="status" aria-live="polite" style="margin:6px 0;">Cloud connection unavailable. Local saves are still active.</p>
+      <button class="btn btn-ghost" id="cloudRetry" type="button" hidden>Retry cloud connection</button>
+      <div id="cloudSaveChoices" hidden>
+        <button class="btn btn-ghost" id="cloudUseLocal" type="button">Upload this device</button>
+        <button class="btn btn-ghost" id="cloudUseRemote" type="button">Load cloud copy</button>
+      </div>
+    </section>
+    <div class="console-library-label"><span>Save slots</span><span>CAREER LIBRARY</span></div>
     <div id="slotsGrid" class="slots-grid"></div>
   </div>
 
@@ -493,6 +502,9 @@
   <div id="toast" class="toast"></div>
 
  <script src="engine.js"></script>
+  <script src="cloud-save.js"></script>
+  <script src="firebase-config.js"></script>
+  <script type="module" src="firebase-connection.js"></script>
   <script src="sim.js"></script>
   <script src="ui.js"></script>
   <script src="releases.js"></script>
@@ -520,3 +532,4 @@
   <script src="console-ui.js"></script>
 </body>
 </html>
+
