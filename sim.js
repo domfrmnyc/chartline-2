@@ -397,7 +397,7 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
 }
 
 function advanceDays(days, suppressMultiModal, recapKind) {
-  if (!weekAcc) resetWeekAcc();
+  normalizeWeekAcc();
   const startDate = state.meta.date;
   const startWeek = state.meta.week;
   const startFans = state.artist.fans;
@@ -2295,3 +2295,4 @@ function startHiatus(months) {
   saveCurrentSlot(); renderAll();
   showToast('Welcome back! Comeback Era hype surge active!');
 }
+
