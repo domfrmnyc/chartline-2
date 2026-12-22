@@ -434,7 +434,46 @@
         <input id="importFileInput" type="file" accept=".json" style="display:none;" onchange="handleImportSave(event)" />
       </div>
     </div>
-    <div class="console-library-label"><span>Save slots</span><span>LOCAL LIBRARY</span></div>
+    <section id="cloudSavePanel" class="console-cloud-panel" aria-labelledby="cloudSaveTitle">
+      <div class="console-cloud-heading">
+        <span class="console-cloud-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h11a4 4 0 0 0 .3-8A6.5 6.5 0 0 0 6.2 8.5 4.8 4.8 0 0 0 7 18Z"/><path d="M12 11v5m-2-2 2 2 2-2"/></svg>
+        </span>
+        <div class="console-cloud-copy">
+          <div class="console-cloud-kicker">CAREER STORAGE</div>
+          <strong id="cloudSaveTitle">Cloud saves</strong>
+          <p id="cloudSaveStatus" role="status" aria-live="polite">Cloud connection unavailable. Local saves are still active.</p>
+        </div>
+      </div>
+      <div id="authLoggedIn" class="console-cloud-session" hidden>
+        <span id="authUserEmail" class="console-cloud-email"></span>
+        <button class="btn btn-ghost btn-sm" id="authLogOut" type="button">Log out</button>
+      </div>
+      <details class="console-cloud-disclosure">
+        <summary>Account options <span aria-hidden="true">⌄</span></summary>
+        <div id="authBox" class="console-cloud-form">
+          <label for="authEmail">Email
+            <input id="authEmail" type="email" placeholder="Email address" />
+          </label>
+          <label for="authPassword">Password
+            <input id="authPassword" type="password" placeholder="Password (6+ chars)" />
+          </label>
+          <div class="console-cloud-actions">
+            <button class="btn btn-sm" id="authLogIn" type="button">Log in</button>
+            <button class="btn btn-ghost btn-sm" id="authSignUp" type="button">Sign up</button>
+            <button class="btn btn-ghost btn-sm" id="authGoogle" type="button">Google</button>
+          </div>
+        </div>
+      </details>
+      <div class="console-cloud-recovery">
+        <button class="btn btn-ghost btn-sm" id="cloudRetry" type="button" hidden>Retry cloud connection</button>
+        <div id="cloudSaveChoices" class="console-cloud-choices" hidden>
+          <button class="btn btn-sm" id="cloudUseLocal" type="button">Upload this device</button>
+          <button class="btn btn-ghost btn-sm" id="cloudUseRemote" type="button">Load cloud copy</button>
+        </div>
+      </div>
+    </section>
+    <div class="console-library-label"><span>Save slots</span><span>CAREER LIBRARY</span></div>
     <div id="slotsGrid" class="slots-grid"></div>
   </div>
 
@@ -493,6 +532,9 @@
   <div id="toast" class="toast"></div>
 
  <script src="engine.js"></script>
+  <script src="cloud-save.js"></script>
+  <script src="firebase-config.js"></script>
+  <script type="module" src="firebase-connection.js"></script>
   <script src="sim.js"></script>
   <script src="ui.js"></script>
   <script src="releases.js"></script>
@@ -520,3 +562,4 @@
   <script src="console-ui.js"></script>
 </body>
 </html>
+
