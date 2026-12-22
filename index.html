@@ -434,33 +434,40 @@
         <input id="importFileInput" type="file" accept=".json" style="display:none;" onchange="handleImportSave(event)" />
       </div>
     </div>
-    <section id="cloudSavePanel" aria-label="Cloud saves" style="margin:16px 0;padding:14px;border:1px solid #596278;border-radius:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-        <div>
-          <strong>Cloud saves</strong>
-          <p id="cloudSaveStatus" role="status" aria-live="polite" style="margin:6px 0 0;">Cloud connection unavailable. Local saves are still active.</p>
+    <section id="cloudSavePanel" class="console-cloud-panel" aria-labelledby="cloudSaveTitle">
+      <div class="console-cloud-heading">
+        <span class="console-cloud-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h11a4 4 0 0 0 .3-8A6.5 6.5 0 0 0 6.2 8.5 4.8 4.8 0 0 0 7 18Z"/><path d="M12 11v5m-2-2 2 2 2-2"/></svg>
+        </span>
+        <div class="console-cloud-copy">
+          <div class="console-cloud-kicker">CAREER STORAGE</div>
+          <strong id="cloudSaveTitle">Cloud saves</strong>
+          <p id="cloudSaveStatus" role="status" aria-live="polite">Cloud connection unavailable. Local saves are still active.</p>
         </div>
-        <div id="authLoggedIn" hidden>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span id="authUserEmail" class="muted" style="font-size:0.82rem;"></span>
-            <button class="btn btn-ghost btn-sm" id="authLogOut" type="button">Log Out</button>
+      </div>
+      <div id="authLoggedIn" class="console-cloud-session" hidden>
+        <span id="authUserEmail" class="console-cloud-email"></span>
+        <button class="btn btn-ghost btn-sm" id="authLogOut" type="button">Log out</button>
+      </div>
+      <details class="console-cloud-disclosure">
+        <summary>Account options <span aria-hidden="true">⌄</span></summary>
+        <div id="authBox" class="console-cloud-form">
+          <label for="authEmail">Email
+            <input id="authEmail" type="email" placeholder="Email address" />
+          </label>
+          <label for="authPassword">Password
+            <input id="authPassword" type="password" placeholder="Password (6+ chars)" />
+          </label>
+          <div class="console-cloud-actions">
+            <button class="btn btn-sm" id="authLogIn" type="button">Log in</button>
+            <button class="btn btn-ghost btn-sm" id="authSignUp" type="button">Sign up</button>
+            <button class="btn btn-ghost btn-sm" id="authGoogle" type="button">Google</button>
           </div>
         </div>
-      </div>
-
-      <div id="authBox" style="margin-top:12px;">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="authEmail" type="email" placeholder="Email" style="flex:1;min-width:180px;" />
-          <input id="authPassword" type="password" placeholder="Password (6+ chars)" style="flex:1;min-width:160px;" />
-          <button class="btn btn-sm" id="authLogIn" type="button">Log In</button>
-          <button class="btn btn-ghost btn-sm" id="authSignUp" type="button">Sign Up</button>
-          <button class="btn btn-ghost btn-sm" id="authGoogle" type="button">Google</button>
-        </div>
-      </div>
-
-      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+      </details>
+      <div class="console-cloud-recovery">
         <button class="btn btn-ghost btn-sm" id="cloudRetry" type="button" hidden>Retry cloud connection</button>
-        <div id="cloudSaveChoices" hidden>
+        <div id="cloudSaveChoices" class="console-cloud-choices" hidden>
           <button class="btn btn-sm" id="cloudUseLocal" type="button">Upload this device</button>
           <button class="btn btn-ghost btn-sm" id="cloudUseRemote" type="button">Load cloud copy</button>
         </div>
