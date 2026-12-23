@@ -4,10 +4,11 @@ const INCOME_SOURCE_LABELS = [
   ['digitalSales', 'Digital track sales'], ['albumSales', 'Album sales'],
   ['merchandise', 'Merchandise profit'], ['touring', 'Touring'],
   ['label', 'Label income'], ['brandDeals', 'Brand deals'],
-  ['ownBrands', 'Owned brands'], ['community', 'Fan subscriptions']
+  ['ownBrands', 'Owned brands'], ['community', 'Fan subscriptions'],
+  ['investments', 'Dividends & investment royalties']
 ];
 const INCOME_EXPENSE_LABELS = [
-  ['management', 'Management fees'], ['certifications', 'Certification costs'], ['tourOverhead', 'Tour overhead']
+  ['management', 'Management fees'], ['certifications', 'Certification costs'], ['tourOverhead', 'Tour overhead'], ['assetUpkeep', 'Investment asset upkeep']
 ];
 
 function incomeRowsForRecap(recap) {
@@ -16,7 +17,7 @@ function incomeRowsForRecap(recap) {
     digitalSales: recap.digitalSalesRev || Math.max(0, (recap.salesRev || 0) - (recap.albumSalesRev || 0) - (recap.merchRev || 0) - (recap.communityRev || 0)),
     albumSales: recap.albumSalesRev || 0, merchandise: recap.merchRev || 0,
     touring: recap.tourRev || 0, label: recap.labelNet || 0, brandDeals: recap.brandRev || 0,
-    ownBrands: recap.ownBrandRev || 0, community: recap.communityRev || 0
+    ownBrands: recap.ownBrandRev || 0, community: recap.communityRev || 0, investments: recap.investmentRev || 0
   };
   return INCOME_SOURCE_LABELS.map(([key, label]) => [label, Math.round(Number(b[key]) || 0)]).filter(([, value]) => value !== 0);
 }
@@ -40,7 +41,8 @@ function currentWeekIncomeBreakdown() {
     albumSales: w.albumSalesRev || 0, merchandise: w.merchRev || 0, touring: w.tourRev || 0,
     label: w.labelNet || 0, brandDeals: w.brandRev || 0, ownBrands: w.ownBrandRev || 0,
     community: w.communityRev || 0,
-    expenses: { management: w.managerCosts || 0, certifications: w.certificationCosts || 0, tourOverhead: w.tourOverhead || 0 }
+    investments: w.investmentRev || 0,
+    expenses: { management: w.managerCosts || 0, certifications: w.certificationCosts || 0, tourOverhead: w.tourOverhead || 0, assetUpkeep: w.assetUpkeep || 0 }
   };
 }
 
