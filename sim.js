@@ -741,6 +741,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
   } catch (err) {
     addCareerLog('Weekly automation skipped', err?.message || 'An automation could not run this week.');
   }
+  if (typeof settleOwnedStreamingServiceWeek === 'function') settleOwnedStreamingServiceWeek();
   const weekStreamsSum = state.catalog.tracks.reduce((s, t) => s + t.weekStreams, 0);
 
   const merchAlbumUnits = settleMerchSales();
@@ -782,7 +783,6 @@ function closeTrackingWeek(d, allowTourShows = true) {
   const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
   state.artist.popularity = clamp(state.artist.popularity + popDelta, 1, 100);
   state.artist.hype = clamp(Math.round(state.artist.hype * 0.9 + 3), 10, 100);
-  if (typeof settleOwnedStreamingServiceWeek === 'function') settleOwnedStreamingServiceWeek();
   const patreonPayout = state.industry.community.patreonMembers * 5;
   state.artist.cash += patreonPayout;
   weekAcc.salesRev += patreonPayout;
