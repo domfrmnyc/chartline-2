@@ -129,6 +129,9 @@ const MERCH_DROP_TEMPLATES = [
   { id: 'vinyl', name: '180g Color Vinyl LP', category: 'Physical Music', defaultPrice: 38, unitCost: 13, demand: 0.58, chartEligible: true, bundleUnits: 1 },
   { id: 'signed_vinyl', name: 'Signed Exclusive Vinyl', category: 'Limited Vinyl', defaultPrice: 54, unitCost: 15, demand: 0.85, chartEligible: true, bundleUnits: 1 },
   { id: 'cassette', name: 'Collector Cassette', category: 'Physical Music', defaultPrice: 15, unitCost: 4, demand: 0.32, chartEligible: true, bundleUnits: 1 },
+  { id: 'single_cd', name: 'Single CD', category: 'Single Format', defaultPrice: 9, unitCost: 2.5, demand: 0.72, chartEligible: true, chartTarget: 'track', bundleUnits: 1 },
+  { id: 'single_vinyl', name: '7-inch Single Vinyl', category: 'Single Format', defaultPrice: 22, unitCost: 7, demand: 0.48, chartEligible: true, chartTarget: 'track', bundleUnits: 1 },
+  { id: 'single_cassette', name: 'Single Cassette', category: 'Single Format', defaultPrice: 12, unitCost: 3.2, demand: 0.34, chartEligible: true, chartTarget: 'track', bundleUnits: 1 },
   { id: 'box_set', name: 'Deluxe CD + Hoodie Box Set', category: 'Fan Box Set', defaultPrice: 88, unitCost: 29, demand: 0.45, chartEligible: true, bundleUnits: 1 },
   { id: 'hoodie', name: 'Heavyweight Tour Hoodie', category: 'Apparel', defaultPrice: 75, unitCost: 24, demand: 0.62, chartEligible: false, tourBonus: 14 },
   { id: 'tee', name: 'Graphic Era Tee', category: 'Apparel', defaultPrice: 38, unitCost: 11, demand: 0.78, chartEligible: false, tourBonus: 8 },
@@ -428,6 +431,10 @@ function resetManagementMonth(management, monthKey) {
 
 function migrateState(s) {
   s.meta.wrappedArchive ||= [];
+  s.industry.automation ||= {};
+  Object.assign(s.industry.automation, { autoSave: true, releasePlanner: true, labelAutopilot: true, autoRestockMerch: false, merchRestockThreshold: 500, merchRestockQty: 5000, merchRestockBudget: 25000, promoAutopilot: false, weeklyPromoTrackId: '', weeklyPromoBudget: 25000, fanbaseAutopost: true, ...(s.industry.automation || {}) });
+  s.industry.merchStore ||= {};
+  s.industry.merchStore.lastWeekHot100Units ||= 0;
   s.meta.lastWrappedYear ||= s.meta.year;
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
   if (s.industry.activeTour) {
@@ -549,8 +556,9 @@ function loadAllSlots() {
   catch { return [null, null, null, null]; }
 }
 
-function saveCurrentSlot() {
+function saveCurrentSlot(force = false) {
   if (currentSlot === null || !state) return;
+  if (!force && state.industry.automation?.autoSave === false) return;
   const slots = loadAllSlots();
   slots[currentSlot] = { ...state, _weekAcc: weekAcc };
   writeCareerSlots(slots);
@@ -856,7 +864,8 @@ function createCareer(slotIdx) {
     industry: {
       videos: [], tiktokClips: [], socialCooldowns: {},
       community: { discordMembers: 0, patreonMembers: 0, twitchStreams: 0 },
-      merchStore: { drops: [], totalRevenue: 0, totalProfit: 0, totalUnitsSold: 0, lastWeekRevenue: 0, lastWeekUnits: 0, lastWeekChartUnits: 0 },
+      merchStore: { drops: [], totalRevenue: 0, totalProfit: 0, totalUnitsSold: 0, lastWeekRevenue: 0, lastWeekUnits: 0, lastWeekChartUnits: 0, lastWeekHot100Units: 0 },
+      automation: { autoSave: true, releasePlanner: true, labelAutopilot: true, autoRestockMerch: false, merchRestockThreshold: 500, merchRestockQty: 5000, merchRestockBudget: 25000, promoAutopilot: false, weeklyPromoTrackId: '', weeklyPromoBudget: 25000, fanbaseAutopost: true },
       brands: [], spotifyEditorialPitches: [],
       feed: [{ handle: '@PopBase', name: 'Pop Base', date: startIso, text: `NEW ERA: ${name} officially enters the ${genre} landscape. All eyes are on their upcoming debut.`, likes: Math.round(o.fans * 0.1) + 120 }],
       careerLog: [{ title: 'Career Launched', date: startIso, desc: `${name} debuted in ${year} (${genre} · ${origin}).` }],

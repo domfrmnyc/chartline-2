@@ -37,6 +37,7 @@ function renderAll() {
   else if (activeTab === 'studio') mc.innerHTML = renderStudio();
   else if (activeTab === 'radio') mc.innerHTML = renderRadio();
   else if (activeTab === 'charts') mc.innerHTML = renderCharts();
+  else if (activeTab === 'automation') mc.innerHTML = renderAutomationHub();
   else if (activeTab === 'apps') mc.innerHTML = activeAppId ? renderSingleApp(activeAppId) : renderAppsGrid();
   else if (activeTab === 'profile') mc.innerHTML = renderProfile();
 }
@@ -760,49 +761,7 @@ function renderSingleApp(id) {
       }).join('')}
     `;
   } else if (id === 'merch_store') {
-    const store = state.industry.merchStore;
-    const drops = store.drops || [];
-    inner = `
-      <div class="grid-4" style="margin-bottom:16px;">
-        <div class="kpi"><div class="lbl">Last Week Revenue</div><div class="val mono">${fmtMoney(store.lastWeekRevenue)}</div></div>
-        <div class="kpi"><div class="lbl">Last Week Units</div><div class="val mono">${fmtInt(store.lastWeekUnits)}</div></div>
-        <div class="kpi"><div class="lbl">Billboard 200 Units</div><div class="val mono">${fmtInt(store.lastWeekChartUnits)}</div></div>
-        <div class="kpi"><div class="lbl">Lifetime Profit</div><div class="val mono" style="color:var(--green);">${fmtMoney(store.totalProfit)}</div></div>
-      </div>
-
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-hd"><h3>Design & Launch Custom Merch / Vinyl Drop</h3><span class="badge badge-accent">Storefront Creator</span></div>
-        <div class="grid-3" style="gap:10px; margin-bottom:10px;">
-          <div><label>Item Type</label><select id="merchTmpl">${MERCH_DROP_TEMPLATES.map(t => `<option value="${t.id}">${t.name} ($${t.defaultPrice} · ${t.chartEligible ? 'BB200 Eligible' : 'Apparel'})</option>`).join('')}</select></div>
-          <div><label>Custom Drop Name</label><input id="merchDropName" placeholder="e.g., Midnight Neon Signed Vinyl" /></div>
-          <div><label>Attach Album (for Physical Music)</label><select id="merchDropAlbum"><option value="">General Artist Merch</option>${state.catalog.albums.map(alb => `<option value="${alb.id}">${esc(alb.title)}</option>`).join('')}</select></div>
-        </div>
-        <div class="grid-3" style="gap:10px; align-items:end;">
-          <div><label>Retail Price ($)</label><input id="merchDropPrice" type="number" min="8" max="400" value="38" /></div>
-          <div><label>Edition Size (0 = Open Pre-Order)</label><input id="merchDropStock" type="number" min="0" max="100000" step="1000" value="5000" /></div>
-          <button class="btn" onclick="createMerchDrop()">Launch Merch Drop →</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-hd"><h3>Active & Past Storefront Drops (${drops.length})</h3></div>
-        <div class="list-stack">
-          ${drops.length === 0 ? `<p class="muted">No merch drops created yet. Launch signed vinyls, deluxe box sets, or tour hoodies above!</p>` : drops.map(d => `
-            <div class="list-row">
-              <div style="flex:1; min-width:200px;">
-                <strong>${esc(d.name)}</strong> <span class="badge">${d.category}</span> ${d.chartEligible ? '<span class="badge badge-blue">BB200</span>' : ''} ${!d.active ? '<span class="badge badge-red">Paused / Sold Out</span>' : ''}
-                <div class="muted mono" style="font-size:0.74rem; margin-top:4px;">${fmtInt(d.unitsSold)} sold · Profit: ${fmtMoney(d.profit)}${d.limited ? ` · Stock: ${fmtInt(d.remainingStock)}/${fmtInt(d.stock)}` : ' · Open Pre-Order'}</div>
-              </div>
-              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <input type="number" value="${d.price}" min="${d.unitCost + 1}" max="400" style="width:82px;" onchange="setMerchDropPrice('${d.id}', this.value)" />
-                ${d.limited && d.remainingStock < 1500 ? `<button class="btn btn-sm" onclick="restockMerchDrop('${d.id}', 5000)">Restock +5K</button>` : ''}
-                <button class="btn btn-ghost btn-sm" onclick="toggleMerchDrop('${d.id}')">${d.active ? 'Pause' : 'Resume'}</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
+    inner = renderMerchStore();
   } else if (id === 'touring') {
     if (tour) {
       const totalCap = tour.totalShows * tour.capacityPerShow;

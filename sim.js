@@ -145,7 +145,7 @@ function getPredictedChartList(board) {
     state.catalog.albums.filter(a => !isBillboard200Recurrent(a)).forEach(alb => {
       const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
       const paceStreams = Math.round(trks.reduce((s, t) => s + (t.weekStreams || 0), 0) * pace);
-      const paceSales = Math.round(trks.reduce((s, t) => s + (t.weekSales || 0), 0) * pace);
+      const paceSales = Math.round(trks.reduce((s, t) => s + Math.max(0, (t.weekSales || 0) - (t.weekPhysicalSales || 0)), 0) * pace);
       const projectedUnits = Math.round(paceStreams / 1150 + paceSales * 0.4 + (alb.weekUnits || 0) * 0.25);
       if (projectedUnits >= 1500) {
         rows.push({
@@ -529,7 +529,7 @@ function stepOneDay() {
   });
 
   state.catalog.preSaves = state.catalog.preSaves.filter(ps => {
-    if (new Date(ps.releaseDate) <= d) { finalizeReleaseFromPreSave(ps); return false; }
+    if (new Date(ps.releaseDate) <= d && state.industry.automation?.releasePlanner !== false) { finalizeReleaseFromPreSave(ps); return false; }
     ps.count += Math.round((state.artist.fans * 0.04 + state.artist.hype * 120) * rand(0.7, 1.3));
     return true;
   });
@@ -691,6 +691,7 @@ function stepOneDay() {
   }
 
   if (d.getDay() === 5) return closeTrackingWeek(d, tourWasActiveBeforePresale);
+  saveCurrentSlot();
   return null;
 }
 
@@ -714,6 +715,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
 
   state.catalog.tracks.forEach(t => {
     t.prevWeekHot100 = t.lastWeekHot100;
+    t.lastClosedWeekPhysicalSales = t.weekPhysicalSales || 0;
     t.lastClosedWeekStreams = t.weekStreams;
     t.discountActive = false;
     t.signedCopies = false;
@@ -722,13 +724,15 @@ function closeTrackingWeek(d, allowTourShows = true) {
   });
   state.catalog.albums.forEach(a => { a.prevWeekBB200 = a.lastWeekBB200; });
 
+  state.industry.merchStore.restockSpentThisWeek = 0;
+  runChartlineWeeklyAutomation();
   const weekStreamsSum = state.catalog.tracks.reduce((s, t) => s + t.weekStreams, 0);
 
   const merchAlbumUnits = settleMerchSales();
   state.catalog.albums.forEach(alb => {
     const trks = state.catalog.tracks.filter(t => t.albumId === alb.id);
     const wStreams = trks.reduce((s, t) => s + t.weekStreams, 0);
-    const wTrackSales = trks.reduce((s, t) => s + (t.weekSales || 0), 0);
+    const wTrackSales = trks.reduce((s, t) => s + Math.max(0, (t.weekSales || 0) - (t.weekPhysicalSales || 0)), 0);
     const pureSales = Math.round((state.artist.fans * 0.05 + state.artist.hype * 80) * Math.pow(0.76, Math.max(0, state.meta.week - alb.releaseWeek - 1)));
     const albCut = getAlbumRoyaltyShare(alb);
     let pureRev = Math.round(pureSales * 6.5 * albCut);
@@ -820,7 +824,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
   };
 
   state.industry.lastWeeklyRecap = recap;
-  state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; });
+  state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; t.weekPhysicalSales = 0; });
   state.industry.videos.forEach(v => { v.weekViews = 0; });
   resetWeekAcc();
   return recap;
@@ -1496,19 +1500,22 @@ function createMerchDrop() {
   const tmpl = MERCH_DROP_TEMPLATES.find(t => t.id === tmplId);
   if (!tmpl) return;
   const name = (document.getElementById('merchDropName')?.value || '').trim() || tmpl.name;
-  const albumId = document.getElementById('merchDropAlbum')?.value || null;
+  const chartTarget = tmpl.chartTarget || (tmpl.chartEligible ? 'album' : null);
+  const albumId = chartTarget === 'album' ? (document.getElementById('merchDropAlbum')?.value || null) : null;
+  const trackId = chartTarget === 'track' ? (document.getElementById('merchDropTrack')?.value || null) : null;
   const price = clamp(Number(document.getElementById('merchDropPrice')?.value) || tmpl.defaultPrice, tmpl.unitCost + 2, 400);
   const stockRaw = Number(document.getElementById('merchDropStock')?.value || 0);
   const isLimited = stockRaw > 0;
   const setupCost = isLimited ? Math.round(Math.min(stockRaw, 25000) * tmpl.unitCost * 0.35) : 1500;
 
-  if (tmpl.chartEligible && !albumId) return showToast('Select an Album to attach physical music sales to Billboard 200!');
+  if (chartTarget === 'album' && !state.catalog.albums.some(a => a.id === albumId)) return showToast('Select an album for Billboard 200 physical sales.');
+  if (chartTarget === 'track' && !state.catalog.tracks.some(t => t.id === trackId && (t.type === 'Single' || t.isFocusSingle))) return showToast('Select a single for Hot 100 physical sales.');
   if (state.artist.cash < setupCost) return showToast(`Need ${fmtMoney(setupCost)} upfront production deposit.`);
 
   state.artist.cash -= setupCost;
   state.industry.merchStore.drops.unshift({
     id: uid('drop_'), tmplId: tmpl.id, name, category: tmpl.category,
-    albumId: albumId || null, price, unitCost: tmpl.unitCost, demand: tmpl.demand,
+    albumId, trackId, chartTarget, autoRestock: false, price, unitCost: tmpl.unitCost, demand: tmpl.demand,
     chartEligible: tmpl.chartEligible, tourBonus: tmpl.tourBonus || 0,
     limited: isLimited, stock: isLimited ? stockRaw : null, remainingStock: isLimited ? stockRaw : null,
     unitsSold: 0, revenue: 0, profit: -setupCost, active: true, createdDate: state.meta.date
@@ -1555,19 +1562,30 @@ function getTourMerchPerTicketBonus() {
 function settleMerchSales() {
   const store = state.industry.merchStore;
   const albumUnits = {};
-  let grossSales = 0, netProfit = 0, unitsSold = 0, chartUnits = 0;
-  store.lastWeekRevenue = 0; store.lastWeekUnits = 0; store.lastWeekChartUnits = 0;
+  let grossSales = 0, netProfit = 0, unitsSold = 0, chartUnits = 0, hot100Units = 0;
+  store.lastWeekRevenue = 0; store.lastWeekUnits = 0; store.lastWeekChartUnits = 0; store.lastWeekHot100Units = 0;
 
   (store.drops || []).forEach(drop => {
+    if (drop.limited && drop.remainingStock <= 0) {
+      const automation = state.industry.automation || {};
+      const storeBudget = Math.max(0, Number(automation.merchRestockBudget) || 0);
+      const unitCost = Math.round(drop.stock * drop.unitCost * 0.35);
+      const alreadySpent = store.restockSpentThisWeek || 0;
+      if (automation.autoRestockMerch && drop.autoRestock && drop.stock > 0 && alreadySpent + unitCost <= storeBudget && state.artist.cash >= unitCost) {
+        state.artist.cash -= unitCost; drop.profit -= unitCost; store.restockSpentThisWeek = alreadySpent + unitCost;
+        drop.remainingStock = drop.stock; drop.soldOut = false; drop.active = true;
+      } else { drop.active = false; return; }
+    }
     if (!drop.active) return;
-    if (drop.limited && drop.remainingStock <= 0) { drop.active = false; return; }
     const album = drop.albumId ? state.catalog.albums.find(a => a.id === drop.albumId) : null;
-    if (drop.albumId && !album) return;
+    const track = drop.trackId ? state.catalog.tracks.find(t => t.id === drop.trackId) : null;
+    if ((drop.albumId && !album) || (drop.trackId && !track)) return;
+    const release = track || album;
 
-    const ageWeeks = album ? Math.max(0, state.meta.week - album.releaseWeek) : 0;
+    const ageWeeks = release ? Math.max(0, state.meta.week - release.releaseWeek) : 0;
     const tourMult = state.industry.activeTour?.stage === 'active' ? 1.45 : 1;
     const scarcityMult = drop.limited ? 1.35 : 1.0;
-    const baseDemand = album
+    const baseDemand = release
       ? (state.artist.fans * 0.00018 + state.artist.hype * 2.1) * Math.pow(0.84, ageWeeks)
       : (state.artist.fans * 0.00014 + state.artist.hype * 1.4) * tourMult;
 
@@ -1575,13 +1593,24 @@ function settleMerchSales() {
     if (drop.limited) {
       units = Math.min(units, drop.remainingStock);
       drop.remainingStock -= units;
-      if (drop.remainingStock <= 0) drop.active = false;
+      if (drop.remainingStock <= 0) { drop.active = false; drop.soldOut = true; }
     }
 
     const gross = Math.round(units * drop.price);
     const margin = units * (drop.price - drop.unitCost);
-    const net = gross > 0 ? Math.round(margin * (album ? getAlbumRoyaltyShare(album) : 1)) : 0;
+    const ownLabel = track && state.industry.ownedLabel?.name === track.releasedUnder;
+    let trackShare = track ? (track.mastersSold ? 0.15 : (track.ownsMasters || ownLabel) ? 1 : (track.contractSplit || state.industry.labelContract?.split || 65) / 100) : 1;
+    if (track?.featureSplit) trackShare *= Math.max(0.5, 1 - track.featureSplit / 100);
+    const net = gross > 0 ? Math.round(margin * (album ? getAlbumRoyaltyShare(album) : trackShare)) : 0;
     if (album) album.totalRev = (album.totalRev || 0) + net;
+    if (track && drop.chartEligible) {
+      track.weekSales = (track.weekSales || 0) + units;
+      track.totalSales = (track.totalSales || 0) + units;
+      track.weekPhysicalSales = (track.weekPhysicalSales || 0) + units;
+      track.lastClosedWeekPhysicalSales = track.weekPhysicalSales;
+      track.totalPhysicalSales = (track.totalPhysicalSales || 0) + units;
+      track.totalRev = (track.totalRev || 0) + net;
+    }
 
     drop.unitsSold += units;
     drop.revenue += gross;
@@ -1591,11 +1620,13 @@ function settleMerchSales() {
       albumUnits[album.id] = (albumUnits[album.id] || 0) + units;
       chartUnits += units;
     }
+    if (track && drop.chartEligible) hot100Units += units;
   });
 
   store.lastWeekRevenue = grossSales;
   store.lastWeekUnits = unitsSold;
   store.lastWeekChartUnits = chartUnits;
+  store.lastWeekHot100Units = hot100Units;
   store.totalRevenue += grossSales;
   store.totalProfit += netProfit;
   store.totalUnitsSold += unitsSold;
