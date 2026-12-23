@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 36046)
-Total output lines: 2116
-
 // ============================================================
 // 12-FORMAT RELEASE STUDIO + OSCAR/EMMY + AUTO-PITCH MANAGER
 // + FULL 100/200 BILLBOARD CHARTS + WIKIPEDIA APP
@@ -798,7 +795,254 @@ renderHome = function() {
 // 8. WIKIPEDIA APP + ENHANCED MANAGEMENT UI
 let wikiSelectedArtist = '__player__';
 let wikiSubTab = 'article';
-const WIKI_FEATURED = ['Taylor Sw…6046 tokens truncated…olink.io/?url=${encodeURIComponent(targetUrl)}`
+const WIKI_FEATURED = ['Taylor Swift','Sabrina Carpenter','Billie Eilish','Ariana Grande','Lady Gaga','Bruno Mars','Chappell Roan','Dua Lipa','Olivia Rodrigo','Tate McRae','Kendrick Lamar','SZA','The Weeknd','Bad Bunny','Drake','Travis Scott','Morgan Wallen','Beyoncé','Rihanna','Nicki Minaj'];
+
+function getWikiRiaa(units) {
+  if (units >= 10000000) return 'Diamond';
+  const p = Math.floor(units / 1000000);
+  if (p >= 2) return `${p}x Multi-Platinum`;
+  if (p === 1) return 'Platinum';
+  return units >= 500000 ? 'Gold' : '—';
+}
+
+function getWikiArtists() {
+  const list = [...WIKI_FEATURED];
+  (state.industry.npcTracks || []).forEach(t => { if (!list.includes(t.artist)) list.push(t.artist); });
+  return list.filter(n => n.toLowerCase() !== state.artist.name.toLowerCase());
+}
+
+function filterWikiPills(q) {
+  const s = String(q || '').trim().toLowerCase();
+  document.querySelectorAll('#wikiPillsBar .wiki-pill').forEach(btn => {
+    btn.style.display = (!s || (btn.dataset.name || '').toLowerCase().includes(s)) ? 'inline-flex' : 'none';
+  });
+}
+
+function handleWikiSearchKey(ev) {
+  if (ev.key !== 'Enter') return;
+  const q = ev.target.value.trim().toLowerCase();
+  if (!q) return;
+  if (state.artist.name.toLowerCase().includes(q)) { wikiSelectedArtist = '__player__'; wikiSubTab = 'article'; return renderAll(); }
+  const hit = getWikiArtists().find(n => n.toLowerCase().includes(q));
+  if (hit) { wikiSelectedArtist = hit; wikiSubTab = 'article'; renderAll(); }
+  else showToast(`No Wikipedia article found for "${ev.target.value}".`);
+}
+
+function saveWikiEdit() {
+  state.meta.wikiBio = (document.getElementById('wikiEditBio')?.value || '').trim();
+  state.meta.wikiOccupations = (document.getElementById('wikiEditOcc')?.value || '').trim() || 'Singer, songwriter';
+  state.meta.wikiAge = clamp(parseInt(document.getElementById('wikiEditAge')?.value, 10) || 24, 14, 99);
+  wikiSubTab = 'article';
+  addCareerLog('Wikipedia Updated', `Edited ${state.artist.name}'s Wikipedia biography.`);
+  saveCurrentSlot(); renderAll(); showToast('Wikipedia article saved!');
+}
+
+function renderWikipediaApp() {
+  const isPlayer = wikiSelectedArtist === '__player__' || wikiSelectedArtist === state.artist.name;
+  let data;
+  if (isPlayer) {
+    const a = state.artist, startYear = state.meta.startYear || state.meta.year;
+    const topRegion = Object.entries(a.regions).sort((x, y) => y[1] - x[1])[0]?.[0] || 'North America';
+    const eraMap = {};
+    state.catalog.albums.forEach(al => { const k = al.eraName || 'Debut Era'; eraMap[k] ||= { era: k, year: new Date(al.releaseDate).getFullYear(), count: 0, streams: 0 }; eraMap[k].count++; eraMap[k].streams += al.totalStreams || 0; });
+    state.catalog.tracks.filter(t => !t.albumId).forEach(t => { const k = t.eraName || 'Debut Era'; eraMap[k] ||= { era: k, year: new Date(t.releaseDate).getFullYear(), count: 0, streams: 0 }; eraMap[k].count++; eraMap[k].streams += t.totalStreams || 0; });
+    const tours = [...(state.industry.activeTour ? [state.industry.activeTour] : []), ...state.industry.pastTours];
+    data = {
+      isPlayer: true, name: a.name, age: state.meta.wikiAge || 24, photoUrl: a.photoUrl || '',
+      origin: topRegion, genre: a.genre, occupations: state.meta.wikiOccupations || 'Singer, songwriter',
+      startYear, label: state.industry.labelContract ? state.industry.labelContract.name : (state.industry.ownedLabel ? state.industry.ownedLabel.name : 'Independent'),
+      fandom: a.fandom, listeners: a.monthlyListeners, fans: a.fans, netWorth: getPlayerForbesBreakdown().total,
+      hot1s: state.catalog.tracks.filter(t => t.peakHot100 === 1).length,
+      bb1s: state.catalog.albums.filter(al => al.peakBB200 === 1).length,
+      bio: state.meta.wikiBio || `${a.name} launched their music career in ${startYear} (${topRegion}). Holding an industry reputation of ${a.reputation}/100 and prestige of ${a.prestige}/100, they established a signature footprint in ${a.genre}.`,
+      eras: Object.values(eraMap).sort((x, y) => y.streams - x.streams),
+      disco: [
+        ...state.catalog.albums.map(al => ({ year: new Date(al.releaseDate).getFullYear(), title: al.title, italic: true, format: al.format || 'Album', peak: al.peakBB200 ? `#${al.peakBB200}` : '—', riaa: getWikiRiaa(al.totalUnits || Math.floor((al.totalStreams || 0) / 1200)), streams: al.totalStreams || 0 })),
+        ...state.catalog.tracks.filter(t => t.type === 'Single' || t.promotedAsSingle || (t.totalStreams || 0) >= 100000).map(t => ({ year: new Date(t.releaseDate).getFullYear(), title: t.featuredArtist ? `${t.title} (feat. ${t.featuredArtist})` : t.title, italic: false, format: 'Single', peak: t.peakHot100 ? `#${t.peakHot100}` : '—', riaa: getWikiRiaa(getTrackRiaaUnits(t)), streams: t.totalStreams || 0 }))
+      ].sort((x, y) => y.streams - x.streams),
+      film: [
+        ...state.industry.videos.map(v => ({ title: v.title, year: state.meta.year, detail: `Music Video (${v.tier}) · ${fmtCompact(v.totalViews)} views` })),
+        ...state.catalog.albums.filter(al => al.format === 'Soundtrack' || al.oscarEmmyEligible).map(al => ({ title: al.title, year: new Date(al.releaseDate).getFullYear(), detail: `Soundtrack (${fmtCompact(al.totalStreams || 0)} streams)` }))
+      ],
+      tours, tourGross: tours.reduce((s, t) => s + (t.grossRevenue || 0), 0), awards: state.industry.awardsWon || []
+    };
+  } else {
+    const nm = wikiSelectedArtist;
+    const trks = state.industry.npcTracks.filter(t => t.artist === nm);
+    const albs = state.industry.npcAlbums.filter(al => al.artist === nm);
+    const fb = FORBES_CELEBRITIES.find(c => c.name === nm);
+    const mEst = Math.max(12000000, Math.round(trks.reduce((s, t) => s + (t.streams || 0), 0) * 3.8 + (fb ? fb.netWorth * 0.03 : 0)));
+    const disco = [
+      ...albs.map(al => ({ year: state.meta.year - 1, title: al.title, italic: true, format: 'Album', peak: al.peak ? `#${al.peak}` : '—', riaa: getWikiRiaa((al.units || 0) * 18), streams: (al.units || 0) * 1800 })),
+      ...trks.map(t => ({ year: state.meta.year, title: t.title, italic: false, format: 'Single', peak: t.peak ? `#${t.peak}` : '—', riaa: getWikiRiaa(Math.floor((t.ytdStreams || t.streams || 0) / 150)), streams: t.ytdStreams || t.streams || 0 }))
+    ].sort((x, y) => y.streams - x.streams);
+    data = {
+      isPlayer: false, name: nm, age: 26, photoUrl: '', origin: 'United States', genre: 'Pop', occupations: 'Singer, songwriter',
+      startYear: Math.max(2006, state.meta.year - 9), label: fb ? (fb.role.split('·')[1]?.trim() || 'Major Label') : 'Major Label',
+      fandom: `${nm.split(' ')[0]} Fans`, listeners: mEst, fans: Math.round(mEst * 0.32), netWorth: fb ? fb.netWorth : Math.round(mEst * 2.1),
+      hot1s: trks.filter(t => t.peak === 1).length, bb1s: albs.filter(al => al.peak === 1).length,
+      bio: `${nm} is a globally charting recording artist featured on the Billboard Hot 100 and Billboard 200 in ${state.meta.year}.${fb ? ` Listed on Forbes (${fb.role}).` : ''}`,
+      eras: [{ era: `${state.meta.year} Era`, year: state.meta.year, count: disco.length, streams: disco.reduce((s, d) => s + d.streams, 0) }],
+      disco, film: [], tours: [], tourGross: 0, awards: []
+    };
+  }
+
+  const pills = getWikiArtists().slice(0, 28);
+  const dateDisp = new Date(state.meta.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  let body = '';
+  if (wikiSubTab === 'article') {
+    body = `<div class="wiki-grid"><div>
+      <p style="font-size:.92rem;margin-bottom:6px;"><strong>${esc(data.name)}</strong> (${data.age} years old) is a solo recording artist known for <span class="wiki-link">${esc(data.genre)}</span> based in <strong>${esc(data.origin)}</strong>, active since <strong>${data.startYear}</strong>. Currently signed to ${esc(data.label)}. Their official fanbase, known as <em>${esc(data.fandom)}</em>, counts <strong>${fmtCompact(data.fans)}</strong> fans and <strong>${fmtCompact(data.listeners)}</strong> monthly listeners, earning <strong>${data.hot1s}</strong> Hot 100 #1(s) and <strong>${data.bb1s}</strong> Billboard 200 #1(s).</p>
+      <div class="wiki-toc"><div class="wiki-toc-title">📖 Contents</div><a href="#wk-bio">1. Biography</a><a href="#wk-eras">2. Career and Eras</a><a href="#wk-disco">3. Discography</a><a href="#wk-film">4. Filmography and Soundtracks</a><a href="#wk-tours">5. Tours</a><a href="#wk-awards">6. Awards and Nominations</a></div>
+      <h2 id="wk-bio" class="wiki-h2">1. Biography</h2><p style="font-size:.92rem;">${esc(data.bio)}</p>
+      <h2 id="wk-eras" class="wiki-h2">2. Career and Eras</h2>${data.eras.length ? `<ul class="wiki-list">${data.eras.map(e=>`<li><strong>${esc(e.era)}</strong> (${e.year}): ${e.count} release(s), ${fmtCompact(e.streams)} streams.</li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No released eras documented yet.</p>'}
+      <h2 id="wk-disco" class="wiki-h2">3. Discography</h2>${data.disco.length ? `<div class="wiki-table-wrap"><table class="wiki-table"><thead><tr><th>Year</th><th>Title</th><th>Format</th><th>Peak</th><th>RIAA</th><th>Streams</th></tr></thead><tbody>${data.disco.slice(0,40).map(d=>`<tr><td>${d.year}</td><td>${d.italic?`<em>${esc(d.title)}</em>`:`"${esc(d.title)}"`}</td><td>${esc(d.format)}</td><td>${esc(d.peak)}</td><td>${esc(d.riaa)}</td><td class="mono">${fmtCompact(d.streams)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="font-size:.88rem;color:#54595d;">No discography entries yet.</p>'}
+      <h2 id="wk-film" class="wiki-h2">4. Filmography and Soundtracks</h2>${data.film.length ? `<ul class="wiki-list">${data.film.map(f=>`<li><em>${esc(f.title)}</em> (${f.year}) — ${esc(f.detail)}</li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No soundtracks or official film releases listed yet.</p>'}
+      <h2 id="wk-tours" class="wiki-h2">5. Tours</h2><p style="font-size:.9rem;margin-bottom:6px;">Cumulative tour gross: <strong>${fmtMoney(data.tourGross)}</strong></p>${data.tours.length ? `<ul class="wiki-list">${data.tours.map(t=>`<li><strong>${esc(t.name)}</strong> (${esc(t.tierName||t.region||'Tour')}) — ${t.showsCompleted??t.totalShows} shows · ${fmtMoney(t.grossRevenue||0)}</li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No completed or active tours recorded yet.</p>'}
+      <h2 id="wk-awards" class="wiki-h2">6. Awards and Nominations</h2><p style="font-size:.9rem;margin-bottom:6px;"><strong>${data.awards.length}</strong> award(s) won.</p>${data.awards.length ? `<ul class="wiki-list">${data.awards.map(w=>`<li><strong>${esc(w.show)}</strong> (${w.year}) — <em>${esc(w.work)}</em></li>`).join('')}</ul>` : '<p style="font-size:.88rem;color:#54595d;">No major award wins recorded yet.</p>'}
+    </div>
+    <aside class="wiki-infobox">
+      <div class="wiki-ib-head">${esc(data.name)}</div>
+      <div class="wiki-ib-photo"><div class="wiki-ib-img">${fbImg(data.photoUrl, data.name[0])}</div><div class="wiki-ib-cap">${esc(data.name)} official promo portrait (${data.startYear})</div></div>
+      <div class="wiki-ib-sec">Background Information</div>
+      <table class="wiki-ib-table">
+        <tr><th>Full name</th><td>${esc(data.name)}</td></tr>
+        <tr><th>Origin</th><td>${esc(data.origin)}</td></tr>
+        <tr><th>Genres</th><td><span class="wiki-link">${esc(data.genre)}</span></td></tr>
+        <tr><th>Occupations</th><td>${esc(data.occupations)}</td></tr>
+        <tr><th>Years active</th><td class="mono">${data.startYear}–present</td></tr>
+        <tr><th>Labels</th><td><span class="wiki-link">${esc(data.label)}</span></td></tr>
+        <tr><th>Listeners</th><td class="mono">${fmtCompact(data.listeners)}/mo</td></tr>
+        <tr><th>Fandom</th><td>${esc(data.fandom)}</td></tr>
+        <tr><th>Net worth est.</th><td class="mono">${fmtMoney(data.netWorth)}</td></tr>
+        <tr><th>Awards</th><td>${data.awards.length} wins</td></tr>
+      </table>
+    </aside></div>`;
+  } else if (wikiSubTab === 'talk') {
+    body = `<h2 class="wiki-h2">Talk:${esc(data.name)}</h2><p style="font-size:.9rem;color:#54595d;">Wikipedia editors are discussing chart eligibility, RIAA updates, and era summaries for <strong>${esc(data.name)}</strong>. This article is rated <strong>Good Article</strong> quality with live Billboard sync active.</p>`;
+  } else if (wikiSubTab === 'edit') {
+    body = isPlayer ? `<div class="wiki-edit-box"><h2 class="wiki-h2">Editing ${esc(data.name)}</h2><div class="grid-2" style="gap:12px;margin-bottom:12px;"><div><label>Age</label><input id="wikiEditAge" type="number" min="14" max="99" value="${data.age}" /></div><div><label>Occupations</label><input id="wikiEditOcc" value="${esc(data.occupations)}" /></div></div><div style="margin-bottom:12px;"><label>Biography</label><textarea id="wikiEditBio" rows="5">${esc(data.bio)}</textarea></div><div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="saveWikiEdit()">Publish changes</button><button class="btn btn-ghost btn-sm" onclick="wikiSubTab='article';renderAll();">Cancel</button></div></div>` : `<p style="font-size:.9rem;color:#54595d;">This article is semi-protected. You can only edit your own artist page.</p>`;
+  } else {
+    body = `<h2 class="wiki-h2">${esc(data.name)}: Revision history</h2><ul class="wiki-list">${state.industry.careerLog.slice(0,12).map(l=>`<li><span class="mono" style="color:#54595d;">${fmtDateStr(l.date)}</span> — <strong>${esc(l.title)}</strong>: ${esc(l.desc)}</li>`).join('') || '<li>Initial article created.</li>'}</ul>`;
+  }
+
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null;renderAll();">← Apps</button><span class="muted" style="font-size:.82rem;">Wikipedia</span></div>
+  <div class="wiki-shell">
+    <div class="wiki-masthead">
+      <div class="wiki-brand"><div class="wiki-globe">🌐</div><div><div class="wiki-wordmark">WIKIPEDIA</div><div class="wiki-tagline">The Free Encyclopedia</div></div></div>
+      <div class="wiki-search-wrap"><span class="wiki-search-icon">🔍</span><input placeholder="Search artist on Wikipedia..." oninput="filterWikiPills(this.value)" onkeydown="handleWikiSearchKey(event)" /></div>
+    </div>
+    <div id="wikiPillsBar" class="wiki-pills-bar">
+      <button class="wiki-pill ${isPlayer?'active':''}" data-name="${esc(state.artist.name)}" onclick="wikiSelectedArtist='__player__';wikiSubTab='article';renderAll();">${esc(state.artist.name)} (You)</button>
+      ${pills.map(n=>`<button class="wiki-pill ${!isPlayer && wikiSelectedArtist===n?'active':''}" data-name="${esc(n)}" onclick="wikiSelectedArtist=${JSON.stringify(n)};wikiSubTab='article';renderAll();">${esc(n)}</button>`).join('')}
+    </div>
+    <div class="wiki-navtabs">
+      <div class="wiki-navgroup"><button class="wiki-tab ${wikiSubTab==='article'?'active':''}" onclick="wikiSubTab='article';renderAll();">Article</button><button class="wiki-tab ${wikiSubTab==='talk'?'active':''}" onclick="wikiSubTab='talk';renderAll();">Talk</button></div>
+      <div class="wiki-navgroup"><button class="wiki-tab ${wikiSubTab==='article'?'active':''}" onclick="wikiSubTab='article';renderAll();">Read</button><button class="wiki-tab ${wikiSubTab==='edit'?'active':''}" onclick="wikiSubTab='edit';renderAll();">Edit</button><button class="wiki-tab ${wikiSubTab==='history'?'active':''}" onclick="wikiSubTab='history';renderAll();">View history</button></div>
+    </div>
+    <div class="wiki-page"><h1 class="wiki-title">${esc(data.name)}</h1><div class="wiki-subline">From Wikipedia, the free encyclopedia · ${dateDisp}</div>${body}</div>
+  </div>`;
+}
+
+const _origRenderSingleApp = renderSingleApp;
+renderSingleApp = function(id) {
+  if (id === 'wikipedia') return renderWikipediaApp();
+  if (id === 'management') {
+    const a = state.artist, m = state.industry.management;
+    const manager = MANAGER_TIERS.find(t => t.id === m.managerId);
+    const hireLocked = m.lastHiredMonth === getManagementMonthKey();
+    const autoOn = m.autoPitchEnabled !== false, autoLog = m.autoPitchedLog || [];
+    const pitchable = state.catalog.tracks.filter(t => !m.pitchedTrackIds.includes(t.id) && !(state.industry.radioCampaigns || []).some(c => c.remainingWeeks > 0 && c.targetId === t.id));
+    return `<div style="display:flex;align-items:center;gap:12px;"><button class="btn btn-ghost btn-sm" onclick="activeAppId=null;renderAll();">← Apps</button><h2>🤝 Management</h2></div>
+      ${manager ? `<div class="card" style="margin-bottom:16px;border-color:#8b5cf6;">
+        <div class="card-hd">
+          <div><span class="badge" style="background:#8b5cf6;color:#fff;">ACTIVE MANAGER</span><h3 style="margin-top:6px;">${manager.name}</h3><div class="muted" style="font-size:.78rem;">Auto-pitches eligible singles & album lead tracks to best-fit radio on hire, release, monthly renewal, and every Friday.</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="toggleManagerAutoPitch()">Auto-Pitch: ${autoOn?'ON':'OFF'}</button><button class="btn btn-sm" onclick="runManagerAutoPitch(false)">Auto-Pitch Now</button><button class="btn btn-danger btn-sm" onclick="endManagerContract()">End Contract</button></div>
+        </div>
+        <div class="grid-3" style="margin-bottom:12px;"><div class="list-row"><span>Retainer</span><strong class="mono">${fmtMoney(manager.monthlyFee)}/mo</strong></div><div class="list-row"><span>Radio Pitches</span><strong class="mono">${m.radioPitches}/${manager.radioPitches}</strong></div><div class="list-row"><span>Brand Deals</span><strong class="mono">${m.brandDeals}/${manager.brandDeals}</strong></div></div>
+        <div class="list-stack" style="margin-bottom:10px;">${autoLog.slice(0,5).map(l=>`<div class="list-row" style="padding:8px 12px;"><div><strong>📻 ${esc(l.trackTitle)}</strong> <span class="muted" style="font-size:.76rem;">· ${esc(l.tierName)} (${esc(l.formatName)})</span></div><span class="muted mono" style="font-size:.72rem;">${fmtDateStr(l.date).slice(5)}</span></div>`).join('') || '<div class="muted" style="font-size:.78rem;">No auto-pitches logged yet — drop a single/album or click "Auto-Pitch Now".</div>'}</div>
+        ${pitchable.length && m.radioPitches < manager.radioPitches ? `<div style="border-top:1px solid var(--border);padding-top:10px;"><label>Manual Override Pitch (Optional)</label><div class="list-stack">${pitchable.slice(0,3).map(t=>`<div class="list-row" style="padding:8px 12px;"><strong>${esc(t.title)}</strong><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><select id="managerRadioTier_${t.id}" style="width:auto;">${RADIO_TIERS.map(rt=>`<option value="${rt.id}">${rt.name} (${fmtMoney(rt.cost)})</option>`).join('')}</select><select id="managerRadioFormat_${t.id}" style="width:auto;">${RADIO_FORMATS.map(rf=>`<option value="${rf.id}" ${rf.id===getRecommendedRadioFormat(t.genre)?'selected':''}>${rf.name}</option>`).join('')}</select><button class="btn btn-sm" onclick="managerPitchRadio('${t.id}')">Pitch</button></div></div>`).join('')}</div></div>` : ''}
+      </div>` : ''}
+      <div class="card" style="margin-bottom:16px;"><div class="card-hd"><h3>Manager Tiers</h3></div><div class="grid-2">${MANAGER_TIERS.map(t=>`<div class="list-row" style="flex-direction:column;align-items:flex-start;"><strong>${t.name} · ${fmtMoney(t.monthlyFee)}/mo</strong><div class="muted" style="font-size:.76rem;">${t.radioPitches} auto radio pitches · ${t.brandDeals} brand deals/mo</div><button class="btn btn-sm" style="width:100%;" ${manager||hireLocked||a.cash<t.monthlyFee?'disabled':''} onclick="hireManager('${t.id}')">${manager?.id===t.id?'Current':'Hire'}</button></div>`).join('')}</div></div>
+      <div class="card"><div class="card-hd"><h3>Brand Deals</h3></div><div class="list-stack">${BRAND_DEALS.map(brand=>{const ok=a.popularity>=brand.minPop&&a.monthlyListeners>=brand.minListeners,active=m.activeBrandDeals.find(d=>d.brandId===brand.id);return `<div class="list-row"><div><strong>${esc(brand.name)}</strong><div class="muted" style="font-size:.74rem;">Req Pop ${brand.minPop} · ${fmtCompact(brand.minListeners)} listeners</div></div><button class="btn btn-sm" ${!manager||!ok||active||m.brandDeals>=(manager?.brandDeals||0)?'disabled':''} onclick="signBrandDeal('${brand.id}')">${active?'Active':`Sign (${fmtMoney(getBrandDealPayout(brand))}/mo)`}</button></div>`;}).join('')}</div></div>`;
+  }
+  return _origRenderSingleApp(id);
+};
+
+// 9. UPGRADED SPOTIFY / APPLE MUSIC / SONG-SEARCH GRABBER
+function fetchJsonp(url, ms = 6000) {
+  return new Promise((resolve, reject) => {
+    const cb = '__cl_jsonp_' + Date.now() + '_' + Math.random().toString(16).slice(2, 7);
+    const script = document.createElement('script');
+    let done = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      delete window[cb];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    };
+    const timer = setTimeout(() => {
+      if (done) return; done = true; cleanup(); reject(new Error('timeout'));
+    }, ms);
+    window[cb] = (data) => {
+      if (done) return; done = true; cleanup(); resolve(data);
+    };
+    script.onerror = () => {
+      if (done) return; done = true; cleanup(); reject(new Error('jsonp error'));
+    };
+    script.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.appendChild(script);
+  });
+}
+
+function normalizeOembedData(raw) {
+  if (!raw) return null;
+  const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (data && data.contents) return normalizeOembedData(data.contents);
+  const src = data && data.data ? data.data : data;
+  const title = src && (src.title || '').trim();
+  const coverUrl = (src && (src.thumbnail_url || (src.image && src.image.url) || '')) || '';
+  if (!title || src.error) return null;
+  const cleanTitle = title.replace(/\s*\|\s*Spotify$/i, '').replace(/\s*-\s*song and lyrics by\s+.+$/i, '').trim();
+  return { title: cleanTitle || title, coverUrl };
+}
+
+async function fetchItunesJsonp(raw) {
+  const s = String(raw || '').trim();
+  const amSong = s.match(/music\.apple\.com\/[^?#]*[?&]i=(\d+)/i);
+  const amId = s.match(/music\.apple\.com\/[^?#]*\/(\d{6,})/i);
+  let res;
+  if (amSong) res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amSong[1]}`);
+  else if (amId) res = await fetchJsonp(`https://itunes.apple.com/lookup?id=${amId[1]}`);
+  else res = await fetchJsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(s)}&media=music&limit=1`);
+  const hit = res && res.results && res.results[0];
+  if (!hit) throw new Error('No match found.');
+  const title = (hit.trackName || hit.collectionName || '').trim();
+  const art = (hit.artworkUrl100 || '').replace('100x100bb', '600x600bb');
+  const durationSecs = hit.trackTimeMillis ? Math.max(60, Math.min(599, Math.round(hit.trackTimeMillis / 1000))) : null;
+  if (!title) throw new Error('No title returned.');
+  return { title, coverUrl: art, durationSecs };
+}
+
+fetchSpotifyLink = async function(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) throw new Error('Paste a Spotify link, Apple Music link, or type "Song Name Artist".');
+
+  if (/music\.apple\.com/i.test(input) || (!/spotify\.com|spotify:|spotify\.link/i.test(input) && !/^https?:\/\//i.test(input))) {
+    return await fetchItunesJsonp(input);
+  }
+
+  const m = input.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album)\/([A-Za-z0-9]+)/i)
+         || input.match(/spotify:(track|album):([A-Za-z0-9]+)/i);
+  const targetUrl = m ? `https://open.spotify.com/${m[1].toLowerCase()}/${m[2]}` : input;
+  const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`;
+
+  const attempts = [
+    `https://api.allorigins.win/get?url=${encodeURIComponent(oembedUrl)}`,
+    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(oembedUrl)}`,
+    `https://corsproxy.io/?${encodeURIComponent(oembedUrl)}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(oembedUrl)}`,
+    `https://noembed.com/embed?url=${encodeURIComponent(targetUrl)}`,
+    `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}`
   ].map(async (url) => {
     const json = await fetchJsonWithTimeout(url, 6500);
     const parsed = normalizeOembedData(json);
