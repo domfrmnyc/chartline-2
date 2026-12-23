@@ -9,11 +9,13 @@ function setAutomation(key, value) {
 
 function runChartlineWeeklyAutomation() {
   const a = state.industry.automation || {};
+  const tracks = state.catalog?.tracks || [];
+  if (!Array.isArray(state.industry.feed)) state.industry.feed = [];
   if (a.labelAutopilot && state.industry.ownedLabel) {
     state.industry.ownedLabel.roster.forEach(artist => { artist.autoReleaseEnabled = true; });
   }
   if (a.promoAutopilot) {
-    const track = state.catalog.tracks.find(t => t.id === a.weeklyPromoTrackId && (t.type === 'Single' || t.isFocusSingle)) || state.catalog.tracks.find(t => t.type === 'Single' || t.isFocusSingle);
+    const track = tracks.find(t => t.id === a.weeklyPromoTrackId && (t.type === 'Single' || t.isFocusSingle)) || tracks.find(t => t.type === 'Single' || t.isFocusSingle);
     const budget = Math.max(0, Number(a.weeklyPromoBudget) || 0);
     if (track && budget > 0 && state.artist.cash >= budget) {
       state.artist.cash -= budget;
@@ -24,7 +26,7 @@ function runChartlineWeeklyAutomation() {
     }
   }
   if (a.fanbaseAutopost) {
-    const track = [...state.catalog.tracks].sort((x, y) => (y.weekStreams || 0) - (x.weekStreams || 0))[0];
+    const track = [...tracks].sort((x, y) => (y.weekStreams || 0) - (x.weekStreams || 0))[0];
     if (track && track.weekStreams > 0) {
       pushFeed('@FanCam', `${state.artist.name} updates`, `the way “${track.title}” is still pulling streams… the fans showed up again this week 💿`, Math.max(120, Math.round(state.artist.fans * 0.01)));
     }

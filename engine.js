@@ -434,7 +434,7 @@ function migrateState(s) {
   s.industry.automation ||= {};
   Object.assign(s.industry.automation, { autoSave: true, releasePlanner: true, labelAutopilot: true, autoRestockMerch: false, merchRestockThreshold: 500, merchRestockQty: 5000, merchRestockBudget: 25000, promoAutopilot: false, weeklyPromoTrackId: '', weeklyPromoBudget: 25000, fanbaseAutopost: true, ...(s.industry.automation || {}) });
   s.industry.merchStore ||= {};
-  s.industry.merchStore.lastWeekHot100Units ||= 0;
+  Object.assign(s.industry.merchStore, { drops: [], totalRevenue: 0, totalProfit: 0, totalUnitsSold: 0, lastWeekRevenue: 0, lastWeekUnits: 0, lastWeekChartUnits: 0, lastWeekHot100Units: 0, restockSpentThisWeek: 0, ...(s.industry.merchStore || {}) });
   s.meta.lastWrappedYear ||= s.meta.year;
   if (!s.industry.activeTour && s.industry.activeTour !== null) s.industry.activeTour = null;
   if (s.industry.activeTour) {
@@ -495,8 +495,8 @@ function migrateState(s) {
   m.activeBrandDeals ||= []; m.lastHiredMonth ||= null;
 
   s.industry.community ||= { discordMembers: 0, patreonMembers: 0, twitchStreams: 0 };
-  s.industry.merchStore ||= { drops: [], totalRevenue: 0, totalProfit: 0, totalUnitsSold: 0, lastWeekRevenue: 0, lastWeekUnits: 0, lastWeekChartUnits: 0 };
   s.industry.merchStore.drops ||= [];
+  for (const key of ['totalRevenue','totalProfit','totalUnitsSold','lastWeekRevenue','lastWeekUnits','lastWeekChartUnits','lastWeekHot100Units','restockSpentThisWeek']) s.industry.merchStore[key] ??= 0;
   s.industry.pastTours ||= [];
   s.industry.tiktokClips ||= [];
   s.industry.lastWeeklyRecap ||= null;

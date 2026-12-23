@@ -691,7 +691,6 @@ function stepOneDay() {
   }
 
   if (d.getDay() === 5) return closeTrackingWeek(d, tourWasActiveBeforePresale);
-  saveCurrentSlot();
   return null;
 }
 
@@ -724,8 +723,13 @@ function closeTrackingWeek(d, allowTourShows = true) {
   });
   state.catalog.albums.forEach(a => { a.prevWeekBB200 = a.lastWeekBB200; });
 
-  state.industry.merchStore.restockSpentThisWeek = 0;
-  runChartlineWeeklyAutomation();
+  const merchStore = state.industry.merchStore ||= {};
+  merchStore.restockSpentThisWeek = 0;
+  try {
+    runChartlineWeeklyAutomation();
+  } catch (err) {
+    addCareerLog('Weekly automation skipped', err?.message || 'An automation could not run this week.');
+  }
   const weekStreamsSum = state.catalog.tracks.reduce((s, t) => s + t.weekStreams, 0);
 
   const merchAlbumUnits = settleMerchSales();
