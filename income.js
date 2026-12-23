@@ -4,7 +4,7 @@ const INCOME_SOURCE_LABELS = [
   ['digitalSales', 'Digital track sales'], ['albumSales', 'Album sales'],
   ['merchandise', 'Merchandise profit'], ['touring', 'Touring'],
   ['label', 'Label income'], ['brandDeals', 'Brand deals'],
-  ['ownBrands', 'Owned brands'], ['community', 'Community memberships']
+  ['ownBrands', 'Owned brands'], ['community', 'Fan subscriptions']
 ];
 const INCOME_EXPENSE_LABELS = [
   ['management', 'Management fees'], ['certifications', 'Certification costs'], ['tourOverhead', 'Tour overhead']
@@ -75,6 +75,11 @@ function getIncomePeriodTotals(period) {
 function renderIncomeDashboard() {
   const totals = getIncomePeriodTotals(incomePeriod);
   const periodName = incomePeriod === 'week' ? 'This week so far' : incomePeriod === 'month' ? 'This month' : 'This year';
+  const patreonMembers = Number(state.industry.community?.patreonMembers) || 0;
+  const fanClub = state.industry.fanSim?.club;
+  const patreonMonthlyRunRate = patreonMembers * 5 * 4;
+  const fanClubMonthlyRunRate = fanClub ? (Number(fanClub.members) || 0) * (Number(fanClub.price) || 0) : 0;
+  const subscriptionsMonthlyRunRate = patreonMonthlyRunRate + fanClubMonthlyRunRate;
   const periodButtons = ['week', 'month', 'year'].map(p => `<button class="income-period-btn ${incomePeriod === p ? 'selected' : ''}" onclick="setIncomePeriod('${p}')">${p[0].toUpperCase() + p.slice(1)}</button>`).join('');
   const sourceRows = INCOME_SOURCE_LABELS.map(([key, label]) => `<div class="income-row"><span>${label}</span><strong class="mono">${fmtMoney(totals.totals[key])}</strong></div>`).join('');
   const expenseRows = INCOME_EXPENSE_LABELS.map(([key, label]) => `<div class="income-row"><span>${label}</span><strong class="mono expense">−${fmtMoney(totals.expenses[key])}</strong></div>`).join('');
@@ -86,6 +91,7 @@ function renderIncomeDashboard() {
       <article><span>Tracked costs</span><strong>${fmtMoney(totals.expenseTotal)}</strong><small>Management, certifications and touring</small></article>
       <article><span>Net career earnings</span><strong class="${totals.net < 0 ? 'expense' : ''}">${fmtMoney(totals.net)}</strong><small>Income minus tracked costs</small></article>
     </div>
+    <div class="income-run-rate"><strong>Fan subscriptions monthly run-rate: ${fmtMoney(subscriptionsMonthlyRunRate)}/mo</strong><span>Patreon: ${fmtMoney(patreonMonthlyRunRate)}/mo · Fanbase club: ${fmtMoney(fanClubMonthlyRunRate)}/mo. This estimates a full month using today’s paid members; the Fan subscriptions row shows payouts earned during the selected period.</span></div>
     <div class="income-columns"><section class="income-panel"><div class="income-panel-head"><h3>Income by source</h3><span>Gross</span></div>${sourceRows}</section>
       <section class="income-panel"><div class="income-panel-head"><h3>Tracked costs</h3><span>Expenses</span></div>${expenseRows}<p class="income-note">Only costs currently tracked by the game are shown here.</p></section></div>
     <p class="income-footnote">These are simulated game figures, not tax records. Monthly and yearly totals use completed weekly recaps whose closing date falls in the selected period, plus this week so far.</p>
