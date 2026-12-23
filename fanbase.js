@@ -137,7 +137,7 @@ function fanHostEvent(evId) {
 }
 
 // Weekly Fanbase Simulation via CLBus
-function fanTickWeekly(s) {
+function fanTickWeekly(s, recap) {
   ensureFanState(s);
   const fs = s.industry.fanSim;
 
@@ -158,6 +158,22 @@ function fanTickWeekly(s) {
     s.artist.cash += wkClub;
     fs.club.totalRev += wkClub;
     fs.totalClubRev += wkClub;
+    // The weekly recap is created just before CLBus runs this hook; add the
+    // fan-club payout to that same recap and its saved income-history entry.
+    if (recap && wkClub > 0) {
+      recap.salesRev = (Number(recap.salesRev) || 0) + wkClub;
+      recap.communityRev = (Number(recap.communityRev) || 0) + wkClub;
+      recap.totalEarned = (Number(recap.totalEarned) || 0) + wkClub;
+      recap.incomeBreakdown ||= {};
+      recap.incomeBreakdown.community = (Number(recap.incomeBreakdown.community) || 0) + wkClub;
+      const history = s.industry.incomeHistory || [];
+      const savedRecap = history[history.length - 1];
+      if (savedRecap && savedRecap.week === recap.week && savedRecap.date === recap.date) {
+        savedRecap.totalEarned = (Number(savedRecap.totalEarned) || 0) + wkClub;
+        savedRecap.incomeBreakdown ||= {};
+        savedRecap.incomeBreakdown.community = (Number(savedRecap.incomeBreakdown.community) || 0) + wkClub;
+      }
+    }
   }
 
   // Real Superfan Bonus (represents higher merch/vinyl/ticket conversion!)
