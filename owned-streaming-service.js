@@ -50,7 +50,7 @@
       history:[], news:[]
     };
     const s=state.industry.ownedStreamingService;
-    s.history ||= []; s.news ||= []; s.quality ??= 55; s.promoWeeks ??= 0;
+    s.history ||= []; s.news ||= []; s.quality ??= 55; s.promoWeeks ??= 0; s.streamRate ??= 0.60; s.artistCatalogShare ??= 0.10;
     return s;
   }
   function serviceNews(title, detail) {
@@ -94,21 +94,44 @@
   window.settleOwnedStreamingServiceWeek = function() {
     const s=state?.industry?.ownedStreamingService;
     if(!s?.launched)return;
+    s.streamRate ??= 0.60;
+    s.artistCatalogShare ??= 0.10;
     const demand=(state.artist.fans*.16+state.artist.monthlyListeners*.055)*(0.55+s.quality/180)*(s.promoWeeks>0?1.45:1);
     const previous=Number(s.subscribers)||0;
     s.subscribers=Math.max(0,Math.round(previous*.72+demand*.28));
     const streams=Math.round(s.subscribers*13.5);
+    const artistCatalogStreams=state.catalog.tracks.length?Math.round(streams*s.artistCatalogShare):0;
+    const trackWeights=state.catalog.tracks.map(t=>Math.max(1,(t.weekStreams||0)+(t.totalStreams||0)*0.0001));
+    const weightTotal=trackWeights.reduce((sum,n)=>sum+n,0)||1;
+    let allocated=0;
+    state.catalog.tracks.forEach((t,index)=>{
+      const trackStreams=Math.round(artistCatalogStreams*trackWeights[index]/weightTotal);
+      if(!trackStreams)return;
+      allocated+=trackStreams;
+      t.platforms ||= {};
+      t.platforms.ownedService=(t.platforms.ownedService||0)+trackStreams;
+      t.weekStreams=(t.weekStreams||0)+trackStreams;
+      t.totalStreams=(t.totalStreams||0)+trackStreams;
+      t.ytdStreams=(t.ytdStreams||0)+trackStreams;
+      t.lastClosedWeekStreams=(t.lastClosedWeekStreams||0)+trackStreams;
+      t.totalRev=(t.totalRev||0)+Math.round(trackStreams*s.streamRate);
+    });
+    const artistPayout=Math.round(allocated*s.streamRate);
     const gross=Math.round(s.subscribers*2.15);
-    const creatorAndLicensePayout=Math.round(gross*.58);
+    const externalLicensePayout=Math.round(gross*.40);
     const operations=Math.round(2500+s.subscribers*.08);
-    const profit=gross-creatorAndLicensePayout-operations;
-    s.lastWeekStreams=streams;s.lastWeekProfit=profit;
-    s.lifetimeStreams=(s.lifetimeStreams||0)+streams;s.lifetimeProfit=(s.lifetimeProfit||0)+profit;
-    s.history.push({date:state.meta.date,subscribers:s.subscribers,streams,profit});
+    const profit=gross-externalLicensePayout-operations-artistPayout;
+    s.lastWeekStreams=streams;s.lastWeekArtistStreams=allocated;s.lastWeekArtistPayout=artistPayout;s.lastWeekProfit=profit;
+    s.lifetimeStreams=(s.lifetimeStreams||0)+streams;s.lifetimeArtistStreams=(s.lifetimeArtistStreams||0)+allocated;
+    s.lifetimeArtistPayout=(s.lifetimeArtistPayout||0)+artistPayout;s.lifetimeProfit=(s.lifetimeProfit||0)+profit;
+    s.history.push({date:state.meta.date,subscribers:s.subscribers,streams,artistStreams:allocated,profit});
     if(s.history.length>52)s.history.splice(0,s.history.length-52);
     if(s.promoWeeks>0)s.promoWeeks--;
-    state.artist.cash+=profit;
-    if(typeof weekAcc!=='undefined'&&weekAcc)weekAcc.platformRev=(weekAcc.platformRev||0)+profit;
+    state.artist.cash+=profit+artistPayout;
+    if(typeof weekAcc!=='undefined'&&weekAcc) {
+      weekAcc.platformRev=(weekAcc.platformRev||0)+profit;
+      weekAcc.streamRev=(weekAcc.streamRev||0)+artistPayout;
+    }
   };
 
   const oldRenderSingleApp=renderSingleApp;
@@ -152,7 +175,7 @@
         </div>
         <div class="cl-dsp-lower">
           <section class="cl-dsp-card"><h3>Platform health</h3><div class="cl-dsp-muted">Service quality <strong style="float:right;color:#fff">${s.quality}/100</strong></div><div class="cl-dsp-meter"><i style="width:${s.quality}%"></i></div><div class="cl-dsp-muted">Subscriber retention <strong style="float:right;color:#fff">${Math.min(98,Math.round(66+s.quality*.25))}%</strong></div><div class="cl-dsp-meter"><i style="width:${Math.min(98,Math.round(66+s.quality*.25))}%"></i></div><div class="cl-dsp-muted">Catalog tracks <strong style="float:right;color:#fff">${fmtInt(state.catalog.tracks.length)}</strong></div></section>
-          <section class="cl-dsp-card"><h3>Money</h3><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Lifetime profit</span><strong>${money(s.lifetimeProfit)}</strong></div><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Lifetime streams</span><strong>${compact(s.lifetimeStreams)}</strong></div><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Cash balance</span><strong>${money(state.artist.cash)}</strong></div><div class="cl-dsp-muted" style="margin-top:9px">Estimated weekly server costs are included in profit.</div></section>
+          <section class="cl-dsp-card"><h3>Money</h3><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Lifetime profit</span><strong>${money(s.lifetimeProfit)}</strong></div><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Lifetime streams</span><strong>${compact(s.lifetimeStreams)}</strong></div><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Your catalog streams</span><strong>${compact(s.lifetimeArtistStreams||0)}</strong></div><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Artist royalties at $0.60/stream</span><strong>${money(s.lastWeekArtistPayout||0)}</strong></div><div class="cl-dsp-row"><span class="cl-dsp-muted" style="flex:1">Cash balance</span><strong>${money(state.artist.cash)}</strong></div><div class="cl-dsp-muted" style="margin-top:9px">Creator royalties, external licensing, and weekly server costs are reflected in company profit.</div></section>
           <section class="cl-dsp-card"><h3>Company news</h3>${news}</section>
         </div>
         <div class="cl-dsp-lower cl-dsp-actions" style="grid-template-columns:1fr;padding-top:0">
