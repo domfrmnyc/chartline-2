@@ -433,7 +433,7 @@ renderAppsGrid = function() {
     if (appId === 'spotify_artists' && state.catalog.preSaves.some(p => !p.editorialPitched)) return `<span class="cl-app-badge" style="background:#1ed760;color:#000;">PITCH</span>`;
     if (appId === 'wealth' && state.artist.cash >= 250000) return `<span class="cl-app-badge" style="background:#10b981;color:#041b11;">$$</span>`;
     if (appId === 'riaa') {
-      const ready = state.catalog.tracks.some(t => RIAA_TIERS.some(r => !(t.certs||[]).includes(r.name) && getTrackRiaaUnits(t) >= r.units));
+      const ready = state.catalog.tracks.some(t => RIAA_TIERS.some(r => !(t.certs||[]).includes(r.name) && getTrackRiaaUnits(t) >= r.units)) || state.catalog.albums.some(alb => RIAA_TIERS.some(r => !(alb.certs||[]).includes(r.name) && getRiaaAlbumUnits(alb) >= r.units)) || state.catalog.tracks.some(t => (Number(t.platforms?.spotify)||0) >= 1000000000 && !t.billionsClubCertified);
       if (ready) return `<span class="cl-app-badge">NEW</span>`;
     }
     return '';
