@@ -338,14 +338,12 @@ function pushFeed(handle, name, text, likes) {
 // TIME, RECAPS, WRAPPED & DAILY/WEEKLY SIMULATION
 // ============================================================
 function quickAdvance() {
-  if (state.meta.quickStep === 'month') advanceDays(28, false, 'month');
-  else if (state.meta.quickStep === 'year') advanceDays(364, false, 'year');
-  else {
-    const cur = new Date(state.meta.date);
-    const day = cur.getDay();
-    const diff = day === 5 ? 7 : ((5 - day + 7) % 7) || 7;
-    advanceDays(diff, false, 'week');
-  }
+  if (!state?.meta?.date) return;
+  const cur = new Date(state.meta.date);
+  if (!Number.isFinite(cur.getTime())) return showToast('The saved career date is invalid.');
+  const day = cur.getDay();
+  const diff = day === 5 ? 7 : ((5 - day + 7) % 7) || 7;
+  advanceDays(diff, false, 'week');
 }
 
 function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, startListeners, startPop) {
