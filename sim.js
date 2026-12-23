@@ -384,14 +384,14 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
     certificationCosts: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')),
     digitalSalesRev: Math.round(sum('digitalSalesRev')), albumSalesRev: Math.round(sum('albumSalesRev')),
     merchRev: Math.round(sum('merchRev')), communityRev: Math.round(sum('communityRev')),
-    investmentRev: Math.round(sum('investmentRev')), assetUpkeep: Math.round(sum('assetUpkeep')),
+    investmentRev: Math.round(sum('investmentRev')), platformRev: Math.round(sum('platformRev')), assetUpkeep: Math.round(sum('assetUpkeep')),
     incomeBreakdown: {
       streaming: Math.round(sum('streamRev')), videos: Math.round(sum('ytRev')),
       digitalSales: Math.round(sum('digitalSalesRev')), albumSales: Math.round(sum('albumSalesRev')),
       merchandise: Math.round(sum('merchRev')), touring: Math.round(sum('tourRev')),
       label: Math.round(sum('labelNet')), brandDeals: Math.round(sum('brandRev')),
       ownBrands: Math.round(sum('ownBrandRev')), community: Math.round(sum('communityRev')),
-      investments: Math.round(sum('investmentRev')),
+      investments: Math.round(sum('investmentRev')), platform: Math.round(sum('platformRev')),
       expenses: { management: Math.round(sum('managerCosts')), certifications: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')), assetUpkeep: Math.round(sum('assetUpkeep')) }
     },
     totalEarned: Math.round(sum('totalEarned')),
@@ -782,6 +782,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
   const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
   state.artist.popularity = clamp(state.artist.popularity + popDelta, 1, 100);
   state.artist.hype = clamp(Math.round(state.artist.hype * 0.9 + 3), 10, 100);
+  if (typeof settleOwnedStreamingServiceWeek === 'function') settleOwnedStreamingServiceWeek();
   const patreonPayout = state.industry.community.patreonMembers * 5;
   state.artist.cash += patreonPayout;
   weekAcc.salesRev += patreonPayout;
@@ -831,10 +832,10 @@ function closeTrackingWeek(d, allowTourShows = true) {
     ownBrandRev: Math.round(weekAcc.ownBrandRev),
     digitalSalesRev: Math.round(weekAcc.digitalSalesRev), albumSalesRev: Math.round(weekAcc.albumSalesRev),
     merchRev: Math.round(weekAcc.merchRev), communityRev: Math.round(weekAcc.communityRev),
-    investmentRev: Math.round(weekAcc.investmentRev), assetUpkeep: Math.round(weekAcc.assetUpkeep),
+    investmentRev: Math.round(weekAcc.investmentRev), platformRev: Math.round(weekAcc.platformRev || 0), assetUpkeep: Math.round(weekAcc.assetUpkeep),
     managerCosts: Math.round(weekAcc.managerCosts), certificationCosts: Math.round(weekAcc.certificationCosts),
     tourOverhead: Math.round(weekAcc.tourOverhead),
-    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev + weekAcc.ownBrandRev + weekAcc.investmentRev - weekAcc.managerCosts - weekAcc.certificationCosts - weekAcc.tourOverhead - weekAcc.assetUpkeep),
+    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev + weekAcc.ownBrandRev + weekAcc.investmentRev + (weekAcc.platformRev || 0) - weekAcc.managerCosts - weekAcc.certificationCosts - weekAcc.tourOverhead - weekAcc.assetUpkeep),
     fansGained: Math.max(0, state.artist.fans - weekAcc.fansStart),
     listenersDelta: state.artist.monthlyListeners - weekAcc.listenersStart,
     popDelta: state.artist.popularity - weekAcc.popStart,
@@ -847,7 +848,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
     albumSales: recap.albumSalesRev, merchandise: recap.merchRev,
     touring: recap.tourRev, label: recap.labelNet, brandDeals: recap.brandRev,
     ownBrands: recap.ownBrandRev, community: recap.communityRev,
-    investments: recap.investmentRev,
+    investments: recap.investmentRev, platform: recap.platformRev,
     expenses: { management: recap.managerCosts, certifications: recap.certificationCosts, tourOverhead: recap.tourOverhead, assetUpkeep: recap.assetUpkeep }
   };
   const incomeHistory = state.industry.incomeHistory ||= [];
