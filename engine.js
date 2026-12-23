@@ -351,6 +351,7 @@ function resetWeekAcc() {
   weekAcc = {
     streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0,
     ownBrandRev: 0, digitalSalesRev: 0, albumSalesRev: 0, merchRev: 0, communityRev: 0,
+    investmentRev: 0, assetUpkeep: 0,
     managerCosts: 0, certificationCosts: 0, tourOverhead: 0,
     ticketsSold: 0, showsPlayed: 0, newCerts: [], fansStart: state ? state.artist.fans : 0,
     listenersStart: state ? state.artist.monthlyListeners : 0, popStart: state ? state.artist.popularity : 0
