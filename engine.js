@@ -345,6 +345,7 @@ let studioState = {
 };
 
 let weekAcc = null;
+let localSaveWarningShown = false;
 
 function resetWeekAcc() {
   weekAcc = {
@@ -561,7 +562,16 @@ function saveCurrentSlot(force = false) {
   if (!force && state.industry.automation?.autoSave === false) return;
   const slots = loadAllSlots();
   slots[currentSlot] = { ...state, _weekAcc: weekAcc };
-  writeCareerSlots(slots);
+  try {
+    writeCareerSlots(slots);
+    localSaveWarningShown = false;
+  } catch (err) {
+    console.error('Chartline could not save this career locally:', err);
+    if (!localSaveWarningShown) {
+      localSaveWarningShown = true;
+      showToast('The date advanced, but this change could not be saved on this device. Browser storage may be full; export a backup before closing.');
+    }
+  }
 }
 
 // Keep all changes to the career library on the same save path.
