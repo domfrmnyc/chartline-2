@@ -218,6 +218,20 @@
     .plaque-disc.diamond { background:conic-gradient(#38bdf8,#e0f2fe,#0284c7,#bae6fd,#38bdf8); }
     .plaque-disc.locked { background:#27272a; opacity:0.45; }
     .plaque-plate { background:linear-gradient(90deg,#2b2416,#3d311d,#2b2416); border:1px solid rgba(230,184,92,0.4); border-radius:6px; padding:8px 10px; font-size:0.74rem; color:#f3d284; text-align:center; }
+    .riaa-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:12px 0 16px; }
+    .riaa-tab { border:1px solid var(--border); background:var(--surface-2); color:var(--text); border-radius:999px; padding:8px 13px; font-weight:750; cursor:pointer; }
+    .riaa-tab.active { background:#d9a51b; color:#17120a; border-color:#f4d46c; }
+    .riaa-bulkbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+    .riaa-award-frame { position:relative; min-height:214px; padding:18px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:12px; overflow:hidden; text-align:center; color:#f6f3ec; background:linear-gradient(145deg,#26231e,#090a0c 58%,#22201b); border:5px solid #b8a77b; border-radius:5px; box-shadow:inset 0 0 0 2px #38342c,inset 0 0 22px #000,0 12px 24px #0008; }
+    .riaa-award-frame::before { content:''; position:absolute; inset:7px; border:1px solid #c9bb94; pointer-events:none; }
+    .riaa-award-record { width:76px; height:76px; flex:none; border-radius:50%; background:repeating-radial-gradient(circle at center,#171717 0 3px,#282828 4px 6px,#151515 7px 9px); border:3px solid #c5a748; box-shadow:0 4px 16px #000; position:relative; }
+    .riaa-award-record::after { content:''; position:absolute; width:20px; height:20px; border-radius:50%; left:50%; top:50%; transform:translate(-50%,-50%); background:linear-gradient(135deg,#f5dc76,#8d6918); border:2px solid #f4edcf; }
+    .riaa-award-nameplate { width:100%; padding:9px 8px; color:#2d2515; background:linear-gradient(90deg,#9b7c32,#f4df91,#aa8839); border:1px solid #faedba; font-family:Georgia,serif; font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; box-shadow:0 2px 5px #0009; }
+    .riaa-award-frame.spotify { border-color:#1ed760; background:linear-gradient(145deg,#0b2114,#050806 60%,#112417); }
+    .riaa-award-frame.spotify::before { border-color:#55e887; }
+    .riaa-award-frame.spotify .riaa-award-record { border-color:#1ed760; }
+    .riaa-award-frame.spotify .riaa-award-record::after { background:linear-gradient(135deg,#1ed760,#087b36); }
+    .riaa-award-frame.spotify .riaa-award-nameplate { background:linear-gradient(90deg,#0d7d3b,#8df2b2,#128342); color:#04180b; border-color:#b4ffd0; }
   `;
   document.head.appendChild(s);
 })();
@@ -240,7 +254,8 @@ function ensureSocialUI() {
     xTab: 'posts',
     xLikes: {},
     ytTab: 'home',
-    appsQuery: ''
+    appsQuery: '',
+    riaaTab: 'singles'
   };
   const ui = state.industry.socialUI;
   ui.dcMessages ||= {};
@@ -445,6 +460,69 @@ renderAppsGrid = function() {
 // ============================================================
 // WRAP renderSingleApp WITH REALISTIC APP UIs
 // ============================================================
+// RIAA and Spotify recognition helpers.
+function getRiaaAlbumUnits(album) {
+  const reported = Number(album.totalUnits) || 0;
+  const streamUnits = Math.floor((Number(album.totalStreams) || 0) / 1200);
+  return Math.max(reported, streamUnits + (Number(album.totalPhysicalSales) || 0));
+}
+
+function certifyAlbum(albumId, tierId) {
+  const album = state.catalog.albums.find(item => item.id === albumId);
+  const tier = RIAA_TIERS.find(item => item.id === tierId);
+  if (!album || !tier) return;
+  album.certs ||= [];
+  if (album.certs.includes(tier.name)) return showToast(`Already certified ${tier.name}.`);
+  if (getRiaaAlbumUnits(album) < tier.units) return showToast(`Needs ${fmtCompact(tier.units)} album units.`);
+  const cost = getRiaaCertificationCost(tier);
+  if (state.artist.cash < cost) return showToast(`Need ${fmtMoney(cost)}.`);
+  state.artist.cash -= cost;
+  album.certs.push(tier.name);
+  addCareerLog(`RIAA ${tier.name} Plaque`, `"${album.title}" certified for ${fmtMoney(cost)}.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`${tier.icon} ${tier.name} plaque earned for "${album.title}"!`);
+}
+
+function certifyAllRiaa(kind) {
+  const items = kind === 'albums' ? state.catalog.albums : state.catalog.tracks;
+  const getUnits = kind === 'albums' ? getRiaaAlbumUnits : getTrackRiaaUnits;
+  const pending = [];
+  items.forEach(item => {
+    item.certs ||= [];
+    const units = getUnits(item);
+    RIAA_TIERS.forEach(tier => {
+      if (units >= tier.units && !item.certs.includes(tier.name)) pending.push({ item, tier, cost: getRiaaCertificationCost(tier) });
+    });
+  });
+  if (!pending.length) return showToast(`No new eligible ${kind === 'albums' ? 'album' : 'single'} certifications.`);
+  const total = pending.reduce((sum, entry) => sum + entry.cost, 0);
+  if (state.artist.cash < total) return showToast(`Need ${fmtMoney(total)} to certify all ${pending.length} eligible plaques.`);
+  state.artist.cash -= total;
+  pending.forEach(({ item, tier }) => item.certs.push(tier.name));
+  addCareerLog('RIAA Certifications', `Certified ${pending.length} new ${kind === 'albums' ? 'album' : 'single'} plaque(s) for ${fmtMoney(total)}.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`Certified ${pending.length} new ${kind === 'albums' ? 'album' : 'single'} plaque(s)!`);
+}
+
+function claimSpotifyBillionsClub(trackId) {
+  const track = state.catalog.tracks.find(item => item.id === trackId);
+  if (!track || (Number(track.platforms?.spotify) || 0) < 1000000000) return;
+  if (track.billionsClubCertified) return showToast('This track already has its Billions Club plaque.');
+  track.billionsClubCertified = true;
+  addCareerLog('Spotify Billions Club', `"${track.title}" entered the Billions Club with 1B Spotify streams.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`"${track.title}" received its Spotify Billions Club plaque!`);
+}
+
+function claimAllSpotifyBillionsClub() {
+  const eligible = state.catalog.tracks.filter(track => (Number(track.platforms?.spotify) || 0) >= 1000000000 && !track.billionsClubCertified);
+  if (!eligible.length) return showToast('No new tracks are eligible for the Spotify Billions Club.');
+  eligible.forEach(track => { track.billionsClubCertified = true; });
+  addCareerLog('Spotify Billions Club', `${eligible.length} track(s) received Billions Club plaques.`);
+  saveCurrentSlot(); renderAll();
+  showToast(`${eligible.length} track(s) added to the Spotify Billions Club!`);
+}
+
 const _auOrigRenderSingleApp = renderSingleApp;
 renderSingleApp = function(id) {
   const a = state.artist;
@@ -1170,49 +1248,71 @@ renderSingleApp = function(id) {
 
   // ---------- 12. RIAA PLAQUE WALL ----------
   if (id === 'riaa') {
-    return `${auBackBar('RIAA Plaque Wall')}
-      <div class="card" style="background:linear-gradient(125deg,#1c1917,#2d2210);border-color:rgba(217,165,27,0.4);">
-        <div class="card-hd" style="margin-bottom:0;">
-          <div>
-            <div class="badge" style="background:#d9a51b;color:#17120a;margin-bottom:6px;">RIAA CERTIFIED</div>
-            <h2>Official Plaque Wall & Certifications</h2>
-            <div class="muted" style="font-size:0.82rem;">Gold (500K) · Platinum (1M) · Diamond (10M) — Label deals discount certification fees!</div>
-          </div>
-          <div class="kpi" style="min-width:160px;"><div class="lbl">Plaques Earned</div><div class="val mono" style="color:#f5d07a;">${state.catalog.tracks.reduce((s, t) => s + (t.certs?.length || 0), 0)}</div></div>
-        </div>
-      </div>
-      ${topTracks.length ? `<div class="plaque-grid">
-        ${topTracks.map(t => {
-          const u = getTrackRiaaUnits(t);
-          const certs = t.certs || [];
+    const tab = ui.riaaTab || 'singles';
+    const singles = [...state.catalog.tracks].sort((x, y) => (getTrackRiaaUnits(y) || 0) - (getTrackRiaaUnits(x) || 0));
+    const albums = [...state.catalog.albums].sort((x, y) => getRiaaAlbumUnits(y) - getRiaaAlbumUnits(x));
+    const clubTracks = singles.filter(t => (Number(t.platforms?.spotify) || 0) >= 1000000000 || t.billionsClubCertified)
+      .sort((x, y) => (Number(y.platforms?.spotify) || 0) - (Number(x.platforms?.spotify) || 0));
+    const totalRiaaPlaques = [...singles, ...albums].reduce((sum, item) => sum + (item.certs?.length || 0), 0);
+    const eligibleSingles = singles.reduce((sum, t) => sum + RIAA_TIERS.filter(tier => getTrackRiaaUnits(t) >= tier.units && !(t.certs || []).includes(tier.name)).length, 0);
+    const eligibleAlbums = albums.reduce((sum, alb) => sum + RIAA_TIERS.filter(tier => getRiaaAlbumUnits(alb) >= tier.units && !(alb.certs || []).includes(tier.name)).length, 0);
+    const tabs = [['singles', 'Singles'], ['albums', 'Albums'], ['billions', 'Spotify Billions Club']];
+    let content = '';
+
+    if (tab === 'singles') {
+      content = singles.length ? `
+        <div class="riaa-bulkbar"><div class="muted">${eligibleSingles} new plaque(s) are eligible from your singles.</div><button class="btn" ${eligibleSingles ? '' : 'disabled'} onclick="certifyAllRiaa('singles')">Certify all eligible singles</button></div>
+        <div class="plaque-grid">${singles.map(t => {
+          const units = getTrackRiaaUnits(t), certs = t.certs || [];
           const highest = certs.includes('Diamond') ? 'diamond' : certs.includes('Platinum') ? 'platinum' : certs.includes('Gold') ? 'gold' : 'locked';
-          const nextTier = RIAA_TIERS.find(r => !certs.includes(r.name));
-          const pct = nextTier ? Math.min(100, Math.round((u / nextTier.units) * 100)) : 100;
-          return `<div class="plaque-frame">
-            <div style="display:flex;align-items:center;gap:14px;">
-              <div class="plaque-disc ${highest}"></div>
-              <div style="min-width:0;flex:1;">
-                <div style="font-weight:800;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.title)}</div>
-                <div class="mono muted" style="font-size:0.74rem;">${fmtCompact(u)} cert. units</div>
-                <div style="margin-top:4px;">${certs.map(c => `<span class="badge badge-accent" style="margin-right:4px;">${esc(c)}</span>`).join('') || `<span class="muted" style="font-size:0.7rem;">Uncertified</span>`}</div>
-              </div>
-            </div>
-            <div class="plaque-plate">
-              PRESENTED TO <strong>${esc(a.name.toUpperCase())}</strong><br/>
-              <span style="font-size:0.66rem;opacity:0.85;">${nextTier ? `${pct}% toward ${nextTier.name} (${fmtCompact(nextTier.units)})` : 'ALL CERTIFICATIONS EARNED'}</span>
-              <div class="bar-bg" style="height:4px;margin-top:5px;"><div class="bar-fill" style="width:${pct}%;background:#e6b85c;"></div></div>
-            </div>
-            <div class="grid-3" style="gap:6px;">
-              ${RIAA_TIERS.map(tier => {
-                const done = certs.includes(tier.name);
-                const ok = u >= tier.units;
-                const cost = getRiaaCertificationCost(tier);
-                return `<button class="btn btn-sm ${done ? 'btn-ghost' : ''}" style="font-size:0.7rem;padding:6px 4px;" ${done || !ok || a.cash < cost ? 'disabled' : ''} onclick="certifyTrack('${t.id}','${tier.id}')">${done ? `✓ ${tier.name}` : `${tier.icon} ${tier.name}`}</button>`;
-              }).join('')}
-            </div>
+          const next = RIAA_TIERS.find(tier => !certs.includes(tier.name));
+          const pct = next ? Math.min(100, Math.round(units / next.units * 100)) : 100;
+          return `<div class="riaa-award-frame">
+            <div class="riaa-award-record"></div>
+            <div><strong>${esc(t.title)}</strong><div class="mono muted" style="font-size:.74rem;margin-top:3px;">${fmtCompact(units)} certified units · ${certs.join(' · ') || 'Not certified yet'}</div></div>
+            <div class="riaa-award-nameplate">RIAA ${highest === 'locked' ? 'Certification Track' : highest} Award · Presented to ${esc(a.name)}</div>
+            <div style="width:100%;font-size:.68rem;" class="muted">${next ? `${pct}% toward ${next.name} (${fmtCompact(next.units)} units)` : 'All RIAA tiers earned'}</div>
+            <div class="grid-3" style="width:100%;gap:6px;">${RIAA_TIERS.map(tier => {const done=certs.includes(tier.name),ok=units>=tier.units,cost=getRiaaCertificationCost(tier);return `<button class="btn btn-sm ${done?'btn-ghost':''}" ${done||!ok||a.cash<cost?'disabled':''} onclick="certifyTrack('${t.id}','${tier.id}')">${done?'✓ ':''}${tier.name}</button>`;}).join('')}</div>
           </div>`;
-        }).join('')}
-      </div>` : `<div class="card"><p class="muted">Release music to start filling your RIAA plaque wall!</p></div>`}`;
+        }).join('')}</div>` : '<div class="card"><p class="muted">Release singles to start earning RIAA certifications.</p></div>';
+    } else if (tab === 'albums') {
+      content = albums.length ? `
+        <div class="riaa-bulkbar"><div class="muted">${eligibleAlbums} new plaque(s) are eligible from your albums.</div><button class="btn" ${eligibleAlbums ? '' : 'disabled'} onclick="certifyAllRiaa('albums')">Certify all eligible albums</button></div>
+        <div class="plaque-grid">${albums.map(album => {
+          const units=getRiaaAlbumUnits(album),certs=album.certs||[];
+          const highest=certs.includes('Diamond')?'diamond':certs.includes('Platinum')?'platinum':certs.includes('Gold')?'gold':'locked';
+          const next=RIAA_TIERS.find(tier=>!certs.includes(tier.name));
+          const pct=next?Math.min(100,Math.round(units/next.units*100)):100;
+          return `<div class="riaa-award-frame">
+            <div class="riaa-award-record"></div>
+            <div><strong>${esc(album.title)}</strong><div class="mono muted" style="font-size:.74rem;margin-top:3px;">${fmtCompact(units)} album units · ${certs.join(' · ')||'Not certified yet'}</div></div>
+            <div class="riaa-award-nameplate">RIAA ${highest === 'locked' ? 'Certification Track' : highest} Album Award · Presented to ${esc(a.name)}</div>
+            <div style="width:100%;font-size:.68rem;" class="muted">${next?`${pct}% toward ${next.name} (${fmtCompact(next.units)} units)`:'All RIAA tiers earned'}</div>
+            <div class="grid-3" style="width:100%;gap:6px;">${RIAA_TIERS.map(tier=>{const done=certs.includes(tier.name),ok=units>=tier.units,cost=getRiaaCertificationCost(tier);return `<button class="btn btn-sm ${done?'btn-ghost':''}" ${done||!ok||a.cash<cost?'disabled':''} onclick="certifyAlbum('${album.id}','${tier.id}')">${done?'✓ ':''}${tier.name}</button>`;}).join('')}</div>
+          </div>`;
+        }).join('')}</div>` : '<div class="card"><p class="muted">Release an EP or album to start earning album certifications.</p></div>';
+    } else {
+      const eligibleClub = clubTracks.filter(t => !t.billionsClubCertified).length;
+      content = clubTracks.length ? `
+        <div class="riaa-bulkbar"><div class="muted">Tracks with at least 1 billion streams on Spotify: ${clubTracks.length}. ${eligibleClub} new plaque(s) ready to claim.</div><button class="btn" ${eligibleClub ? '' : 'disabled'} onclick="claimAllSpotifyBillionsClub()">Add all eligible to Billions Club</button></div>
+        <div class="plaque-grid">${clubTracks.map(t => `<div class="riaa-award-frame spotify">
+          <div class="riaa-award-record"></div>
+          <div><div class="badge" style="background:#1ed760;color:#04180b;margin-bottom:7px;">SPOTIFY BILLIONS CLUB</div><strong>${esc(t.title)}</strong></div>
+          <div class="riaa-award-nameplate">${fmtCompact(Number(t.platforms?.spotify)||0)} Spotify streams · ${esc(a.name)}</div>
+          <div class="muted" style="font-size:.74rem;">${t.billionsClubCertified?'Official Billions Club plaque earned':'1B milestone reached'}</div>
+          <button class="btn btn-sm" ${t.billionsClubCertified?'disabled':''} onclick="claimSpotifyBillionsClub('${t.id}')">${t.billionsClubCertified?'✓ Plaque earned':'Claim Billions Club plaque'}</button>
+        </div>`).join('')}</div>` : '<div class="card"><p class="muted">A track appears here after it reaches 1 billion Spotify streams.</p></div>';
+    }
+
+    return `${auBackBar('RIAA Plaque Wall')}
+      <div class="card" style="background:linear-gradient(125deg,#1c1917,#2d2210);border-color:rgba(217,165,27,.4);">
+        <div class="card-hd" style="margin-bottom:0;">
+          <div><div class="badge" style="background:#d9a51b;color:#17120a;margin-bottom:6px;">RIAA CERTIFIED</div><h2>Official Plaques & Certifications</h2><div class="muted" style="font-size:.82rem;">Singles and albums earn Gold, Platinum, and Diamond awards. Spotify Billions Club recognizes tracks passing 1 billion Spotify streams.</div></div>
+          <div class="kpi" style="min-width:150px;"><div class="lbl">RIAA Plaques Earned</div><div class="val mono" style="color:#f5d07a;">${totalRiaaPlaques}</div></div>
+        </div>
+        <div class="riaa-tabs">${tabs.map(([key,label])=>`<button class="riaa-tab ${tab===key?'active':''}" onclick="ensureSocialUI().riaaTab='${key}';renderAll();">${label}${key==='billions'? ` · ${clubTracks.filter(t=>t.billionsClubCertified).length}` : ''}</button>`).join('')}</div>
+      </div>
+      ${content}`;
   }
 
   // ---------- 13. AWARDS / EGOT TRACKER ----------
