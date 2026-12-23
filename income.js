@@ -5,7 +5,7 @@ const INCOME_SOURCE_LABELS = [
   ['merchandise', 'Merchandise profit'], ['touring', 'Touring'],
   ['label', 'Label income'], ['brandDeals', 'Brand deals'],
   ['ownBrands', 'Owned brands'], ['community', 'Fan subscriptions'],
-  ['investments', 'Dividends & investment royalties']
+  ['investments', 'Dividends & investment royalties'], ['platform', 'Streaming platform profit']
 ];
 const INCOME_EXPENSE_LABELS = [
   ['management', 'Management fees'], ['certifications', 'Certification costs'], ['tourOverhead', 'Tour overhead'], ['assetUpkeep', 'Investment asset upkeep']
@@ -17,7 +17,7 @@ function incomeRowsForRecap(recap) {
     digitalSales: recap.digitalSalesRev || Math.max(0, (recap.salesRev || 0) - (recap.albumSalesRev || 0) - (recap.merchRev || 0) - (recap.communityRev || 0)),
     albumSales: recap.albumSalesRev || 0, merchandise: recap.merchRev || 0,
     touring: recap.tourRev || 0, label: recap.labelNet || 0, brandDeals: recap.brandRev || 0,
-    ownBrands: recap.ownBrandRev || 0, community: recap.communityRev || 0, investments: recap.investmentRev || 0
+    ownBrands: recap.ownBrandRev || 0, community: recap.communityRev || 0, investments: recap.investmentRev || 0, platform: recap.platformRev || 0
   };
   return INCOME_SOURCE_LABELS.map(([key, label]) => [label, Math.round(Number(b[key]) || 0)]).filter(([, value]) => value !== 0);
 }
@@ -42,6 +42,7 @@ function currentWeekIncomeBreakdown() {
     label: w.labelNet || 0, brandDeals: w.brandRev || 0, ownBrands: w.ownBrandRev || 0,
     community: w.communityRev || 0,
     investments: w.investmentRev || 0,
+    platform: w.platformRev || 0,
     expenses: { management: w.managerCosts || 0, certifications: w.certificationCosts || 0, tourOverhead: w.tourOverhead || 0, assetUpkeep: w.assetUpkeep || 0 }
   };
 }
