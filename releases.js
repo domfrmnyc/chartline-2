@@ -472,12 +472,18 @@ function setRelFormat(fmtId) {
 }
 
 function toggleRelTrackId(id) {
+  const picker = document.getElementById('relTrackPicker');
+  const scrollTop = picker ? picker.scrollTop : 0;
   if (relUI.format === 'single') relUI.selectedIds = [id];
   else {
     const idx = relUI.selectedIds.indexOf(id);
     if (idx >= 0) relUI.selectedIds.splice(idx, 1); else relUI.selectedIds.push(id);
   }
   renderReleaseStudioModal();
+  requestAnimationFrame(() => {
+    const updatedPicker = document.getElementById('relTrackPicker');
+    if (updatedPicker) updatedPicker.scrollTop = scrollTop;
+  });
 }
 
 function toggleRemixArtistId(id) {
@@ -538,7 +544,7 @@ function renderReleaseStudioModal() {
       ${fmt === 'soundtrack' ? `<div class="list-row" style="margin-bottom:10px;border-color:rgba(230,184,92,.35);"><span>🎞️ Includes Film Sync Payout (+${fmtMoney(75000+state.artist.popularity*2500)}) & unlocks <strong>Oscar / Emmy</strong> submissions!</span></div>` : ''}
       <div class="rel-subgrid" style="margin-bottom:10px;"><div><label>Release Mode</label><select onchange="relUI.mode=this.value;renderReleaseStudioModal();"><option value="now" ${relUI.mode==='now'?'selected':''}>Drop Immediately</option><option value="presave" ${relUI.mode==='presave'?'selected':''}>Schedule Pre-Save</option></select></div>${relUI.mode==='presave'?`<div><label>Scheduled Date</label><input type="date" min="${minDateStr}" value="${esc(relUI.relDate)}" onchange="relUI.relDate=this.value" /></div>`:`<div><label>Selected Tracks</label><div class="list-row" style="padding:9px 12px;"><strong class="mono">${relUI.selectedIds.length}</strong> <span class="muted">(Need ${minReq}${maxReq<20?'–'+maxReq:'+'})</span></div></div>`}</div>
       <label>Select Tracks from Vault (First picked = Lead Single)</label>
-      <div class="list-stack" style="max-height:170px;overflow-y:auto;">${state.catalog.unreleased.map(u=>`<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(u.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${u.id}')"><div><strong>${esc(u.title)}</strong>${u.featuredArtist?` <span class="badge badge-blue">feat. ${esc(u.featuredArtist)}</span>`:''} <span class="muted">(${esc(u.genre)})</span></div><span class="badge badge-green">Q: ${u.quality}</span></div>`).join('')}</div>
+      <div id="relTrackPicker" class="list-stack" style="max-height:170px;overflow-y:auto;">${state.catalog.unreleased.map(u=>`<div class="list-row" aria-pressed="${relUI.selectedIds.includes(u.id)}" style="cursor:pointer;${relUI.selectedIds.includes(u.id)?'border-color:#22c55e;background:rgba(34,197,94,.14);box-shadow:inset 3px 0 #22c55e;':''}" onclick="toggleRelTrackId('${u.id}')"><div><strong>${esc(u.title)}</strong>${u.featuredArtist?` <span class="badge badge-blue">feat. ${esc(u.featuredArtist)}</span>`:''} <span class="muted">(${esc(u.genre)})</span></div><span style="display:flex;gap:6px;align-items:center"><span class="badge badge-green">Q: ${u.quality}</span>${relUI.selectedIds.includes(u.id)?'<span class="badge" style="background:#22c55e;color:#06230f">✓ Selected</span>':''}</span></div>`).join('')}</div>
     </div>`;
   } else if (['deluxe','anniversary','vault'].includes(fmt)) {
     const albPool = fmt === 'deluxe' ? state.catalog.albums.filter(a => !a.deluxeAdded) : fmt === 'anniversary' ? getAnniversaryEligibleAlbums() : state.catalog.albums;
@@ -547,7 +553,7 @@ function renderReleaseStudioModal() {
       ${fmt === 'vault' ? `<div class="list-row" style="margin-bottom:10px;border-color:rgba(16,185,129,.45);"><span>👑 <strong>From The Vault (${esc(state.artist.name)}'s Version):</strong> Re-records album so YOU own <strong>100% of masters</strong>!</span></div>` : ''}
       <div style="margin-bottom:10px;"><label>Select Target Album</label><select onchange="relUI.targetAlbumId=this.value;">${albPool.map(a=>`<option value="${a.id}" ${relUI.targetAlbumId===a.id?'selected':''}>${esc(a.title)} (${new Date(a.releaseDate).getFullYear()} · ${a.ownsMasters?'Owned':'Label Masters'})</option>`).join('')}</select></div>
       <label>Select Vault Bonus Tracks (Picked: ${relUI.selectedIds.length} · Min ${minVault}, Max 6)</label>
-      <div class="list-stack" style="max-height:165px;overflow-y:auto;">${state.catalog.unreleased.length ? state.catalog.unreleased.map(u=>`<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(u.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${u.id}')"><div><strong>${esc(u.title)}</strong> <span class="muted">(${esc(u.genre)})</span></div><span class="badge badge-green">Q: ${u.quality}</span></div>`).join('') : '<p class="muted" style="font-size:.8rem;">No vault tracks — anniversary reissue spotlights existing tracks.</p>'}</div>
+      <div id="relTrackPicker" class="list-stack" style="max-height:165px;overflow-y:auto;">${state.catalog.unreleased.length ? state.catalog.unreleased.map(u=>`<div class="list-row" aria-pressed="${relUI.selectedIds.includes(u.id)}" style="cursor:pointer;${relUI.selectedIds.includes(u.id)?'border-color:#22c55e;background:rgba(34,197,94,.14);box-shadow:inset 3px 0 #22c55e;':''}" onclick="toggleRelTrackId('${u.id}')"><div><strong>${esc(u.title)}</strong> <span class="muted">(${esc(u.genre)})</span></div><span style="display:flex;gap:6px;align-items:center"><span class="badge badge-green">Q: ${u.quality}</span>${relUI.selectedIds.includes(u.id)?'<span class="badge" style="background:#22c55e;color:#06230f">✓ Selected</span>':''}</span></div>`).join('') : '<p class="muted" style="font-size:.8rem;">No vault tracks — anniversary reissue spotlights existing tracks.</p>'}</div>
     </div>`;
   } else if (fmt === 'live') {
     detailsHtml = `<div class="rel-subbox">
