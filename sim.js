@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 32266)
+Total output lines: 2370
+
 // ============================================================
 // RADIO, CHARTS & 2026 BILLBOARD ENGINE
 // ============================================================
@@ -386,13 +389,15 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
     certificationCosts: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')),
     digitalSalesRev: Math.round(sum('digitalSalesRev')), albumSalesRev: Math.round(sum('albumSalesRev')),
     merchRev: Math.round(sum('merchRev')), communityRev: Math.round(sum('communityRev')),
+    investmentRev: Math.round(sum('investmentRev')), assetUpkeep: Math.round(sum('assetUpkeep')),
     incomeBreakdown: {
       streaming: Math.round(sum('streamRev')), videos: Math.round(sum('ytRev')),
       digitalSales: Math.round(sum('digitalSalesRev')), albumSales: Math.round(sum('albumSalesRev')),
       merchandise: Math.round(sum('merchRev')), touring: Math.round(sum('tourRev')),
       label: Math.round(sum('labelNet')), brandDeals: Math.round(sum('brandRev')),
       ownBrands: Math.round(sum('ownBrandRev')), community: Math.round(sum('communityRev')),
-      expenses: { management: Math.round(sum('managerCosts')), certifications: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')) }
+      investments: Math.round(sum('investmentRev')),
+      expenses: { management: Math.round(sum('managerCosts')), certifications: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')), assetUpkeep: Math.round(sum('assetUpkeep')) }
     },
     totalEarned: Math.round(sum('totalEarned')),
     fansGained: Math.max(0, state.artist.fans - startFans),
@@ -831,9 +836,10 @@ function closeTrackingWeek(d, allowTourShows = true) {
     ownBrandRev: Math.round(weekAcc.ownBrandRev),
     digitalSalesRev: Math.round(weekAcc.digitalSalesRev), albumSalesRev: Math.round(weekAcc.albumSalesRev),
     merchRev: Math.round(weekAcc.merchRev), communityRev: Math.round(weekAcc.communityRev),
+    investmentRev: Math.round(weekAcc.investmentRev), assetUpkeep: Math.round(weekAcc.assetUpkeep),
     managerCosts: Math.round(weekAcc.managerCosts), certificationCosts: Math.round(weekAcc.certificationCosts),
     tourOverhead: Math.round(weekAcc.tourOverhead),
-    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev + weekAcc.ownBrandRev - weekAcc.managerCosts - weekAcc.certificationCosts - weekAcc.tourOverhead),
+    totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev + weekAcc.ownBrandRev + weekAcc.investmentRev - weekAcc.managerCosts - weekAcc.certificationCosts - weekAcc.tourOverhead - weekAcc.assetUpkeep),
     fansGained: Math.max(0, state.artist.fans - weekAcc.fansStart),
     listenersDelta: state.artist.monthlyListeners - weekAcc.listenersStart,
     popDelta: state.artist.popularity - weekAcc.popStart,
@@ -846,7 +852,8 @@ function closeTrackingWeek(d, allowTourShows = true) {
     albumSales: recap.albumSalesRev, merchandise: recap.merchRev,
     touring: recap.tourRev, label: recap.labelNet, brandDeals: recap.brandRev,
     ownBrands: recap.ownBrandRev, community: recap.communityRev,
-    expenses: { management: recap.managerCosts, certifications: recap.certificationCosts, tourOverhead: recap.tourOverhead }
+    investments: recap.investmentRev,
+    expenses: { management: recap.managerCosts, certifications: recap.certificationCosts, tourOverhead: recap.tourOverhead, assetUpkeep: recap.assetUpkeep }
   };
   const incomeHistory = state.industry.incomeHistory ||= [];
   incomeHistory.push({ week: recap.week, date: recap.date, incomeBreakdown: recap.incomeBreakdown, totalEarned: recap.totalEarned });
@@ -1113,156 +1120,7 @@ function executeRelease() {
     minReleaseDate.setDate(minReleaseDate.getDate() + 1);
     const minDateValue = `${minReleaseDate.getFullYear()}-${String(minReleaseDate.getMonth() + 1).padStart(2, '0')}-${String(minReleaseDate.getDate()).padStart(2, '0')}`;
     if (!releaseDate || releaseDate < minDateValue) return showToast('Choose a future release date.');
-    scheduledReleaseDate = new Date(`${releaseDate}T12:00:00`);
-  }
-
-  const ownsMasters = !imprintRaw.startsWith('contract:');
-  const releasedUnder = imprintRaw === 'indie' ? 'Independent' : imprintRaw.split(':').slice(1).join(':');
-  const picked = state.catalog.unreleased.filter(u => ids.includes(u.id));
-
-  if (!ownsMasters && state.industry.labelContract && state.industry.labelContract.tier.includes('Big 3')) {
-    const topQ = Math.max(...picked.map(t => t.quality));
-    if (topQ < 55) return showToast(`🏛️ ${releasedUnder} shelved this drop: lead track needs at least 55 Quality!`);
-  }
-
-  state.catalog.unreleased = state.catalog.unreleased.filter(u => !ids.includes(u.id));
-  state.meta.eraName = eraName;
-  const finalCover = coverUrl || (picked[0] && picked[0].coverUrl) || '';
-
-  if (mode === 'presave') {
-    state.catalog.preSaves.push({
-      id: uid('ps_'), format, title: format === 'Single' ? picked[0].title : albTitle,
-      eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder,
-      releaseDate: scheduledReleaseDate.toISOString(), count: Math.round(state.artist.fans * 0.08 + 500),
-      launchBoost: 0, promos: {}, editorialPitched: false
-    });
-    closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`Pre-Save scheduled for ${fmtDateStr(scheduledReleaseDate.toISOString())}! Pitch it in Spotify for Artists!`);
-  }
-
-  publishProject({ format, title: format === 'Single' ? picked[0].title : albTitle, eraName, coverUrl: finalCover, tracks: picked, ownsMasters, releasedUnder });
-  closeModal(); saveCurrentSlot(); renderAll();
-}
-
-function finalizeReleaseFromPreSave(ps) {
-  publishProject({
-    ...ps,
-    preSaveBonus: Math.min(80, Math.round(ps.count / 5000)) + (ps.editorialPitched ? 28 : 0),
-    preSaveLaunchBoost: getPreSaveLaunchBoost(ps) + (ps.editorialPitched ? 0.25 : 0)
-  });
-  showToast(`📅 Pre-Save Released: "${ps.title}" is now out!`);
-}
-
-function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters = true, releasedUnder = 'Independent', preSaveBonus = 0, preSaveLaunchBoost = 0 }) {
-  const sat = format === 'Single' ? getSaturationMultiplier().mult : 0.78;
-  const hiatusMult = state.meta.hiatusMultiplier || 1;
-  const contractSplit = ownsMasters ? 100 : (state.industry.labelContract ? state.industry.labelContract.split : 65);
-  state.meta.hiatusMultiplier = 1;
-
-  let albumId = null;
-  if (format === 'Album') {
-    albumId = uid('alb_');
-    const avgQ = Math.round(tracks.reduce((s, t) => s + t.quality, 0) / tracks.length);
-    const uniqueGenres = new Set(tracks.map(t => t.genre)).size;
-    const uniqueThemes = new Set(tracks.map(t => t.theme)).size;
-    const cohesion = clamp(100 - (uniqueGenres - 1) * 14 - (uniqueThemes - 1) * 6, 45, 100);
-    const genreMatchBonus = tracks[0].genre === state.artist.genre ? 3 : -4;
-    state.catalog.albums.unshift({
-      id: albumId, title, eraName, coverUrl, coverColor: tracks[0].coverColor,
-      releaseDate: state.meta.date, releaseWeek: state.meta.week,
-      quality: avgQ, trackCount: tracks.length, ownsMasters, releasedUnder, contractSplit, mastersSold: false,
-      weekStreams: 0, totalStreams: 0, weekUnits: 0, totalUnits: 0, totalRev: 0,
-      weekPhysicalSales: 0, totalPhysicalSales: 0, deluxeAdded: false, cohesionScore: cohesion,
-      peakBB200: null, lastWeekBB200: null, prevWeekBB200: null, woc: 0
-    });
-    const score = clamp(Math.round(avgQ * 0.72 + cohesion * 0.14 + genreMatchBonus + rand(4, 15)), 32, 99);
-    state.industry.reviews.unshift({
-      title, score, outlet: 'Pitchfork / Metacritic',
-      verdict: score >= 85 ? `Universal Acclaim (Cohesion ${cohesion}%)` : score >= 70 ? `Generally Favorable (Cohesion ${cohesion}%)` : 'Mixed Reviews',
-      date: state.meta.date
-    });
-    if (state.industry.labelContract && releasedUnder === state.industry.labelContract.name) state.industry.labelContract.albumsDone += 1;
-  } else if (state.industry.labelContract && releasedUnder === state.industry.labelContract.name) {
-    state.industry.labelContract.singlesDone += 1;
-  }
-
-  const newTracks = tracks.map((t, idx) => {
-    if (t.featureRegion) {
-      state.artist.regions[t.featureRegion] = clamp((state.artist.regions[t.featureRegion] || 10) + 5, 1, 100);
-    }
-    return {
-      id: t.id, title: t.title, type: format === 'Single' ? 'Single' : 'Album Track',
-      albumId, albumTitle: format === 'Album' ? title : null,
-      eraName, coverUrl: coverUrl || t.coverUrl || '', coverColor: t.coverColor, quality: t.quality, genre: t.genre || state.artist.genre, duration: t.duration || 195,
-      releaseDate: state.meta.date, releaseWeek: state.meta.week,
-      ownsMasters, releasedUnder, contractSplit, mastersSold: false,
-      featuredArtist: t.featuredArtist || null, featureSplit: t.featureSplit || 0,
-      isFocusSingle: format === 'Single' || idx === 0,
-      calloutScore: clamp(Math.round(t.quality * 0.85 + rand(4, 16)), 25, 98),
-      radioBurnout: 0, saves: 0, shazams: 0, playlistReach: Math.round(preSaveBonus * 35000),
-      todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
-      weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
-      platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0, tidal: 0, deezer: 0, soundcloud: 0 },
-      distributionWeeks: 0,
-      woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
-      peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
-      visBoost: Math.round((idx === 0 ? 22 : 8) * hiatusMult + preSaveBonus + (t.featureBoost || 0)),
-      firstWeekStreamBoost: preSaveLaunchBoost,
-      firstWeekSalesBoost: Math.min(0.4, preSaveLaunchBoost * 0.6),
-      mvBoost: 0, hasMV: false, liked: false, satMult: sat * hiatusMult
-    };
-  });
-  state.catalog.tracks.unshift(...newTracks);
-
-  addCareerLog(`Released ${format}: ${title}`, `Via ${releasedUnder} (${ownsMasters ? 'Masters Owned' : 'Label-Owned Masters'}).`);
-  pushFeed('@PopBase', 'Pop Base', `🚨 OUT NOW: ${state.artist.name} released "${title}" via ${releasedUnder}!`, Math.round(state.artist.fans * 0.14) + 180);
-  showToast(`Released "${title}" under ${releasedUnder}!`);
-}
-
-function openDeluxeModal(albumId) {
-  const alb = state.catalog.albums.find(a => a.id === albumId);
-  if (!alb || alb.deluxeAdded) return showToast('This album already has a Deluxe Edition!');
-  if (state.catalog.unreleased.length < 2) return showToast('Record at least 2 unreleased tracks in Studio for a Deluxe Edition!');
-  openModal(`
-    <h2 style="margin-bottom:6px;">Launch Deluxe Edition · ${esc(alb.title)}</h2>
-    <p class="muted" style="font-size:0.84rem; margin-bottom:14px;">Select 2–5 vault tracks to append to "${esc(alb.title)}" for a Week-1 Billboard 200 surge!</p>
-    <div class="list-stack" style="max-height:220px; overflow-y:auto; margin-bottom:16px;">
-      ${state.catalog.unreleased.map(u => `
-        <label class="list-row" style="text-transform:none; letter-spacing:0; cursor:pointer; margin:0;">
-          <div style="display:flex; align-items:center; gap:10px;"><input type="checkbox" class="dlx-cb" value="${u.id}" style="width:auto;" /><strong>${esc(u.title)}</strong></div>
-          <span class="badge badge-green">Q: ${u.quality}</span>
-        </label>
-      `).join('')}
-    </div>
-    <div style="display:flex; gap:10px; justify-content:flex-end;">
-      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn" onclick="executeDeluxe('${alb.id}')">Drop Deluxe Edition →</button>
-    </div>
-  `);
-}
-
-function executeDeluxe(albumId) {
-  const alb = state.catalog.albums.find(a => a.id === albumId);
-  const ids = [...document.querySelectorAll('.dlx-cb:checked')].map(c => c.value);
-  if (!alb || ids.length < 2 || ids.length > 5) return showToast('Pick 2 to 5 vault tracks.');
-  const picked = state.catalog.unreleased.filter(u => ids.includes(u.id));
-  state.catalog.unreleased = state.catalog.unreleased.filter(u => !ids.includes(u.id));
-
-  alb.deluxeAdded = true;
-  alb.title = `${alb.title} (Deluxe)`;
-  alb.trackCount += picked.length;
-  const newTracks = picked.map((t, idx) => ({
-    id: t.id, title: t.title, type: 'Album Track', albumId: alb.id, albumTitle: alb.title,
-    eraName: alb.eraName, coverUrl: alb.coverUrl, coverColor: alb.coverColor,
-    quality: t.quality, genre: t.genre, duration: t.duration || 195,
-    releaseDate: state.meta.date, releaseWeek: state.meta.week,
-    ownsMasters: alb.ownsMasters, releasedUnder: alb.releasedUnder, contractSplit: alb.contractSplit, mastersSold: alb.mastersSold,
-    featuredArtist: t.featuredArtist || null, featureSplit: t.featureSplit || 0,
-    isFocusSingle: idx === 0, calloutScore: clamp(Math.round(t.quality * 0.85 + 8), 25, 98),
-    radioBurnout: 0, saves: 0, shazams: 0, playlistReach: 0,
-    todayStreams: 0, weekStreams: 0, lastClosedWeekStreams: 0, totalStreams: 0, ytdStreams: 0, debutStreams: 0,
-    weekSales: 0, totalSales: 0, totalRev: 0, certs: [],
-    platforms: { spotify: 0, youtube: 0, apple: 0, asia: 0, tidal: 0, deezer: 0, soundcloud: 0 },
+    schedule…2266 tokens truncated…, deezer: 0, soundcloud: 0 },
     distributionWeeks: 0, woc: 0, peakHot100: null, lastWeekHot100: null, prevWeekHot100: null,
     peakG200: null, lastWeekG200: null, recurrent: false, currentHot100: null,
     visBoost: idx === 0 ? 32 : 14, firstWeekStreamBoost: 0.25, firstWeekSalesBoost: 0.2,
