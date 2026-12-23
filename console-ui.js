@@ -5,6 +5,7 @@
     studio:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/>',
     radio:'<rect x="3" y="8" width="18" height="13" rx="3"/><path d="m6 8 11-6M7 12h10M7 16h.01"/><circle cx="16.5" cy="16" r="2"/>',
     charts:'<path d="M4 20h17M7 17v-5m5 5V5m5 12V9"/>',
+    income:'<path d="M3 7h18M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M8 12h8m-8 4h5"/>',
     automation:'<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/><path d="M12 3v2m9 7h-2"/>' ,
     apps:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
     profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -15,11 +16,12 @@
     play:'<path d="m8 5 12 7-12 7z"/>',
     save:'<path d="M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8"/>'
   };
-  const names = {home:'Home',studio:'Studio',radio:'Radio',automation:'Automation',charts:'Charts',apps:'Apps',profile:'Profile'};
+  const names = {home:'Home',studio:'Studio',radio:'Radio',automation:'Automation',charts:'Charts',income:'Income',apps:'Apps',profile:'Profile'};
   const titles = {
     studio:['Recording studio','Write, record and prepare your next release.'],
     radio:['Radio desk','Manage airplay and radio campaigns.'],
     charts:['Charts','Explore rankings and your release performance.'],
+    income:['Income','Review weekly, monthly and yearly earnings by source.'],
     automation:['Automation','Set up hands-off career tools and weekly routines.'],
     apps:['App library','Your music industry tools, platforms and services.'],
     profile:['Artist profile','Manage your career settings and legacy.']

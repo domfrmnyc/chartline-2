@@ -384,6 +384,16 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
     labelNet: Math.round(sum('labelNet')), brandRev: Math.round(sum('brandRev')),
     ownBrandRev: Math.round(sum('ownBrandRev')), managerCosts: Math.round(sum('managerCosts')),
     certificationCosts: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')),
+    digitalSalesRev: Math.round(sum('digitalSalesRev')), albumSalesRev: Math.round(sum('albumSalesRev')),
+    merchRev: Math.round(sum('merchRev')), communityRev: Math.round(sum('communityRev')),
+    incomeBreakdown: {
+      streaming: Math.round(sum('streamRev')), videos: Math.round(sum('ytRev')),
+      digitalSales: Math.round(sum('digitalSalesRev')), albumSales: Math.round(sum('albumSalesRev')),
+      merchandise: Math.round(sum('merchRev')), touring: Math.round(sum('tourRev')),
+      label: Math.round(sum('labelNet')), brandDeals: Math.round(sum('brandRev')),
+      ownBrands: Math.round(sum('ownBrandRev')), community: Math.round(sum('communityRev')),
+      expenses: { management: Math.round(sum('managerCosts')), certifications: Math.round(sum('certificationCosts')), tourOverhead: Math.round(sum('tourOverhead')) }
+    },
     totalEarned: Math.round(sum('totalEarned')),
     fansGained: Math.max(0, state.artist.fans - startFans),
     listenersDelta: state.artist.monthlyListeners - startListeners,
@@ -615,6 +625,7 @@ function stepOneDay() {
     trk.totalRev = (trk.totalRev || 0) + sRev + pRev;
     weekAcc.streamRev += sRev;
     weekAcc.salesRev += pRev;
+    weekAcc.digitalSalesRev += pRev;
     dayRevTotal += sRev + pRev;
   });
 
@@ -754,6 +765,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
     alb.totalUnits += alb.weekUnits;
     state.artist.cash += pureRev;
     weekAcc.salesRev += pureRev;
+    weekAcc.albumSalesRev += pureRev;
     alb.totalRev += Math.round(wStreams * 0.0038 * albCut + pureRev);
   });
 
@@ -773,6 +785,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
   const patreonPayout = state.industry.community.patreonMembers * 5;
   state.artist.cash += patreonPayout;
   weekAcc.salesRev += patreonPayout;
+  weekAcc.communityRev += patreonPayout;
 
   const dw = state.industry.deepWeb;
   if (dw && (dw.bots > 0 || dw.payola > 0) && dw.suspicion >= 40 && Math.random() < (dw.suspicion / 160)) {
@@ -816,6 +829,8 @@ function closeTrackingWeek(d, allowTourShows = true) {
     ytRev: Math.round(weekAcc.ytRev), tourRev: Math.round(weekAcc.tourRev),
     labelNet: Math.round(weekAcc.labelNet), brandRev: Math.round(weekAcc.brandRev),
     ownBrandRev: Math.round(weekAcc.ownBrandRev),
+    digitalSalesRev: Math.round(weekAcc.digitalSalesRev), albumSalesRev: Math.round(weekAcc.albumSalesRev),
+    merchRev: Math.round(weekAcc.merchRev), communityRev: Math.round(weekAcc.communityRev),
     managerCosts: Math.round(weekAcc.managerCosts), certificationCosts: Math.round(weekAcc.certificationCosts),
     tourOverhead: Math.round(weekAcc.tourOverhead),
     totalEarned: Math.round(weekAcc.streamRev + weekAcc.salesRev + weekAcc.ytRev + weekAcc.tourRev + weekAcc.labelNet + weekAcc.brandRev + weekAcc.ownBrandRev - weekAcc.managerCosts - weekAcc.certificationCosts - weekAcc.tourOverhead),
@@ -826,11 +841,20 @@ function closeTrackingWeek(d, allowTourShows = true) {
     tourName: (weekAcc.ticketsSold > 0 || weekAcc.showsPlayed > 0) ? tourNameSnapshot : null,
     topSongs, movements: [...hotMoves, ...bbMoves], newCerts: [...weekAcc.newCerts]
   };
+  recap.incomeBreakdown = {
+    streaming: recap.streamRev, videos: recap.ytRev, digitalSales: recap.digitalSalesRev,
+    albumSales: recap.albumSalesRev, merchandise: recap.merchRev,
+    touring: recap.tourRev, label: recap.labelNet, brandDeals: recap.brandRev,
+    ownBrands: recap.ownBrandRev, community: recap.communityRev,
+    expenses: { management: recap.managerCosts, certifications: recap.certificationCosts, tourOverhead: recap.tourOverhead }
+  };
+  const incomeHistory = state.industry.incomeHistory ||= [];
+  incomeHistory.push({ week: recap.week, date: recap.date, incomeBreakdown: recap.incomeBreakdown, totalEarned: recap.totalEarned });
+  if (incomeHistory.length > 520) incomeHistory.splice(0, incomeHistory.length - 520);
 
   state.industry.lastWeeklyRecap = recap;
   state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; t.weekPhysicalSales = 0; });
   state.industry.videos.forEach(v => { v.weekViews = 0; });
-  resetWeekAcc();
   return recap;
 }
 
@@ -863,6 +887,15 @@ function openWeeklyRecapModal(recap) {
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">SALES / MERCH</span><strong class="mono">${fmtMoney(recap.salesRev)}</strong></div>
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">TOURING NET</span><strong class="mono">${fmtMoney(recap.tourRev - (recap.tourOverhead || 0))}</strong></div>
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">LABEL / BRANDS</span><strong class="mono">${fmtMoney(recap.labelNet + (recap.ownBrandRev || 0) + (recap.brandRev || 0))}</strong></div>
+    </div>
+
+    <div style="margin-bottom:16px;">
+      <label>Income by source</label>
+      <div class="list-stack">
+        ${incomeRowsForRecap(recap).map(([label, amount]) => `<div class="list-row" style="padding:8px 12px;"><span>${label}</span><strong class="mono">${fmtMoney(amount)}</strong></div>`).join('')}
+        ${incomeExpenseRowsForRecap(recap).map(([label, amount]) => `<div class="list-row" style="padding:8px 12px;"><span>${label}</span><strong class="mono" style="color:var(--red);">−${fmtMoney(amount)}</strong></div>`).join('')}
+      </div>
+      <div class="muted" style="font-size:.7rem;margin-top:6px;">Amounts are simulated career earnings and tracked costs.</div>
     </div>
 
     <div class="grid-3" style="gap:8px; margin-bottom:16px;">
@@ -1635,7 +1668,7 @@ function settleMerchSales() {
   store.totalProfit += netProfit;
   store.totalUnitsSold += unitsSold;
   state.artist.cash += netProfit;
-  if (weekAcc) weekAcc.salesRev += netProfit;
+  if (weekAcc) { weekAcc.salesRev += netProfit; weekAcc.merchRev += netProfit; }
   return albumUnits;
 }
 

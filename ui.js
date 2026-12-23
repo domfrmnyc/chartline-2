@@ -37,6 +37,7 @@ function renderAll() {
   else if (activeTab === 'studio') mc.innerHTML = renderStudio();
   else if (activeTab === 'radio') mc.innerHTML = renderRadio();
   else if (activeTab === 'charts') mc.innerHTML = renderCharts();
+  else if (activeTab === 'income') mc.innerHTML = renderIncomeDashboard();
   else if (activeTab === 'automation') mc.innerHTML = renderAutomationHub();
   else if (activeTab === 'apps') mc.innerHTML = activeAppId ? renderSingleApp(activeAppId) : renderAppsGrid();
   else if (activeTab === 'profile') mc.innerHTML = renderProfile();

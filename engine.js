@@ -350,7 +350,8 @@ let localSaveWarningShown = false;
 function resetWeekAcc() {
   weekAcc = {
     streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0,
-    ownBrandRev: 0, managerCosts: 0, certificationCosts: 0, tourOverhead: 0,
+    ownBrandRev: 0, digitalSalesRev: 0, albumSalesRev: 0, merchRev: 0, communityRev: 0,
+    managerCosts: 0, certificationCosts: 0, tourOverhead: 0,
     ticketsSold: 0, showsPlayed: 0, newCerts: [], fansStart: state ? state.artist.fans : 0,
     listenersStart: state ? state.artist.monthlyListeners : 0, popStart: state ? state.artist.popularity : 0
   };
@@ -501,6 +502,7 @@ function migrateState(s) {
   s.industry.pastTours ||= [];
   s.industry.tiktokClips ||= [];
   s.industry.lastWeeklyRecap ||= null;
+  s.industry.incomeHistory ||= [];
   s.industry.lastRestWeek ||= 0;
   s.industry.promoPushes ||= {};
   s.industry.submittedAwards ||= {};
@@ -881,6 +883,7 @@ function createCareer(slotIdx) {
       careerLog: [{ title: 'Career Launched', date: startIso, desc: `${name} debuted in ${year} (${genre} · ${origin}).` }],
       labelContract: null, ownedLabel: null, activeTour: null, pastTours: [], lastTourFinishedWeek: -20,
       reviews: [], awardsWon: [], submittedAwards: {}, lastRestWeek: 0, lastWeeklyRecap: null,
+      incomeHistory: [],
       security: { encryption: 0, twoFA: false, vault: false, leakedTitles: [] },
       deepWeb: { bots: 0, payola: 0, suspicion: 0, totalPurged: 0 }, promoPushes: {},
       radioCampaigns: [],
