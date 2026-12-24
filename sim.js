@@ -858,6 +858,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
   state.industry.lastWeeklyRecap = recap;
   state.catalog.tracks.forEach(t => { t.weekStreams = 0; t.weekSales = 0; t.weekPhysicalSales = 0; });
   state.industry.videos.forEach(v => { v.weekViews = 0; });
+  resetWeekAcc();
   return recap;
 }
 
