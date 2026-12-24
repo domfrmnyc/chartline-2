@@ -395,7 +395,7 @@ const RELEASE_FORMATS = [
 let relUI = {
   cat: 'all', format: 'single', singleSub: 'standalone', title: '', era: '', coverUrl: '', spLink: '',
   imprint: '', mode: 'now', relDate: '', selectedIds: [], targetAlbumId: '', tourId: '',
-  collabId: 'sabrina', remixIds: ['sabrina']
+  collabId: 'sabrina', remixIds: ['sabrina'], autoMerchSingle: true
 };
 
 const _origCloseModal = closeModal;
