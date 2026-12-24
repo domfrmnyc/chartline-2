@@ -1153,7 +1153,11 @@ function finalizeReleaseFromPreSave(ps) {
     preSaveBonus: Math.min(80, Math.round(ps.count / 5000)) + (ps.editorialPitched ? 28 : 0),
     preSaveLaunchBoost: getPreSaveLaunchBoost(ps) + (ps.editorialPitched ? 0.25 : 0)
   });
-  showToast(`📅 Pre-Save Released: "${ps.title}" is now out!`);
+  const merchResult = ps.autoMerchSingle && ps.format === 'Single' && typeof autoListReleasedSingleMerch === 'function'
+    ? autoListReleasedSingleMerch(state.catalog.tracks.find(t => t.id === ps.tracks?.[0]?.id)) : 'off';
+  showToast(merchResult === 'added' ? `📅 "${ps.title}" released and auto-listed in Merch Store!`
+    : merchResult === 'no-funds' ? `📅 "${ps.title}" released; auto-listing needs $1,500.`
+    : `📅 Pre-Save Released: "${ps.title}" is now out!`);
 }
 
 function publishProject({ format, title, eraName, coverUrl, tracks, ownsMasters = true, releasedUnder = 'Independent', preSaveBonus = 0, preSaveLaunchBoost = 0 }) {
