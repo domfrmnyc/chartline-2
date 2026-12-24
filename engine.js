@@ -349,6 +349,7 @@ let localSaveWarningShown = false;
 
 function resetWeekAcc() {
   weekAcc = {
+    incomeWindowVersion: 2,
     streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0, platformRev: 0,
     ownBrandRev: 0, digitalSalesRev: 0, albumSalesRev: 0, merchRev: 0, communityRev: 0,
     investmentRev: 0, assetUpkeep: 0,
@@ -363,6 +364,7 @@ function normalizeWeekAcc() {
   const saved = weekAcc;
   resetWeekAcc();
   if (!saved || typeof saved !== 'object') return;
+  if (saved.incomeWindowVersion !== 2) return;
   const defaults = weekAcc;
   weekAcc = { ...saved };
   for (const [key, fallback] of Object.entries(defaults)) {
