@@ -405,6 +405,27 @@ closeModal = function() {
   _origCloseModal();
 };
 
+function autoListReleasedSingleMerch(track) {
+  if (!track) return 'missing';
+  const store = state.industry.merchStore ||= { drops: [] };
+  store.drops ||= [];
+  if (store.drops.some(drop => drop.trackId === track.id)) return 'exists';
+  const tmpl = MERCH_DROP_TEMPLATES.find(item => item.id === 'single_cd');
+  const setupCost = 1500;
+  if (!tmpl || state.artist.cash < setupCost) return 'no-funds';
+  state.artist.cash -= setupCost;
+  store.drops.unshift({
+    id: uid('drop_'), tmplId: tmpl.id, name: `${track.title} — Single CD`,
+    category: tmpl.category, albumId: null, trackId: track.id, chartTarget: 'track',
+    autoRestock: false, price: tmpl.defaultPrice, unitCost: tmpl.unitCost, demand: tmpl.demand,
+    chartEligible: true, tourBonus: 0, limited: false, stock: null, remainingStock: null,
+    unitsSold: 0, revenue: 0, profit: -setupCost, active: true,
+    createdDate: state.meta.date, autoListed: true
+  });
+  addCareerLog('Single merch listing created', `"${track.title}" is available in the Merch Store as a physical single.`);
+  return 'added';
+}
+
 function getAnniversaryEligibleAlbums() {
   const now = new Date(state.meta.date);
   return state.catalog.albums.filter(a => {
@@ -535,6 +556,7 @@ function renderReleaseStudioModal() {
       ${relUI.singleSub === 'standalone' && relUI.mode === 'presave' ? `<div style="margin-bottom:10px;"><label>Scheduled Release Date</label><input type="date" min="${minDateStr}" value="${esc(relUI.relDate)}" onchange="relUI.relDate=this.value" /></div>` : ''}
       <label>${relUI.singleSub === 'standalone' ? 'Pick 1 Track from Vault' : 'Pick 1 Released Album Track to Promote'}</label>
       <div class="list-stack" style="max-height:170px;overflow-y:auto;">${showList.length ? showList.map(t => `<div class="list-row" style="cursor:pointer;${relUI.selectedIds.includes(t.id)?'border-color:var(--accent);background:var(--accent-soft);':''}" onclick="toggleRelTrackId('${t.id}')"><div><strong>${esc(t.title)}</strong> <span class="muted" style="font-size:.76rem;">${t.albumTitle ? `from ${esc(t.albumTitle)}` : esc(t.genre)}</span></div><span class="badge badge-green">Q: ${t.quality}</span></div>`).join('') : '<p class="muted" style="font-size:.82rem;">No eligible tracks.</p>'}</div>
+      <label style="display:flex;align-items:flex-start;gap:9px;margin-top:12px;cursor:pointer"><input type="checkbox" ${relUI.autoMerchSingle?'checked':''} onchange="relUI.autoMerchSingle=this.checked" style="margin-top:3px"><span><strong>Auto-list this single in Merch Store</strong><span class="muted" style="display:block;font-size:.75rem;margin-top:3px">Create a physical single CD listing for $1,500. Purchases count as Hot 100 physical sales.</span></span></label>
     </div>`;
   } else if (['ep','album','mixtape','collab','soundtrack'].includes(fmt)) {
     const minReq = fmt === 'album' ? 7 : fmt === 'mixtape' ? 4 : 2, maxReq = fmt === 'ep' ? 6 : 20;
@@ -607,12 +629,13 @@ executeRelease = function() {
     trk.visBoost += 38; trk.firstWeekStreamBoost = Math.max(trk.firstWeekStreamBoost || 0, 0.35); trk.firstWeekSalesBoost = Math.max(trk.firstWeekSalesBoost || 0, 0.25);
     if (coverUrl) trk.coverUrl = coverUrl;
     if (state.industry.labelContract && trk.releasedUnder === state.industry.labelContract.name) state.industry.labelContract.singlesDone += 1;
+    const merchResult = relUI.autoMerchSingle ? autoListReleasedSingleMerch(trk) : 'off';
     state.artist.hype = clamp(state.artist.hype + 10, 0, 100);
     addCareerLog(`New Single: ${trk.title}`, `Promoted "${trk.title}" from ${trk.albumTitle || 'Album'} as an official single!`);
     pushFeed('@PopBase', 'Pop Base', `🚨 NEW SINGLE: ${state.artist.name} selects "${trk.title}" as the next official single from ${trk.albumTitle || 'their album'}!`, Math.round(state.artist.fans * 0.14) + 240);
     runManagerAutoPitch(true);
     closeModal(); saveCurrentSlot(); renderAll();
-    return showToast(`🎵 "${trk.title}" promoted as an official Single!`);
+    return showToast(merchResult === 'added' ? `🎵 "${trk.title}" promoted and listed in Merch Store!` : merchResult === 'no-funds' ? 'Single promoted; auto-listing needs $1,500.' : merchResult === 'exists' ? 'Single promoted; a Merch Store listing already exists.' : `🎵 "${trk.title}" promoted as an official Single!`);
   }
 
   if (['single','ep','album','mixtape','collab','soundtrack'].includes(fmt)) {
@@ -636,9 +659,9 @@ executeRelease = function() {
       const minStr = `${minD.getFullYear()}-${String(minD.getMonth()+1).padStart(2,'0')}-${String(minD.getDate()).padStart(2,'0')}`;
       if (!relUI.relDate || relUI.relDate < minStr) return showToast('Choose a future release date.');
       state.catalog.unreleased = state.catalog.unreleased.filter(u => !relUI.selectedIds.includes(u.id));
-      state.catalog.preSaves.push({ id: uid('ps_'), format: fmt === 'single' ? 'Single' : 'Album', title: fmt === 'single' ? picked[0].title : relUI.title.trim(), eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked, ownsMasters, releasedUnder, releaseDate: new Date(`${relUI.relDate}T12:00:00`).toISOString(), count: Math.round(state.artist.fans * 0.08 + 500), launchBoost: 0, promos: {}, editorialPitched: false });
+      state.catalog.preSaves.push({ id: uid('ps_'), format: fmt === 'single' ? 'Single' : 'Album', title: fmt === 'single' ? picked[0].title : relUI.title.trim(), eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked, ownsMasters, releasedUnder, releaseDate: new Date(`${relUI.relDate}T12:00:00`).toISOString(), count: Math.round(state.artist.fans * 0.08 + 500), launchBoost: 0, promos: {}, editorialPitched: false, autoMerchSingle: fmt === 'single' && relUI.autoMerchSingle });
       closeModal(); saveCurrentSlot(); renderAll();
-      return showToast(`Pre-Save scheduled for ${fmtDateStr(relUI.relDate)}!`);
+      return showToast(`Pre-Save scheduled for ${fmtDateStr(relUI.relDate)}!${fmt === 'single' && relUI.autoMerchSingle ? ' It will auto-list in Merch Store on release ($1,500 setup).' : ''}`);
     }
 
     state.catalog.unreleased = state.catalog.unreleased.filter(u => !relUI.selectedIds.includes(u.id));
@@ -651,6 +674,7 @@ executeRelease = function() {
       state.artist.hype = clamp(state.artist.hype + 18, 0, 100);
     }
     publishProject({ format: fmt === 'single' ? 'Single' : 'Album', title: projTitle, eraName, coverUrl: coverUrl || picked[0].coverUrl || '', tracks: picked, ownsMasters, releasedUnder });
+    const merchResult = fmt === 'single' && relUI.autoMerchSingle ? autoListReleasedSingleMerch(state.catalog.tracks.find(t => t.id === picked[0].id)) : 'off';
     const latestAlb = state.catalog.albums[0];
     if (latestAlb && fmt !== 'single') {
       latestAlb.format = RELEASE_FORMATS.find(f => f.id === fmt).name;
@@ -665,7 +689,11 @@ executeRelease = function() {
         addCareerLog(`Film Sync Deal: ${projTitle}`, `Earned ${fmtMoney(syncFee)} studio licensing fee & unlocked Oscar/Emmy eligibility!`);
       }
     }
-    closeModal(); saveCurrentSlot(); renderAll(); return;
+    closeModal(); saveCurrentSlot(); renderAll();
+    if (fmt === 'single' && relUI.autoMerchSingle && merchResult === 'added') return showToast(`🎵 "${projTitle}" released and auto-listed in Merch Store!`);
+    if (fmt === 'single' && relUI.autoMerchSingle && merchResult === 'no-funds') return showToast('Single released, but auto-listing needs $1,500.');
+    if (fmt === 'single' && relUI.autoMerchSingle && merchResult === 'exists') return showToast('Single released; a Merch Store listing already exists.');
+    return;
   }
 
   if (fmt === 'deluxe' || fmt === 'anniversary') {
