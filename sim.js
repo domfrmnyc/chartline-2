@@ -370,8 +370,11 @@ function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, s
   });
 
   const last = periodRecaps[periodRecaps.length - 1];
+  const firstCash = Number.isFinite(periodRecaps[0]?.cashStart) ? periodRecaps[0].cashStart : null;
+  const lastCash = Number.isFinite(last?.cashEnd) ? last.cashEnd : null;
   return {
     week: last.week, date: last.date,
+    cashStart: firstCash, cashEnd: lastCash, cashChange: firstCash !== null && lastCash !== null ? Math.round(lastCash - firstCash) : null,
     badgeLabel: isYear ? `YEARLY SUMMARY · ${periodRecaps.length} WEEKS` : `MONTHLY SUMMARY · WEEKS ${startWeek}–${last.week}`,
     dateRange: `${fmtDateStr(startDate).slice(5)} → ${fmtDateStr(last.date).slice(5)}`,
     periodWord: isYear ? 'Year' : 'Month',
@@ -822,9 +825,12 @@ function closeTrackingWeek(d, allowTourShows = true) {
     board: 'Billboard 200', title: e.title, pos: e.position, prev: e.ref ? e.ref.prevWeekBB200 : null, peak: e.peak, pts: e.units
   }));
 
+  const cashStart = Number.isFinite(weekAcc.cashStart) ? weekAcc.cashStart : state.artist.cash;
+  const cashEnd = state.artist.cash;
   const recap = {
     week: state.meta.week - 1,
     date: d.toISOString(),
+    cashStart: Math.round(cashStart), cashEnd: Math.round(cashEnd), cashChange: Math.round(cashEnd - cashStart),
     totalStreams: weekStreamsSum,
     streamRev: Math.round(weekAcc.streamRev), salesRev: Math.round(weekAcc.salesRev),
     ytRev: Math.round(weekAcc.ytRev), tourRev: Math.round(weekAcc.tourRev),
@@ -852,7 +858,7 @@ function closeTrackingWeek(d, allowTourShows = true) {
     expenses: { management: recap.managerCosts, certifications: recap.certificationCosts, tourOverhead: recap.tourOverhead, assetUpkeep: recap.assetUpkeep }
   };
   const incomeHistory = state.industry.incomeHistory ||= [];
-  incomeHistory.push({ week: recap.week, date: recap.date, incomeBreakdown: recap.incomeBreakdown, totalEarned: recap.totalEarned });
+  incomeHistory.push({ week: recap.week, date: recap.date, incomeBreakdown: recap.incomeBreakdown, totalEarned: recap.totalEarned, cashStart: recap.cashStart, cashEnd: recap.cashEnd, cashChange: recap.cashChange });
   if (incomeHistory.length > 520) incomeHistory.splice(0, incomeHistory.length - 520);
 
   state.industry.lastWeeklyRecap = recap;
@@ -881,11 +887,23 @@ function openWeeklyRecapModal(recap) {
         <div class="muted" style="font-size:0.82rem;">Here's how ${esc(state.artist.name)} performed ${recap.periodDesc || 'this tracking week'}.</div>
       </div>
       <div style="text-align:right;">
-        <div class="muted" style="font-size:0.68rem; text-transform:uppercase;">NET ${(recap.periodWord || 'WEEK').toUpperCase()}LY EARNINGS</div>
+        <div class="muted" style="font-size:0.68rem; text-transform:uppercase;">TRACKED ${(recap.periodWord || 'WEEK').toUpperCase()}LY INCOME</div>
         <div class="mono" style="font-size:1.45rem; font-weight:800; color:${recap.totalEarned >= 0 ? 'var(--green)' : 'var(--red)'};">${fmtMoney(recap.totalEarned)}</div>
       </div>
     </div>
 
+    <div class="grid-3" style="gap:8px;margin-bottom:12px;">
+      <div class="list-row" style="flex-direction:column;align-items:flex-start;padding:10px;"><span class="muted" style="font-size:.68rem;">STARTING BANK</span><strong class="mono">${Number.isFinite(recap.cashStart)?fmtMoney(recap.cashStart):'Not tracked'}</strong></div>
+      <div class="list-row" style="flex-direction:column;align-items:flex-start;padding:10px;"><span class="muted" style="font-size:.68rem;">BANK CHANGE</span><strong class="mono" style="color:${(recap.cashChange||0)>=0?'var(--green)':'var(--red)'};">${Number.isFinite(recap.cashChange)?fmtMoney(recap.cashChange):'Not tracked'}</strong></div>
+      <div class="list-row" style="flex-direction:column;align-items:flex-start;padding:10px;"><span class="muted" style="font-size:.68rem;">ENDING BANK</span><strong class="mono">${Number.isFinite(recap.cashEnd)?fmtMoney(recap.cashEnd):'Not tracked'}</strong></div>
+    </div>
+    <div class="muted" style="font-size:.7rem;margin-bottom:12px;">Tracked income and bank change differ when money is spent or moved outside the listed income sources.</div>
+    <div class="grid-3" style="gap:8px;margin-bottom:12px;">
+      <div class="list-row" style="flex-direction:column;align-items:flex-start;padding:10px;"><span class="muted" style="font-size:.68rem;">STARTING BANK</span><strong class="mono">${Number.isFinite(recap.cashStart)?fmtMoney(recap.cashStart):'Not tracked'}</strong></div>
+      <div class="list-row" style="flex-direction:column;align-items:flex-start;padding:10px;"><span class="muted" style="font-size:.68rem;">BANK CHANGE</span><strong class="mono" style="color:${(recap.cashChange||0)>=0?'var(--green)':'var(--red)'};">${Number.isFinite(recap.cashChange)?fmtMoney(recap.cashChange):'Not tracked'}</strong></div>
+      <div class="list-row" style="flex-direction:column;align-items:flex-start;padding:10px;"><span class="muted" style="font-size:.68rem;">ENDING BANK</span><strong class="mono">${Number.isFinite(recap.cashEnd)?fmtMoney(recap.cashEnd):'Not tracked'}</strong></div>
+    </div>
+    <div class="muted" style="font-size:.7rem;margin-bottom:12px;">Tracked income and bank change differ when money is spent or moved outside the listed income sources.</div>
     <div class="grid-4" style="gap:8px; margin-bottom:16px;">
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">STREAMING</span><strong class="mono">${fmtMoney(recap.streamRev)}</strong></div>
       <div class="list-row" style="flex-direction:column; align-items:flex-start; padding:10px;"><span class="muted" style="font-size:0.68rem;">SALES / MERCH</span><strong class="mono">${fmtMoney(recap.salesRev)}</strong></div>
