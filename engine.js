@@ -349,7 +349,7 @@ let localSaveWarningShown = false;
 
 function resetWeekAcc() {
   weekAcc = {
-    incomeWindowVersion: 2,
+    incomeWindowVersion: 2, cashStart: state ? Math.round(state.artist.cash || 0) : 0,
     streamRev: 0, salesRev: 0, ytRev: 0, tourRev: 0, labelNet: 0, brandRev: 0, platformRev: 0,
     ownBrandRev: 0, digitalSalesRev: 0, albumSalesRev: 0, merchRev: 0, communityRev: 0,
     investmentRev: 0, assetUpkeep: 0,
