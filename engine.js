@@ -54,7 +54,7 @@ const MV_TIERS = [
   { id: 'studio', name: 'High-Concept Studio MV', cost: 65000, energy: 24, boost: 95, hype: 22 },
   { id: 'cinema', name: 'Blockbuster Cinema MV', cost: 200000, energy: 32, boost: 150, hype: 32 }
 ];
-const OWN_LABEL_STREAM_BONUS = 35;
+const OWN_LABEL_STREAM_BONUS = 85;
 
 const TOUR_TIERS = [
   { id: 'club', name: 'Club Run', cost: 15000, cap: 900, price: 38, minPop: 5, showsMin: 6, showsMax: 12, merchPerTicket: 12, weeklyOverhead: 4500, venueCut: 0.16 },
