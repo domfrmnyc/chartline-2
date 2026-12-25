@@ -60,19 +60,22 @@ function getIncomePeriodTotals(period) {
     if (period === 'month') return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` === currentMonth;
     return false;
   };
-  if (period !== 'week') {
-    records.filter(r => belongs(r.date)).forEach(r => {
-      const b = r.incomeBreakdown || {};
-      INCOME_SOURCE_LABELS.forEach(([key]) => totals[key] += Number(b[key]) || 0);
-      INCOME_EXPENSE_LABELS.forEach(([key]) => expenses[key] += Number(b.expenses?.[key]) || 0);
-    });
-  }
+  const periodRecords = period !== 'week' ? records.filter(r => belongs(r.date)) : [];
+  periodRecords.forEach(r => {
+    const b = r.incomeBreakdown || {};
+    INCOME_SOURCE_LABELS.forEach(([key]) => totals[key] += Number(b[key]) || 0);
+    INCOME_EXPENSE_LABELS.forEach(([key]) => expenses[key] += Number(b.expenses?.[key]) || 0);
+  });
   const live = currentWeekIncomeBreakdown();
   INCOME_SOURCE_LABELS.forEach(([key]) => totals[key] += Number(live[key]) || 0);
   INCOME_EXPENSE_LABELS.forEach(([key]) => expenses[key] += Number(live.expenses[key]) || 0);
   const gross = Object.values(totals).reduce((a, n) => a + n, 0);
   const expenseTotal = Object.values(expenses).reduce((a, n) => a + n, 0);
-  return { totals, expenses, gross, expenseTotal, net: gross - expenseTotal };
+  const firstCashRecord = periodRecords.find(r => Number.isFinite(r.cashStart));
+  const liveCashStart = Number.isFinite(weekAcc?.cashStart) ? weekAcc.cashStart : null;
+  const cashStart = period === 'week' ? liveCashStart : firstCashRecord ? firstCashRecord.cashStart : (periodRecords.length ? null : liveCashStart);
+  const cashEnd = Math.round(Number(state.artist.cash) || 0);
+  return { totals, expenses, gross, expenseTotal, net: gross - expenseTotal, cashStart, cashEnd, cashChange: cashStart === null ? null : cashEnd - cashStart };
 }
 
 function renderIncomeDashboard() {
