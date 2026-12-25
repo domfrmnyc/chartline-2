@@ -50,7 +50,7 @@
       history:[], news:[]
     };
     const s=state.industry.ownedStreamingService;
-    s.history ||= []; s.news ||= []; s.quality ??= 55; s.promoWeeks ??= 0; s.streamRate ??= 0.60; s.artistCatalogShare ??= 0.10;
+    s.history ||= []; s.news ||= []; s.quality ??= 55; s.promoWeeks ??= 0; s.streamRate ??= 0.60; s.artistCatalogShare ??= 0.10; s.plan ||= 'standard';
     return s;
   }
   function serviceNews(title, detail) {
@@ -67,6 +67,13 @@
     if(state.artist.cash<fee){showToast('You need $250,000 to build and launch your service.');return;}
     state.artist.cash-=fee;s.name=name||'Streamline';s.launched=true;s.launchDate=state.meta.date;
     serviceNews('Service launched',s.name+' is now live and accepting subscribers.');
+    saveCurrentSlot(true);renderAll();
+  };
+  window.setOwnedStreamingServicePlan = function(planId) {
+    const s=serviceState();
+    if(!['free','standard','premium'].includes(planId))return;
+    s.plan=planId;
+    serviceNews('Subscription plan changed',({free:'Free with ads',standard:'Standard · $9.99/month',premium:'Premium · $14.99/month'})[planId]+' is now active.');
     saveCurrentSlot(true);renderAll();
   };
   window.promoteOwnedStreamingService = function() {
@@ -96,7 +103,9 @@
     if(!s?.launched)return;
     s.streamRate ??= 0.60;
     s.artistCatalogShare ??= 0.10;
-    const demand=(state.artist.fans*.16+state.artist.monthlyListeners*.055)*(0.55+s.quality/180)*(s.promoWeeks>0?1.45:1);
+    const plans = { free:{weeklyRate:0.60,demand:1.35}, standard:{weeklyRate:9.99/4.33,demand:1}, premium:{weeklyRate:14.99/4.33,demand:0.78} };
+    const plan = plans[s.plan] || plans.standard;
+    const demand=(state.artist.fans*.16+state.artist.monthlyListeners*.055)*(0.55+s.quality/180)*plan.demand*(s.promoWeeks>0?1.45:1);
     const previous=Number(s.subscribers)||0;
     s.subscribers=Math.max(0,Math.round(previous*.72+demand*.28));
     const streams=Math.round(s.subscribers*13.5);
@@ -117,7 +126,7 @@
       t.totalRev=(t.totalRev||0)+Math.round(trackStreams*s.streamRate);
     });
     const artistPayout=Math.round(allocated*s.streamRate);
-    const gross=Math.round(s.subscribers*2.15);
+    const gross=Math.round(s.subscribers*plan.weeklyRate);
     const externalLicensePayout=Math.round(gross*.40);
     const operations=Math.round(2500+s.subscribers*.08);
     const profit=gross-externalLicensePayout-operations-artistPayout;
@@ -179,7 +188,7 @@
           <section class="cl-dsp-card"><h3>Company news</h3>${news}</section>
         </div>
         <div class="cl-dsp-lower cl-dsp-actions" style="grid-template-columns:1fr;padding-top:0">
-          <section class="cl-dsp-card"><h3>Manage your service</h3><div class="cl-dsp-muted">${s.promoWeeks>0?'Promotion active for '+s.promoWeeks+' more weeks.':'Campaigns help attract subscribers for four weeks.'} Platform upgrades improve listener conversion and retention.</div><div class="cl-dsp-action"><button class="btn btn-sm" style="background:#e84b9a;color:#160b12" onclick="promoteOwnedStreamingService()">Promote service · $50,000</button><button class="btn btn-sm btn-ghost" onclick="upgradeOwnedStreamingService()">Upgrade quality · $100,000</button><input id="clDspRename" value="${esc(s.name)}" maxlength="32" aria-label="Service name" style="max-width:200px;padding:7px 10px;border-radius:8px;border:1px solid #403b47;background:#111015;color:#fff"><button class="btn btn-sm btn-ghost" onclick="renameOwnedStreamingService()">Rename</button></div></section>
+          <section class="cl-dsp-card"><h3>Manage your service</h3><div class="cl-dsp-muted">${s.promoWeeks>0?'Promotion active for '+s.promoWeeks+' more weeks.':'Campaigns help attract subscribers for four weeks.'} Platform upgrades improve listener conversion and retention.</div><label class="cl-dsp-muted" style="display:inline-flex;align-items:center;gap:9px;margin-top:12px">Subscription plan<select onchange="setOwnedStreamingServicePlan(this.value)" style="padding:7px 10px;border-radius:8px;background:#111015;color:#fff;border:1px solid #403b47"><option value="free" ${s.plan==='free'?'selected':''}>Free with ads · $0</option><option value="standard" ${s.plan==='standard'?'selected':''}>Standard · $9.99/mo</option><option value="premium" ${s.plan==='premium'?'selected':''}>Premium · $14.99/mo</option></select></label><div class="cl-dsp-action"><button class="btn btn-sm" style="background:#e84b9a;color:#160b12" onclick="promoteOwnedStreamingService()">Promote service · $50,000</button><button class="btn btn-sm btn-ghost" onclick="upgradeOwnedStreamingService()">Upgrade quality · $100,000</button><input id="clDspRename" value="${esc(s.name)}" maxlength="32" aria-label="Service name" style="max-width:200px;padding:7px 10px;border-radius:8px;border:1px solid #403b47;background:#111015;color:#fff"><button class="btn btn-sm btn-ghost" onclick="renameOwnedStreamingService()">Rename</button></div></section>
         </div>
       </div>`;
   };
