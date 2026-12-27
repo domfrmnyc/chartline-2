@@ -298,7 +298,6 @@ function renderPublishingApp() {
     }).join('') : '<div class="pb-rights-item"><span class="muted">No albums released yet.</span></div>';
     const orphanAlbumTracks = tracks.filter(t => t.albumId && !albums.some(a => a.id === t.albumId));
     const totalMasters = tracks.filter(t => t.ownsMasters).length;
-    const mastersValue = tracks.filter(t => t.ownsMasters).reduce((sum,t) => sum + (typeof getMasterValuation === 'function' ? getMasterValuation(t) : 25000),0);
     body = `
       <div class="pb-rights-summary">
         <div class="pb-rights-stat"><div class="lbl">Masters value</div><div class="val mono">${fmtMoney(masterVal)}</div></div>
