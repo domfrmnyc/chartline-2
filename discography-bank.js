@@ -217,5 +217,5 @@
   window.discographyBankChoose=chooseBank;
   CLBus.onMigrate(ensureBank);
   CLBus.onWeek(settleBankWeek);
-  CLBus.registerApp({id:APP_ID,name:'Discography Bank',cat:'Career',icon:'▣',bg:'linear-gradient(135deg,#172b48,#54208c)',fg:'#fff'},renderBank);
+  CLBus.registerApp({id:APP_ID,name:'Banking',cat:'Career',icon:'▣',bg:'linear-gradient(135deg,#172b48,#54208c)',fg:'#fff'},renderBank);
 })();
