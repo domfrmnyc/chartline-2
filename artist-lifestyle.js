@@ -282,16 +282,19 @@ function renderArtistLifeZillow() {
     html=html.replace('</main>',artistLifeDetailExtras(home)+'</main>');
     return html;
   }
+  html=html.replace('<option value="5000000" ${REAL_ESTATE_UI.maxPrice===5000000?\'selected\':\'\'}>Up to ${realEstateMoney(5000000)}</option>','<option value="5000000" ${REAL_ESTATE_UI.maxPrice===5000000?\'selected\':\'\'}>Up to ${realEstateMoney(5000000)}</option><option value="10000000" ${REAL_ESTATE_UI.maxPrice===10000000?\'selected\':\'\'}>Up to ${realEstateMoney(10000000)}</option><option value="25000000" ${REAL_ESTATE_UI.maxPrice===25000000?\'selected\':\'\'}>Up to ${realEstateMoney(25000000)}</option><option value="50000000" ${REAL_ESTATE_UI.maxPrice===50000000?\'selected\':\'\'}>Up to ${realEstateMoney(50000000)}</option>');
   const last=html.lastIndexOf('</div>');
   if(last>=0)html=html.slice(0,last)+artistLifeManagementPanel()+html.slice(last);
   return html;
 }
 
+const ARTIST_LIFE_BASE_CARD = realEstateCard;
 function artistLifeCardWithUnlock(home) {
-  const card=realEstateCard(home);
+  const card=ARTIST_LIFE_BASE_CARD(home);
   if(artistLifeUnlocked(home))return card;
   return card.replace('</article>',`<div class="al-card-lock">Career unlock · ${esc(artistLifeUnlockText(home))}</div></article>`);
 }
+realEstateCard = artistLifeCardWithUnlock;
 
 function renderArtistLifeZillowApp() {
   return renderArtistLifeZillow();
