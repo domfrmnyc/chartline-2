@@ -31,7 +31,8 @@ function ensurePubCatalogSystems(s) {
 }
 
 function pubCatalogRecord(item, kind, type, owner, detail) {
-  ensurePubCatalogSystems(state);
+  const p = state.industry.publishingIP;
+  p.masterMarket ||= { deals: [], licenses: [], timeline: [], plannedRerecords: [] };
   const entry = { id: uid('own_'), itemId: item.id, itemTitle: item.title, kind, type, owner, detail, date: state.meta.date, week: state.meta.week };
   item.ownershipHistory ||= [];
   item.ownershipHistory.push(entry);
