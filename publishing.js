@@ -54,6 +54,36 @@
     .pb-split-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:#1f2937;margin:8px 0}
     .pb-seg-art{background:#10b981}.pb-seg-cw{background:#3b82f6}.pb-seg-pr{background:#f59e0b}.pb-seg-sold{background:#ef4444}
     .pb-stmt-row{display:grid;grid-template-columns:.85fr .8fr .8fr .8fr .9fr;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);font-size:.78rem}
+    .pb-album-disclosure{border-bottom:1px solid rgba(255,255,255,.06)}
+    .pb-album-disclosure:last-child{border-bottom:0}
+    .pb-album-disclosure>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:15px 17px;cursor:pointer;transition:background .16s ease}
+    .pb-album-disclosure>summary::-webkit-details-marker{display:none}
+    .pb-album-disclosure>summary:hover{background:rgba(255,255,255,.035)}
+    .pb-album-cover{width:42px;height:42px;flex:0 0 42px;border:1px solid rgba(103,232,249,.16);border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(34,211,238,.2),rgba(59,130,246,.11));font-size:1.05rem}
+    .pb-album-disclosure-title{min-width:0;flex:1}
+    .pb-album-disclosure-title strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.86rem}
+    .pb-album-disclosure-title small{display:block;color:var(--muted);font-size:.7rem;margin-top:3px}
+    .pb-album-caret{color:#67e8f9;font-size:1.05rem;transition:transform .18s ease}
+    .pb-album-disclosure[open] .pb-album-caret{transform:rotate(180deg)}
+    .pb-album-disclosure-body{border-top:1px solid rgba(255,255,255,.055);background:rgba(0,0,0,.12)}
+    .pb-split-layout{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+    .pb-split-panel{overflow:hidden;border:1px solid rgba(255,255,255,.085);border-radius:18px;background:linear-gradient(150deg,rgba(24,30,42,.96),rgba(14,18,27,.98))}
+    .pb-split-panel-head{padding:17px 18px;border-bottom:1px solid rgba(255,255,255,.07);display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .pb-split-panel-head h3{font-size:1rem}
+    .pb-split-panel-head p{font-size:.72rem;color:var(--muted);margin-top:3px}
+    .pb-split-list{max-height:680px;overflow:auto}
+    .pb-split-track{padding:15px 17px;border-bottom:1px solid rgba(255,255,255,.055)}
+    .pb-split-track:last-child{border-bottom:0}
+    .pb-split-track-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+    .pb-split-track-title{min-width:0}
+    .pb-split-track-title strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pb-split-track-title small{display:block;color:var(--muted);font-size:.7rem;margin-top:4px}
+    .pb-split-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+    .pb-split-legend{display:flex;gap:7px 13px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:.69rem}
+    .pb-split-legend span{white-space:nowrap}
+    .pb-split-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .pb-split-controls>span{display:flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid rgba(255,255,255,.06);border-radius:9px;background:rgba(255,255,255,.025);font-size:.68rem}
+    .pb-split-controls .btn{min-width:23px}
     @media(max-width:920px){.pb-rights-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-rights-columns{grid-template-columns:1fr}}
     @media(max-width:680px){.pb-app .pb-hero{padding:18px}.pb-app .pb-hero>.card-hd{display:grid}.pb-app .pill-tabs{justify-content:flex-start}.pb-stmt-row{grid-template-columns:1fr .8fr .9fr}.pb-hide{display:none}.pb-rights-item{padding:11px 12px}.pb-rights-numbers small{white-space:normal}}
   `;
@@ -291,10 +321,10 @@ function renderPublishingApp() {
     const albumsHtml = albums.length ? albums.map(album => {
       const songs = albumTracks(album);
       const albumValue = songs.reduce((sum,t) => sum + pubGetTrackValue(t),0);
-      return `<section class="pb-album-block">
-        <div class="pb-album-label"><strong>${esc(album.title || 'Untitled album')}</strong><span>${songs.length} song${songs.length===1?'':'s'} · ${fmtMoney(albumValue)}</span></div>
-        ${songs.length ? songs.map(t => rightsLine(t,'album')).join('') : '<div class="pb-rights-item"><span class="muted">No linked tracks found for this album.</span></div>'}
-      </section>`;
+      return `<details class="pb-album-disclosure">
+        <summary><div class="pb-album-cover">▤</div><div class="pb-album-disclosure-title"><strong>${esc(album.title || 'Untitled album')}</strong><small>${songs.length} song${songs.length===1?'':'s'} · ${esc(album.format || 'Album')}</small></div><span class="badge">${fmtMoney(albumValue)}</span><span class="pb-album-caret">⌄</span></summary>
+        <div class="pb-album-disclosure-body">${songs.length ? songs.map(t => rightsLine(t,'album')).join('') : '<div class="pb-rights-item"><span class="muted">No linked tracks found for this album.</span></div>'}</div>
+      </details>`;
     }).join('') : '<div class="pb-rights-item"><span class="muted">No albums released yet.</span></div>';
     const orphanAlbumTracks = tracks.filter(t => t.albumId && !albums.some(a => a.id === t.albumId));
     const totalMasters = tracks.filter(t => t.ownsMasters).length;
@@ -317,32 +347,33 @@ function renderPublishingApp() {
         </section>
       </div>`;
   } else if (PUB_UI.tab === 'splits') {
-    body = `<div class="list-stack">${state.catalog.tracks.length ? state.catalog.tracks.slice(0, 14).map(t => {
+    const tracks = state.catalog.tracks || [];
+    const albums = state.catalog.albums || [];
+    const singles = tracks.filter(t => !t.albumId).sort((a,b) => String(a.title||'').localeCompare(String(b.title||'')));
+    const albumTracks = album => tracks.filter(t => t.albumId === album.id).sort((a,b) => String(a.title||'').localeCompare(String(b.title||'')));
+    const splitTrack = t => {
       const sp = pubGetTrackSplit(t);
-      const keep = Math.max(0, sp.artistPct - sp.soldPct);
-      const tv = pubGetTrackValue(t);
-      return `<div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div><strong>${esc(t.title)}</strong> <span class="muted mono" style="font-size:0.74rem;">· Pub Val: <strong style="color:#22d3ee;">${fmtMoney(tv)}</strong></span></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-ghost btn-sm" ${keep<25?'disabled':''} onclick="pubSellPartial('${t.id}',25)">Sell 25%</button>
-            <button class="btn btn-ghost btn-sm" ${keep<50?'disabled':''} onclick="pubSellPartial('${t.id}',50)">Sell 50%</button>
-          </div>
+      const keep = Math.max(0, (sp.artistPct || 0) - (sp.soldPct || 0));
+      const value = pubGetTrackValue(t);
+      return `<article class="pb-split-track">
+        <div class="pb-split-track-top">
+          <div class="pb-split-track-title"><strong>${esc(t.title || 'Untitled track')}</strong><small>${fmtCompact(t.totalStreams || 0)} streams · Publishing value <b style="color:#67e8f9">${fmtMoney(value)}</b></small></div>
+          <div class="pb-split-actions"><button class="btn btn-ghost btn-sm" ${keep<25?'disabled':''} onclick="pubSellPartial('${t.id}',25)">Sell 25%</button><button class="btn btn-ghost btn-sm" ${keep<50?'disabled':''} onclick="pubSellPartial('${t.id}',50)">Sell 50%</button></div>
         </div>
-        <div class="pb-split-bar">
-          <div class="pb-seg-art" style="width:${keep}%;"></div>
-          <div class="pb-seg-cw" style="width:${sp.coWriterPct}%;"></div>
-          <div class="pb-seg-pr" style="width:${sp.producerPct}%;"></div>
-          <div class="pb-seg-sold" style="width:${sp.soldPct}%;"></div>
-        </div>
-        <div class="mono muted" style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.72rem;align-items:center;">
-          <span style="color:#34d399;">● Yours: ${keep}%</span>
-          <span style="color:#60a5fa;">● Co-Writers: ${sp.coWriterPct}% <button class="btn btn-ghost btn-sm" style="padding:1px 6px;" onclick="pubAdjustSplit('${t.id}','coWriterPct',-5)">-</button><button class="btn btn-ghost btn-sm" style="padding:1px 6px;" onclick="pubAdjustSplit('${t.id}','coWriterPct',5)">+</button></span>
-          <span style="color:#fbbf24;">● Producer: ${sp.producerPct}% <button class="btn btn-ghost btn-sm" style="padding:1px 6px;" onclick="pubAdjustSplit('${t.id}','producerPct',-5)">-</button><button class="btn btn-ghost btn-sm" style="padding:1px 6px;" onclick="pubAdjustSplit('${t.id}','producerPct',5)">+</button></span>
-          ${sp.soldPct ? `<span style="color:#f87171;">● Sold: ${sp.soldPct}%</span>` : ''}
-        </div>
-      </div>`;
-    }).join('') : '<div class="card"><p class="muted">Release tracks first to manage split sheets.</p></div>'}</div>`;
+        <div class="pb-split-bar"><div class="pb-seg-art" style="width:${keep}%;"></div><div class="pb-seg-cw" style="width:${sp.coWriterPct}%;"></div><div class="pb-seg-pr" style="width:${sp.producerPct}%;"></div><div class="pb-seg-sold" style="width:${sp.soldPct}%;"></div></div>
+        <div class="pb-split-legend mono"><span style="color:#34d399">● Yours ${keep}%</span><span style="color:#60a5fa">● Co-writers ${sp.coWriterPct}%</span><span style="color:#fbbf24">● Producer ${sp.producerPct}%</span>${sp.soldPct ? `<span style="color:#f87171">● Sold ${sp.soldPct}%</span>` : ''}</div>
+        <div class="pb-split-controls"><span style="color:#60a5fa">Co-writers <button class="btn btn-ghost btn-sm" onclick="pubAdjustSplit('${t.id}','coWriterPct',-5)">−</button><b>${sp.coWriterPct}%</b><button class="btn btn-ghost btn-sm" onclick="pubAdjustSplit('${t.id}','coWriterPct',5)">+</button></span><span style="color:#fbbf24">Producer <button class="btn btn-ghost btn-sm" onclick="pubAdjustSplit('${t.id}','producerPct',-5)">−</button><b>${sp.producerPct}%</b><button class="btn btn-ghost btn-sm" onclick="pubAdjustSplit('${t.id}','producerPct',5)">+</button></span></div>
+      </article>`;
+    };
+    const albumGroups = albums.length ? albums.map(album => {
+      const songs = albumTracks(album);
+      return `<details class="pb-album-disclosure"><summary><div class="pb-album-cover">▤</div><div class="pb-album-disclosure-title"><strong>${esc(album.title || 'Untitled album')}</strong><small>${songs.length} song${songs.length===1?'':'s'} · ${esc(album.format || 'Album')}</small></div><span class="badge">${songs.length} tracks</span><span class="pb-album-caret">⌄</span></summary><div class="pb-album-disclosure-body">${songs.length ? songs.map(splitTrack).join('') : '<div class="pb-split-track muted">No linked tracks found for this album.</div>'}</div></details>`;
+    }).join('') : '<div class="pb-split-track muted">No albums released yet.</div>';
+    const orphanAlbumTracks = tracks.filter(t => t.albumId && !albums.some(a => a.id === t.albumId));
+    body = `<div class="pb-split-layout">
+      <section class="pb-split-panel"><div class="pb-split-panel-head"><div><h3>♫ Singles</h3><p>Adjust songwriter and producer shares for every standalone single.</p></div><span class="badge">${singles.length} songs</span></div><div class="pb-split-list">${singles.length ? singles.map(splitTrack).join('') : '<div class="pb-split-track muted">Release a standalone single to manage its split sheet.</div>'}</div></section>
+      <section class="pb-split-panel"><div class="pb-split-panel-head"><div><h3>▤ Albums</h3><p>Choose an album to open its complete track list.</p></div><span class="badge">${tracks.filter(t=>t.albumId).length} songs</span></div><div class="pb-split-list">${albumGroups}${orphanAlbumTracks.length ? `<details class="pb-album-disclosure"><summary><div class="pb-album-cover">♪</div><div class="pb-album-disclosure-title"><strong>Other album tracks</strong><small>${orphanAlbumTracks.length} songs</small></div><span class="pb-album-caret">⌄</span></summary><div class="pb-album-disclosure-body">${orphanAlbumTracks.map(splitTrack).join('')}</div></details>` : ''}</div></section>
+    </div>`;
   } else if (PUB_UI.tab === 'samples') {
     body = `
       <div class="card">
