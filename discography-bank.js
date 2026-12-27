@@ -52,7 +52,7 @@
     .db-score strong{font-size:1.25rem;line-height:1.1}.db-score span{font-size:.6rem;color:#46dc89}
     .db-score-copy{font-size:.74rem;line-height:1.45;color:#a8adba}.db-score-copy b{display:block;color:#f4f3fa;font-size:.9rem;margin-bottom:3px}
     .db-debt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-    .db-debt{background:#1d202a;border-radius:11px;padding:11px}.db-debt span{display:block;color:#9da4b2;font-size:.68rem}.db-debt strong{display:block;margin-top:5px;font-size:.95rem}
+    .db-debt{background:#1d202a;border-radius:11px;padding:11px}.db-debt span{display:block;color:#9da4b2;font-size:.68rem}.db-debt strong{display:block;margin-top:5px;font-size:.95rem}.db-debt-action{display:flex;align-items:center;justify-content:space-between;gap:9px}.db-debt-action button{border:1px solid #5b486d;border-radius:8px;background:#292330;color:#e9c9ff;padding:7px 9px;font-weight:750;font-size:.64rem;cursor:pointer;white-space:nowrap}
     .db-loans{display:grid;gap:8px;margin-bottom:13px}
     .db-loan{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#171a22;border:1px solid #2d303b;border-radius:13px;padding:12px 14px}
     .db-loan strong{display:block;font-size:.8rem}.db-loan small{display:block;color:#a4a9b5;font-size:.68rem;margin-top:4px}
@@ -155,6 +155,19 @@
     addTxn(bank,{week:state.meta.week,date:state.meta.date,label:offer.name+' proceeds · '+selected.name,amount:offer.principal,type:'income'});
     saveCurrentSlot();renderAll();showToast(money(offer.principal)+' deposited into '+selected.name+'.');
   }
+  function payOffBankLoan(loanId) {
+    const bank=ensureBank(state);
+    const loan=bank.loans.find(item=>item.id===loanId);
+    if(!loan)return showToast('That loan is no longer active.');
+    const payoff=Math.ceil(Math.max(0,Number(loan.balance)||0));
+    if(!payoff)return showToast('This loan is already paid off.');
+    if(state.artist.cash<payoff)return showToast('You need '+money(payoff)+' available to pay this loan off early.');
+    state.artist.cash-=payoff;
+    bank.loans=bank.loans.filter(item=>item.id!==loanId);
+    bank.creditScore=Math.min(850,bank.creditScore+30);
+    addTxn(bank,{week:state.meta.week,date:state.meta.date,label:'Early loan payoff · '+loan.name,amount:-payoff,type:'expense'});
+    saveCurrentSlot();renderAll();showToast(loan.name+' paid off early. Credit score increased by 30.');
+  }
   function settleBankWeek(s,recap) {
     const bank=ensureBank(s);
     if(recap)appendRecapTransactions(bank,recap);
@@ -201,7 +214,7 @@
       const eligible=bank.creditScore>=offer.minScore&&bank.loans.length<(bank.creditScore>=760?5:bank.creditScore>=700?3:2);
       return `<article class="db-loan"><div><strong>${esc(offer.name)} · ${money(offer.principal)}</strong><small>${(apr*100).toFixed(1)}% APR · ${Math.round(offer.weeks/52*10)/10} years · ${money(payment)}/week · estimated interest ${money(payment*offer.weeks-offer.principal)}</small></div><button onclick="discographyBankApply('${offer.id}')" ${eligible?'':'disabled'}>${eligible?'Apply':bank.creditScore<offer.minScore?'Score required':'Limit reached'}</button></article>`;
     }).join('');
-    const activeLoans=bank.loans.map(loan=>`<div class="db-debt"><span>${esc(loan.name)} · ${Math.max(0,Number(loan.weeksLeft)||0)} weeks left</span><strong>${money(loan.balance)} remaining</strong></div>`).join('');
+    const activeLoans=bank.loans.map(loan=>`<div class="db-debt db-debt-action"><div><span>${esc(loan.name)} · ${Math.max(0,Number(loan.weeksLeft)||0)} weeks left</span><strong>${money(loan.balance)} remaining</strong></div><button onclick="discographyBankPayOff('${loan.id}')">Pay off early</button></div>`).join('');
     const bankCards=BANKS.map(item=>{const eligible=bankEligible(item),active=item.id===selectedBank.id;return `<article class="db-bank-choice ${active?'current':''}"><div class="db-bank-choice-top"><div><span class="db-bank-tier">${esc(item.tier)}</span><h4>${esc(item.name)}</h4></div><span class="db-bank-mark">${active?'ACTIVE':eligible?'ELIGIBLE':'LOCKED'}</span></div><p>${esc(item.tagline)}</p><small>${esc(bankRequirementText(item))}</small><div class="db-bank-benefit">${item.aprDiscount?((item.aprDiscount*100).toFixed(2)+'% lower loan APR'):'Standard loan pricing'}</div><button ${active||!eligible?'disabled':''} onclick="discographyBankChoose('${item.id}')">${active?'Banking here':eligible?'Choose this bank':'Requirements not met'}</button></article>`}).join('');
     const periods=['week','month','year'].map(p=>`<button class="${period===p?'active':''}" onclick="setIncomePeriod('${p}')">${p[0].toUpperCase()+p.slice(1)}</button>`).join('');
     return `<section class="db-page">
@@ -215,6 +228,7 @@
   }
   window.discographyBankApply=applyBankLoan;
   window.discographyBankChoose=chooseBank;
+  window.discographyBankPayOff=payOffBankLoan;
   CLBus.onMigrate(ensureBank);
   CLBus.onWeek(settleBankWeek);
   CLBus.registerApp({id:APP_ID,name:'Banking',cat:'Career',icon:'▣',bg:'linear-gradient(135deg,#172b48,#54208c)',fg:'#fff'},renderBank);
