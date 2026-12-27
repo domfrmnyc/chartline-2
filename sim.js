@@ -576,7 +576,8 @@ function stepOneDay() {
       (1 + (trk.mvBoost || 0) / 80) *
       (trk.satMult || 1) * trkBoost * tourStreamBoost * featBoost *
       (trk.distributionWeeks > 0 ? 1.15 : 1) *
-      (isFirstWeek ? 1 + (trk.firstWeekStreamBoost || 0) : 1);
+      (isFirstWeek ? 1 + (trk.firstWeekStreamBoost || 0) : 1) *
+      (Number(trk.careerCampaignUntilWeek) >= Number(state.meta.week) ? 1 + (Number(trk.careerCampaignBoostPct) || 0) : 1);
 
     const dStreams = Math.max(80, Math.round(demand * decay * rand(0.88, 1.15) + botDay / Math.max(1, state.catalog.tracks.length)));
     const firstWeekSalesBoost = isFirstWeek ? 1 + (trk.firstWeekSalesBoost || 0) : 1;
