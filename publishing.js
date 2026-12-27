@@ -11,14 +11,51 @@
   const s = document.createElement('style');
   s.id = 'cl-pub-css';
   s.textContent = `
-    .pb-hero { background:linear-gradient(125deg,#0f172a 0%,#0b1a1e 55%,rgba(6,182,212,0.16) 100%); border:1px solid rgba(6,182,212,0.4); border-radius:16px; padding:22px; }
-    .pb-split-bar { display:flex; height:8px; border-radius:99px; overflow:hidden; background:#1f2937; margin:8px 0; }
-    .pb-seg-art { background:#10b981; }
-    .pb-seg-cw { background:#3b82f6; }
-    .pb-seg-pr { background:#f59e0b; }
-    .pb-seg-sold { background:#ef4444; }
-    .pb-stmt-row { display:grid; grid-template-columns:0.85fr 0.8fr 0.8fr 0.8fr 0.9fr; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.06); font-size:0.78rem; }
-    @media(max-width:680px){ .pb-stmt-row { grid-template-columns:1fr 0.8fr 0.9fr; } .pb-hide { display:none; } }
+    .pb-app{display:grid;gap:18px}
+    .pb-hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 92% 0%,rgba(34,211,238,.2),transparent 35%),linear-gradient(135deg,#101927 0%,#0d121c 55%,#102b31 100%);border:1px solid rgba(103,232,249,.2);border-radius:22px;padding:26px;box-shadow:0 18px 55px rgba(0,0,0,.22)}
+    .pb-hero:after{content:"";position:absolute;width:250px;height:250px;border:1px solid rgba(103,232,249,.09);border-radius:50%;right:-80px;top:-120px;box-shadow:0 0 0 24px rgba(103,232,249,.025),0 0 0 48px rgba(103,232,249,.02);pointer-events:none}
+    .pb-app .pb-hero>.card-hd{position:relative;z-index:1;align-items:flex-start;gap:20px}
+    .pb-app .pb-hero h2{font-size:clamp(1.35rem,2vw,1.9rem);letter-spacing:-.035em;margin:2px 0 6px}
+    .pb-app .pill-tabs{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+    .pb-app .pill-tab{border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:8px 13px;background:rgba(255,255,255,.035);transition:all .18s ease}
+    .pb-app .pill-tab:hover{border-color:rgba(103,232,249,.42);background:rgba(34,211,238,.08)}
+    .pb-app .pill-tab.active{background:#67e8f9;color:#062127;border-color:#67e8f9;font-weight:800;box-shadow:0 5px 18px rgba(34,211,238,.16)}
+    .pb-app>.grid-2,.pb-app>.grid-3{gap:14px}
+    .pb-app>.grid-2>.card,.pb-app>.grid-3>.kpi,.pb-app>.card{border-radius:17px;border-color:rgba(255,255,255,.085);background:linear-gradient(145deg,rgba(25,31,44,.94),rgba(16,19,28,.96));box-shadow:0 8px 25px rgba(0,0,0,.12)}
+    .pb-app>.grid-2>.card{padding:19px}
+    .pb-app>.grid-2>.card:hover{border-color:rgba(103,232,249,.22)}
+    .pb-rights-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:2px 0 0}
+    .pb-rights-head h3{font-size:1.16rem;margin-bottom:4px}
+    .pb-rights-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .pb-rights-stat{padding:16px 17px;border:1px solid rgba(255,255,255,.08);border-radius:15px;background:linear-gradient(140deg,rgba(26,34,48,.96),rgba(17,22,31,.96))}
+    .pb-rights-stat .lbl{font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:800}
+    .pb-rights-stat .val{font-size:clamp(1rem,1.5vw,1.35rem);margin-top:8px;line-height:1.15}
+    .pb-rights-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+    .pb-rights-panel{overflow:hidden;border:1px solid rgba(255,255,255,.085);border-radius:18px;background:linear-gradient(150deg,rgba(24,30,42,.96),rgba(14,18,27,.98))}
+    .pb-rights-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 18px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .pb-rights-panel-head h3{font-size:1rem}
+    .pb-rights-list{display:grid;gap:0;max-height:620px;overflow:auto}
+    .pb-rights-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 17px;border-bottom:1px solid rgba(255,255,255,.055)}
+    .pb-rights-item:last-child{border-bottom:0}
+    .pb-rights-item:hover{background:rgba(255,255,255,.025)}
+    .pb-rights-main{min-width:0;display:flex;align-items:center;gap:11px}
+    .pb-rights-art{width:39px;height:39px;flex:0 0 39px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(34,211,238,.2),rgba(59,130,246,.12));border:1px solid rgba(103,232,249,.13);font-size:1rem}
+    .pb-rights-title{font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pb-rights-meta{font-size:.72rem;color:var(--muted);margin-top:3px}
+    .pb-rights-numbers{text-align:right;white-space:nowrap}
+    .pb-rights-numbers strong{display:block;font-size:.82rem}
+    .pb-rights-numbers small{display:block;font-size:.68rem;color:var(--muted);margin-top:3px}
+    .pb-album-block{border-bottom:1px solid rgba(255,255,255,.06)}
+    .pb-album-block:last-child{border-bottom:0}
+    .pb-album-label{display:flex;justify-content:space-between;gap:10px;padding:12px 17px;background:rgba(255,255,255,.025)}
+    .pb-album-label strong{font-size:.81rem}
+    .pb-album-label span{font-size:.69rem;color:var(--muted)}
+    .pb-album-block .pb-rights-item{padding-left:26px}
+    .pb-split-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:#1f2937;margin:8px 0}
+    .pb-seg-art{background:#10b981}.pb-seg-cw{background:#3b82f6}.pb-seg-pr{background:#f59e0b}.pb-seg-sold{background:#ef4444}
+    .pb-stmt-row{display:grid;grid-template-columns:.85fr .8fr .8fr .8fr .9fr;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);font-size:.78rem}
+    @media(max-width:920px){.pb-rights-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-rights-columns{grid-template-columns:1fr}}
+    @media(max-width:680px){.pb-app .pb-hero{padding:18px}.pb-app .pb-hero>.card-hd{display:grid}.pb-app .pill-tabs{justify-content:flex-start}.pb-stmt-row{grid-template-columns:1fr .8fr .9fr}.pb-hide{display:none}.pb-rights-item{padding:11px 12px}.pb-rights-numbers small{white-space:normal}}
   `;
   document.head.appendChild(s);
 })();
@@ -238,16 +275,48 @@ function renderPublishingApp() {
   let body = '';
 
   if (PUB_UI.tab === 'rights') {
-    body = `
-      <div class="grid-2">
-        <div class="card"><div class="card-hd"><h3>Masters Valuation</h3><span class="badge">Recordings</span></div><div class="val mono" style="font-size:1.7rem;">${fmtMoney(masterVal)}</div><div class="muted" style="font-size:0.78rem;margin-top:4px;">Owned sound recordings across ${state.catalog.tracks.filter(t=>t.ownsMasters).length} tracks.</div></div>
-        <div class="card" style="border-color:rgba(6,182,212,0.45);"><div class="card-hd"><h3>Publishing & IP Valuation</h3><span class="badge badge-blue">Compositions</span></div><div class="val mono" style="font-size:1.7rem;color:#22d3ee;">${fmtMoney(pubVal)}</div><div class="muted" style="font-size:0.78rem;margin-top:4px;">Your songwriting shares + ${p.stakes.length} real-world artist stake(s).</div></div>
+    const tracks = state.catalog.tracks || [];
+    const albums = state.catalog.albums || [];
+    const singles = tracks.filter(t => !t.albumId).sort((a,b) => String(a.title||'').localeCompare(String(b.title||'')));
+    const albumTracks = album => tracks.filter(t => t.albumId === album.id).sort((a,b) => String(a.title||'').localeCompare(String(b.title||'')));
+    const rightsLine = (t, kind) => {
+      const split = pubGetTrackSplit(t);
+      const kept = Math.max(0, (split.artistPct || 0) - (split.soldPct || 0));
+      const value = pubGetTrackValue(t);
+      return \`<div class="pb-rights-item">
+        <div class="pb-rights-main"><div class="pb-rights-art">${kind === 'single' ? '♫' : '♪'}</div><div style="min-width:0"><div class="pb-rights-title">${esc(t.title || 'Untitled track')}</div><div class="pb-rights-meta">${kind === 'single' ? 'Single release' : 'Album track'} · ${fmtCompact(t.totalStreams || 0)} streams</div></div></div>
+        <div class="pb-rights-numbers"><strong class="mono" style="color:#67e8f9">${fmtMoney(value)}</strong><small>${kept}% publishing share · ${t.ownsMasters ? 'Masters owned' : 'Masters split'}</small></div>
+      </div>\`;
+    };
+    const albumsHtml = albums.length ? albums.map(album => {
+      const songs = albumTracks(album);
+      const albumValue = songs.reduce((sum,t) => sum + pubGetTrackValue(t),0);
+      return \`<section class="pb-album-block">
+        <div class="pb-album-label"><strong>${esc(album.title || 'Untitled album')}</strong><span>${songs.length} song${songs.length===1?'':'s'} · ${fmtMoney(albumValue)}</span></div>
+        ${songs.length ? songs.map(t => rightsLine(t,'album')).join('') : '<div class="pb-rights-item"><span class="muted">No linked tracks found for this album.</span></div>'}
+      </section>\`;
+    }).join('') : '<div class="pb-rights-item"><span class="muted">No albums released yet.</span></div>';
+    const orphanAlbumTracks = tracks.filter(t => t.albumId && !albums.some(a => a.id === t.albumId));
+    const totalMasters = tracks.filter(t => t.ownsMasters).length;
+    const mastersValue = tracks.filter(t => t.ownsMasters).reduce((sum,t) => sum + (typeof getMasterValuation === 'function' ? getMasterValuation(t) : 25000),0);
+    body = \`
+      <div class="pb-rights-summary">
+        <div class="pb-rights-stat"><div class="lbl">Masters value</div><div class="val mono">${fmtMoney(masterVal)}</div></div>
+        <div class="pb-rights-stat"><div class="lbl">Publishing value</div><div class="val mono" style="color:#67e8f9">${fmtMoney(pubVal)}</div></div>
+        <div class="pb-rights-stat"><div class="lbl">Singles</div><div class="val mono">${singles.length}</div></div>
+        <div class="pb-rights-stat"><div class="lbl">Albums · Songs</div><div class="val mono">${albums.length} · ${tracks.filter(t=>t.albumId).length}</div></div>
       </div>
-      <div class="grid-3">
-        <div class="kpi"><div class="lbl">Mechanical Royalties</div><div class="val mono" style="color:var(--green);">${fmtMoney(p.totals.mech)}</div><div class="sub">Streams + $0.091/physical</div></div>
-        <div class="kpi"><div class="lbl">Performance (PRO)</div><div class="val mono">${fmtMoney(p.totals.perf)}</div><div class="sub">Radio + live shows</div></div>
-        <div class="kpi"><div class="lbl">Real-World Stakes</div><div class="val mono" style="color:var(--accent);">${fmtMoney(p.totals.stakes)}</div><div class="sub">${p.stakes.length} artist catalog(s)</div></div>
-      </div>`;
+      <div class="pb-rights-head"><div><h3>Catalog rights</h3><div class="muted" style="font-size:.78rem">Every released song, grouped by release type. Publishing shares and master ownership are shown per track.</div></div><span class="badge badge-blue">${totalMasters} master recordings owned</span></div>
+      <div class="pb-rights-columns">
+        <section class="pb-rights-panel">
+          <div class="pb-rights-panel-head"><div><h3>♫ Singles</h3><div class="muted" style="font-size:.72rem;margin-top:3px">Standalone releases · ${singles.length} songs</div></div><span class="badge">${fmtMoney(singles.reduce((sum,t)=>sum+pubGetTrackValue(t),0))}</span></div>
+          <div class="pb-rights-list">${singles.length ? singles.map(t => rightsLine(t,'single')).join('') : '<div class="pb-rights-item"><span class="muted">No standalone singles released yet.</span></div>'}</div>
+        </section>
+        <section class="pb-rights-panel">
+          <div class="pb-rights-panel-head"><div><h3>▤ Albums</h3><div class="muted" style="font-size:.72rem;margin-top:3px">Albums grouped with their songs · ${albums.length} releases</div></div><span class="badge">${fmtMoney(tracks.filter(t=>t.albumId).reduce((sum,t)=>sum+pubGetTrackValue(t),0))}</span></div>
+          <div class="pb-rights-list">${albumsHtml}${orphanAlbumTracks.length ? \`<section class="pb-album-block"><div class="pb-album-label"><strong>Other album tracks</strong><span>${orphanAlbumTracks.length} songs</span></div>${orphanAlbumTracks.map(t=>rightsLine(t,'album')).join('')}</section>\` : ''}</div>
+        </section>
+      </div>\`;
   } else if (PUB_UI.tab === 'splits') {
     body = `<div class="list-stack">${state.catalog.tracks.length ? state.catalog.tracks.slice(0, 14).map(t => {
       const sp = pubGetTrackSplit(t);
@@ -335,7 +404,7 @@ function renderPublishingApp() {
   }
 
   return `${CLBus.backBar('Music Publishing & IP')}
-    <div class="pb-hero">
+    <div class="pb-app"><div class="pb-hero">
       <div class="card-hd" style="margin-bottom:10px;">
         <div>
           <div class="badge badge-blue" style="margin-bottom:6px;">PHASE 4 · INTELLECTUAL PROPERTY</div>
@@ -346,7 +415,8 @@ function renderPublishingApp() {
           ${[['rights','Rights'],['splits','Splits'],['samples','Samples'],['catalogs','Buy Catalogs'],['admin','PRO / Admin'],['statements','Statements']].map(([k,nm]) => `<button class="pill-tab ${PUB_UI.tab===k?'active':''}" onclick="PUB_UI.tab='${k}';renderAll();">${nm}</button>`).join('')}
         </div>
       </div>
-    </div>${body}`;
+    
+    </div>${body}</div>`;
 }
 
 CLBus.onMigrate(ensurePubState);
