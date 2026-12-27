@@ -16,16 +16,22 @@ function ensurePubCatalogSystems(s) {
   items.forEach(({ item, kind }) => {
     item.ownershipHistory ||= [];
     if (!item.ownershipHistory.some(entry => entry.type === 'released')) {
-      item.ownershipHistory.push({
-        type: 'released', date: item.releaseDate || s.meta.date, week: item.releaseWeek || s.meta.week,
+      const releasedEntry = {
+        id: uid('own_'), itemId: item.id, itemTitle: item.title, kind, type: 'released',
+        date: item.releaseDate || s.meta.date, week: item.releaseWeek || s.meta.week,
         owner: item.releasedUnder || 'Independent', detail: 'Original release'
-      });
+      };
+      item.ownershipHistory.push(releasedEntry);
+      if (!p.masterMarket.timeline.some(entry => entry.itemId === item.id && entry.type === 'released')) p.masterMarket.timeline.push(releasedEntry);
     }
     if (item.mastersSold && item.mastersSaleDate && !item.ownershipHistory.some(entry => entry.type === 'sold')) {
-      item.ownershipHistory.push({
-        type: 'sold', date: item.mastersSaleDate, week: item.mastersSaleWeek || s.meta.week,
+      const soldEntry = {
+        id: uid('own_'), itemId: item.id, itemTitle: item.title, kind, type: 'sold',
+        date: item.mastersSaleDate, week: item.mastersSaleWeek || s.meta.week,
         owner: item.mastersOwner || item.releasedUnder || 'Label buyer', detail: fmtMoney(item.mastersSalePrice || getMasterValuation(item))
-      });
+      };
+      item.ownershipHistory.push(soldEntry);
+      if (!p.masterMarket.timeline.some(entry => entry.itemId === item.id && entry.type === 'sold')) p.masterMarket.timeline.push(soldEntry);
     }
   });
 }
