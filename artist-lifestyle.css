@@ -1,0 +1,37 @@
+.al-card-lock{padding:8px 12px;background:#fff8e8;border-top:1px solid #f4dfb5;color:#8a5a00;font-size:.68rem;font-weight:700}
+.al-unlock-note{display:block;margin:5px 0;color:#865b11;font-size:.7rem}
+.al-finance{display:grid;gap:10px;padding:11px 0;margin:4px 0 9px;border-top:1px solid #e7eaee;border-bottom:1px solid #e7eaee}
+.al-finance label{font-size:.69rem;font-weight:700;color:#56616c}
+.al-finance select{display:block;width:100%;margin-top:5px;padding:9px;border:1px solid #cbd3dc;border-radius:7px;background:#fff}
+.al-finance>div{display:flex;justify-content:space-between;gap:10px;font-size:.68rem;color:#59636e}
+.al-finance b{color:#19232d}
+.al-management{max-width:1320px;margin:0 auto 28px;padding:18px;border:1px solid #dbe3ec;border-radius:12px;background:#f7faff;color:#1b2732}
+.al-management-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.al-management-head h2{font-size:1.2rem;margin:5px 0}
+.al-management-head p{color:#68727d;font-size:.73rem}
+.al-owned-list{display:grid;gap:7px}
+.al-owned-home{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #e1e7ed;border-radius:9px;background:#fff}
+.al-owned-home strong,.al-owned-home small{display:block}
+.al-owned-home strong{font-size:.76rem}.al-owned-home small{font-size:.66rem;color:#68727d;margin-top:3px}
+.al-recent-events{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #e1e7ed}
+.al-recent-events strong{font-size:.7rem}.al-event-log{color:#56616c}
+.al-detail-block{display:grid;gap:13px;margin-top:20px}
+.al-neighborhood{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px;border:1px solid #dfe6ed;border-radius:10px;background:#f7faff}
+.al-neighborhood>div{flex:1;min-width:190px}.al-neighborhood small,.al-neighborhood strong{display:block}
+.al-neighborhood small{font-size:.61rem;letter-spacing:.08em;color:#697481;font-weight:800}
+.al-neighborhood strong{font-size:.8rem;margin-top:4px}
+.al-neighborhood>span{padding:6px 8px;border-radius:6px;background:#fff;border:1px solid #e1e5ea;font-size:.67rem;color:#4a5662}
+.al-detail-block>.al-detail-block{padding:15px;border:1px solid #e0e5eb;border-radius:10px;background:#fff}
+.al-detail-block h3{font-size:.92rem;margin:3px 0}
+.al-upgrade-list{display:grid;gap:7px}
+.al-upgrade,.al-staff,.al-investment{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid #e4e8ed;border-radius:8px;background:#fff}
+.al-upgrade strong,.al-staff strong,.al-investment strong{display:block;font-size:.74rem}
+.al-upgrade small,.al-staff small,.al-investment small{display:block;color:#66717c;font-size:.65rem;line-height:1.4;margin-top:3px}
+.al-upgrade .re-secondary,.al-staff .re-secondary,.al-investment .re-secondary{width:auto;white-space:nowrap;font-size:.67rem;padding:8px 10px;margin:0}
+.al-owned{padding:5px 8px;background:#eaf7ef;color:#22733f;border-radius:20px;font-size:.64rem;font-weight:800}
+.al-tour-care{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px;border:1px solid #dfe6ed;border-radius:8px;background:#f8fafc}
+.al-tour-care strong,.al-tour-care small{display:block}.al-tour-care strong{font-size:.75rem}.al-tour-care small{color:#66717c;font-size:.65rem;margin-top:3px}
+.al-tour-care button{width:auto;margin:0}
+.al-events{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.al-events h3{flex-basis:100%}.al-events button{width:auto;margin:0;font-size:.66rem;padding:8px 10px}
+@media(max-width:640px){.al-management{margin:0 14px 20px;padding:13px}.al-owned-home,.al-upgrade,.al-staff,.al-investment{align-items:flex-start;flex-direction:column}.al-owned-home button,.al-upgrade .re-secondary,.al-staff .re-secondary,.al-investment .re-secondary{width:100%}.al-finance{gap:8px}}
