@@ -212,7 +212,7 @@
     const bank=ensureBank(state),period=incomePeriod||'week',now=new Date(state.meta.date);
     const rows=bank.transactions.filter(tx=>{const d=new Date(tx.date);if(!Number.isFinite(d.getTime()))return false;if(period==='year')return d.getFullYear()===now.getFullYear();if(period==='month')return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();return Number(tx.week)===Number(state.meta.week);});
     const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-    const csv=['Date,Week,Description,Amount',...rows.map(tx=>[quote(tx.date),Number(tx.week)||0,quote(tx.label),Number(tx.amount)||0].join(','))].join('\\n');
+    const csv=['Date,Week,Description,Amount',...rows.map(tx=>[quote(tx.date),Number(tx.week)||0,quote(tx.label),Number(tx.amount)||0].join(','))].join('\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
     link.href=url;link.download='chartline-bank-statement-'+period+'.csv';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -232,6 +232,7 @@
         bank.creditScore=Math.min(850,bank.creditScore+1);
         addTxn(bank,{week:s.meta.week,date:s.meta.date,label:loan.name+' payment',amount:-due,type:'expense'});
       } else if(bank.autoPay&&due>0) {
+        loan.dueAmount=Math.max(0,(Number(loan.dueAmount)||0)+(Number(loan.weeklyPayment)||0));
         loan.missedWeeks=(Number(loan.missedWeeks)||0)+1;
         bank.creditScore=Math.max(300,bank.creditScore-25);
         addTxn(bank,{week:s.meta.week,date:s.meta.date,label:loan.name+' missed payment',amount:0,type:'late'});
