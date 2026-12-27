@@ -147,7 +147,8 @@
     const totals=getIncomePeriodTotals(period);
     const periodLabel=period==='year'?'year':period==='month'?'month':'week';
     const income=totals.gross||0;
-    const outgoing=Math.max(0,-Number(totals.net||0))+Number(totals.expenseTotal||0);
+    const cashChange=Number.isFinite(totals.cashChange)?Number(totals.cashChange):null;
+    const outgoing=cashChange===null?Number(totals.expenseTotal||0):Math.max(0,Number(totals.gross||0)-cashChange);
     const debt=debtTotal(bank);
     const scoreLabel=bank.creditScore>=800?'Excellent':bank.creditScore>=740?'Very good':bank.creditScore>=670?'Good':bank.creditScore>=580?'Fair':'Needs work';
     const scoreColor=bank.creditScore>=740?'#31c974':bank.creditScore>=670?'#e8ca63':'#ff777d';
@@ -164,7 +165,7 @@
     const activeLoans=bank.loans.map(loan=>`<div class="db-debt"><span>${esc(loan.name)} · ${Math.max(0,Number(loan.weeksLeft)||0)} weeks left</span><strong>${money(loan.balance)} remaining</strong></div>`).join('');
     const periods=['week','month','year'].map(p=>`<button class="${period===p?'active':''}" onclick="setIncomePeriod('${p}')">${p[0].toUpperCase()+p.slice(1)}</button>`).join('');
     return `<section class="db-page">
-      <header class="db-head"><div><span class="db-eyebrow">CAREER FINANCES · DISCography BANK</span><h2>Discography Bank</h2><p>Account activity, credit, and financing for your career.</p></div><div class="db-periods">${periods}</div></header>
+      <header class="db-head"><div><span class="db-eyebrow">CAREER FINANCES · DISCOGRAPHY BANK</span><h2>Discography Bank</h2><p>Account activity, credit, and financing for your career.</p></div><div class="db-periods">${periods}</div></header>
       <section class="db-hero"><div class="db-account"><span>ARTIST CHECKING</span><span>•••• 1000</span></div><div class="db-balance-label">Available balance</div><div class="db-balance">${money(state.artist.cash)}</div><div class="db-flow"><div><span>In ${periodLabel}</span><strong class="db-in">+${money(income)}</strong></div><div><span>Out ${periodLabel}</span><strong class="db-out">−${money(outgoing)}</strong></div><div><span>Total debt</span><strong>${money(debt)}</strong></div></div></section>
       <div class="db-top-grid"><section class="db-card"><div class="db-score-wrap"><div class="db-score" style="border-color:${scoreColor}"><strong>${bank.creditScore}</strong><span>${scoreLabel}</span></div><div class="db-score-copy"><b>Credit score</b>On-time loan payments build your score. Missed payments lower it and limit future offers.</div></div><div style="height:5px;background:#292d37;border-radius:9px;margin-top:13px"><i style="display:block;height:100%;width:${scorePercent}%;background:${scoreColor};border-radius:9px"></i></div></section><section class="db-card"><h3>Open credit</h3><div class="db-debt-grid">${activeLoans||'<div class="db-debt"><span>Active loans</span><strong>None</strong></div>'}<div class="db-debt"><span>Property mortgages</span><strong>${money(debt-(bank.loans.reduce((sum,loan)=>sum+(Number(loan.balance)||0),0)))}</strong></div></div></section></div>
       <section class="db-card" style="margin-bottom:13px"><h3>Financing offers</h3><div class="db-loans">${offers}</div><p class="db-foot">Loans deposit into your game cash balance. Weekly payments are deducted automatically when you advance the game; missed payments reduce your in-game credit score.</p></section>
