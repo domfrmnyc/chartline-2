@@ -282,7 +282,7 @@ function renderArtistLifeZillow() {
     html=html.replace('</main>',artistLifeDetailExtras(home)+'</main>');
     return html;
   }
-  html=html.replace('<option value="5000000" ${REAL_ESTATE_UI.maxPrice===5000000?\'selected\':\'\'}>Up to ${realEstateMoney(5000000)}</option>','<option value="5000000" ${REAL_ESTATE_UI.maxPrice===5000000?\'selected\':\'\'}>Up to ${realEstateMoney(5000000)}</option><option value="10000000" ${REAL_ESTATE_UI.maxPrice===10000000?\'selected\':\'\'}>Up to ${realEstateMoney(10000000)}</option><option value="25000000" ${REAL_ESTATE_UI.maxPrice===25000000?\'selected\':\'\'}>Up to ${realEstateMoney(25000000)}</option><option value="50000000" ${REAL_ESTATE_UI.maxPrice===50000000?\'selected\':\'\'}>Up to ${realEstateMoney(50000000)}</option>');
+  html=html.replace(/(<option value="5000000"[^>]*>Up to [^<]*<\/option>)/,existing=>existing+[10000000,25000000,50000000].map(max=>'<option value="'+max+'" '+(REAL_ESTATE_UI.maxPrice===max?'selected':'')+'>Up to '+realEstateMoney(max)+'</option>').join(''));
   const last=html.lastIndexOf('</div>');
   if(last>=0)html=html.slice(0,last)+artistLifeManagementPanel()+html.slice(last);
   return html;
