@@ -40,6 +40,8 @@ function artistMarketRent(homeId) {
   return Math.round(home.rent*artistMarketValue(homeId)/base);
 }
 
+function realEstateWeeklyRent(home) { return Math.ceil(artistMarketRent(home.id)/4.345); }
+
 function artistMarketAppendTransaction(entry) {
   const estate=state.industry.realEstate;
   estate.transactions.unshift({id:uid('re_tx_'),week:state.meta.week,date:state.meta.date,...entry});
@@ -128,6 +130,17 @@ function artistMarketTick(s) {
       const marketNoise=(Math.random()-.48)*.0008;
       const weeklyRate=Math.max(-.0005,Math.min(.0011,.00035+demand+marketNoise));
       estate.marketValues[home.id]=Math.max(home.price*.6,Math.round(estate.marketValues[home.id]*(1+weeklyRate)));
+    });
+    estate.ownedHomes.forEach(record=>{
+      const balance=Math.max(0,Number(record.mortgageBalance||0));
+      const annualRate=Number(record.interestRate||.065);
+      if(balance>0) {
+        const monthlyRate=annualRate/12;
+        const monthlyPayment=balance*monthlyRate/(1-Math.pow(1+monthlyRate,-360));
+        const interest=balance*annualRate/52;
+        const principal=Math.max(0,monthlyPayment/4.345-interest);
+        record.mortgageBalance=Math.max(0,Math.round(balance-principal));
+      }
     });
   }
   estate.lastMarketWeek=s.meta.week;
