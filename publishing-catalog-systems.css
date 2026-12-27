@@ -1,0 +1,79 @@
+.pb-market-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pb-market-overview>div{padding:14px 16px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(145deg,rgba(26,34,48,.96),rgba(17,22,31,.96))}
+.pb-market-overview small{display:block;color:var(--muted);font-size:.67rem;text-transform:uppercase;letter-spacing:.08em;font-weight:800}
+.pb-market-overview strong{display:block;margin-top:6px;font:700 1.35rem 'JetBrains Mono',monospace;color:#d8f8ff}
+.pb-market-panel{border:1px solid rgba(255,255,255,.085);border-radius:17px;padding:17px;background:linear-gradient(145deg,rgba(24,30,42,.96),rgba(14,18,27,.98))}
+.pb-market-section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:13px}
+.pb-market-section-head h3{font-size:1rem}
+.pb-market-section-head p{font-size:.72rem;color:var(--muted);margin-top:4px}
+.pb-market-deal{padding:12px 13px;border:1px solid rgba(255,255,255,.07);border-radius:13px;background:rgba(255,255,255,.025);margin-top:9px}
+.pb-market-deal-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pb-market-deal-head strong,.pb-market-license strong{display:block;font-size:.82rem}
+.pb-market-deal-head small,.pb-market-license small{display:block;color:var(--muted);font-size:.68rem;margin-top:3px}
+.pb-market-bids{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.pb-market-bid{min-width:0;padding:10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.055)}
+.pb-market-bid strong{display:block;font-size:.75rem}
+.pb-market-bid small{display:block;color:#67e8f9;font-size:.65rem;margin:3px 0 7px}
+.pb-market-bid>b{display:block;font-size:.84rem;margin-bottom:7px}
+.pb-market-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.pb-market-actions input{min-width:85px;max-width:130px;padding:6px 7px;font-size:.7rem}
+.pb-market-license{display:grid;grid-template-columns:minmax(130px,1fr) auto auto;align-items:center;gap:12px;padding:11px 12px;border:1px solid rgba(255,255,255,.065);border-radius:11px;margin-top:8px;background:rgba(255,255,255,.025)}
+.pb-market-empty{padding:13px;color:var(--muted);font-size:.78rem;border:1px dashed rgba(255,255,255,.1);border-radius:11px}
+.pb-market-filters{display:flex;gap:6px;flex-wrap:wrap}
+.pb-catalog-dashboard{display:grid;gap:8px}
+.pb-catalog-item{display:grid;grid-template-columns:minmax(150px,1fr) auto minmax(190px,1.5fr);gap:12px;align-items:center;padding:11px 12px;border:1px solid rgba(255,255,255,.06);border-radius:11px;background:rgba(255,255,255,.025)}
+.pb-catalog-item-main{display:flex;align-items:center;gap:9px;min-width:0}
+.pb-catalog-item-main>div:last-child{min-width:0}
+.pb-catalog-item-main strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.78rem}
+.pb-catalog-item-main small{display:block;color:var(--muted);font-size:.67rem;margin-top:3px}
+.pb-status{font-size:.63rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:5px 8px;border-radius:999px;white-space:nowrap}
+.pb-status-owned{color:#6ee7b7;background:rgba(16,185,129,.12)}
+.pb-status-controlled{color:#93c5fd;background:rgba(59,130,246,.12)}
+.pb-status-sold{color:#fcd34d;background:rgba(245,158,11,.12)}
+.pb-catalog-item-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+.pb-market-inline-offer{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid rgba(103,232,249,.1);border-radius:9px;background:rgba(34,211,238,.035)}
+.pb-market-inline-offer>div{min-width:70px}
+.pb-market-inline-offer strong{display:block;font-size:.68rem}
+.pb-market-inline-offer small{display:block;color:var(--muted);font-size:.59rem;margin-top:2px}
+.pb-market-inline-offer>b{font-size:.71rem;white-space:nowrap}
+.pb-market-offer-box{display:grid;gap:7px;padding:12px 14px}
+.pb-market-offer-box h4,.pb-market-buyback-box h4{font-size:.77rem;margin-bottom:2px}
+.pb-market-sold-note{margin:10px 14px;padding:10px 12px;border:1px solid rgba(245,158,11,.18);border-radius:10px;color:#fcd34d;background:rgba(245,158,11,.055);font-size:.72rem}
+.pb-market-buyback-box{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 14px;padding:12px;border:1px solid rgba(167,139,250,.18);border-radius:11px;background:rgba(139,92,246,.045)}
+.pb-market-buyback-box h4{width:100%}
+.pb-market-buyback-box input{max-width:160px}
+.pb-market-buyback-box small{flex-basis:100%;color:var(--muted);font-size:.65rem}
+.pb-buyback{margin-top:7px}
+.pb-buyback>summary,.pb-history>summary{cursor:pointer;color:#a5b4fc;font-size:.68rem;font-weight:700}
+.pb-buyback-row{display:flex;gap:6px;margin:6px 0}
+.pb-buyback-row input{max-width:130px}
+.pb-buyback>small{color:var(--muted);font-size:.62rem}
+.pb-history{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.05);padding-top:7px}
+.pb-history>div{display:grid;gap:5px;margin-top:7px}
+.pb-history p{font-size:.67rem;color:var(--muted)}
+.pb-history p small{display:block}
+.pb-rollout-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:13px;margin:10px 14px;border:1px solid rgba(16,185,129,.2);border-radius:12px;background:rgba(16,185,129,.045)}
+.pb-rollout-form label{font-size:.66rem;color:var(--muted);font-weight:700}
+.pb-rollout-form input,.pb-rollout-form select{display:block;width:100%;margin-top:4px}
+.pb-rollout-title{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+.pb-rollout-title strong{font-size:.8rem;color:#6ee7b7}
+.pb-rollout-form>button{align-self:end}
+.pb-album-song-list{border-bottom:1px solid rgba(255,255,255,.06)}
+.pb-single-market-row{border-bottom:1px solid rgba(255,255,255,.06)}
+.pb-comparison-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.pb-comparison{padding:13px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025)}
+.pb-comparison h4{font-size:.8rem;margin-bottom:10px}
+.pb-comparison h4 span{color:#67e8f9;padding:0 5px}
+.pb-comparison-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pb-comparison-grid>div{padding:9px;border-radius:9px;background:rgba(255,255,255,.035)}
+.pb-comparison-grid small,.pb-comparison-grid strong,.pb-comparison-grid span{display:block}
+.pb-comparison-grid small{color:#67e8f9;font-size:.64rem;text-transform:uppercase;font-weight:800}
+.pb-comparison-grid strong{font-size:.79rem;margin:5px 0}
+.pb-comparison-grid span{font-size:.65rem;color:var(--muted)}
+.pb-market-timeline{display:grid;gap:0}
+.pb-market-timeline-row{position:relative;display:flex;gap:10px;padding:9px 0}
+.pb-timeline-dot{width:8px;height:8px;flex:0 0 8px;margin-top:5px;border-radius:99px;background:#67e8f9;box-shadow:0 0 12px rgba(103,232,249,.4)}
+.pb-market-timeline-row strong,.pb-market-timeline-row small{display:block;font-size:.69rem}
+.pb-market-timeline-row small{color:var(--muted);margin-top:3px}
+@media(max-width:900px){.pb-market-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-market-bids{grid-template-columns:1fr}.pb-catalog-item{grid-template-columns:1fr auto}.pb-catalog-item-actions{grid-column:1/-1;justify-content:flex-start}.pb-comparison-list{grid-template-columns:1fr}}
+@media(max-width:600px){.pb-market-panel{padding:12px}.pb-market-license{grid-template-columns:1fr auto}.pb-market-license .pb-market-actions{grid-column:1/-1}.pb-rollout-form{grid-template-columns:1fr}.pb-catalog-item{grid-template-columns:1fr}.pb-catalog-item-actions{grid-column:auto}.pb-market-overview strong{font-size:1rem}}
