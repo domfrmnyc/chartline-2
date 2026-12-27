@@ -341,9 +341,22 @@ function quickAdvance() {
   if (!state?.meta?.date) return;
   const cur = new Date(state.meta.date);
   if (!Number.isFinite(cur.getTime())) return showToast('The saved career date is invalid.');
-  const day = cur.getDay();
-  const diff = day === 5 ? 7 : ((5 - day + 7) % 7) || 7;
-  advanceDays(diff, false, 'week');
+  const step = ['week', 'month', 'year'].includes(state.meta.quickStep) ? state.meta.quickStep : 'week';
+  if (step === 'week') {
+    const day = cur.getDay();
+    const diff = day === 5 ? 7 : ((5 - day + 7) % 7) || 7;
+    advanceDays(diff, false, 'week');
+    return;
+  }
+  const target = new Date(cur);
+  const originalDay = target.getDate();
+  target.setDate(1);
+  if (step === 'month') target.setMonth(target.getMonth() + 1);
+  else target.setFullYear(target.getFullYear() + 1);
+  const finalDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(originalDay, finalDay));
+  const days = Math.max(1, Math.round((target.getTime() - cur.getTime()) / 86400000));
+  advanceDays(days, false, step);
 }
 
 function buildPeriodRecap(periodRecaps, kind, startDate, startWeek, startFans, startListeners, startPop) {
