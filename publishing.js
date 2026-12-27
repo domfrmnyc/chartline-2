@@ -283,23 +283,23 @@ function renderPublishingApp() {
       const split = pubGetTrackSplit(t);
       const kept = Math.max(0, (split.artistPct || 0) - (split.soldPct || 0));
       const value = pubGetTrackValue(t);
-      return \`<div class="pb-rights-item">
+      return `<div class="pb-rights-item">
         <div class="pb-rights-main"><div class="pb-rights-art">${kind === 'single' ? '♫' : '♪'}</div><div style="min-width:0"><div class="pb-rights-title">${esc(t.title || 'Untitled track')}</div><div class="pb-rights-meta">${kind === 'single' ? 'Single release' : 'Album track'} · ${fmtCompact(t.totalStreams || 0)} streams</div></div></div>
         <div class="pb-rights-numbers"><strong class="mono" style="color:#67e8f9">${fmtMoney(value)}</strong><small>${kept}% publishing share · ${t.ownsMasters ? 'Masters owned' : 'Masters split'}</small></div>
-      </div>\`;
+      </div>`;
     };
     const albumsHtml = albums.length ? albums.map(album => {
       const songs = albumTracks(album);
       const albumValue = songs.reduce((sum,t) => sum + pubGetTrackValue(t),0);
-      return \`<section class="pb-album-block">
+      return `<section class="pb-album-block">
         <div class="pb-album-label"><strong>${esc(album.title || 'Untitled album')}</strong><span>${songs.length} song${songs.length===1?'':'s'} · ${fmtMoney(albumValue)}</span></div>
         ${songs.length ? songs.map(t => rightsLine(t,'album')).join('') : '<div class="pb-rights-item"><span class="muted">No linked tracks found for this album.</span></div>'}
-      </section>\`;
+      </section>`;
     }).join('') : '<div class="pb-rights-item"><span class="muted">No albums released yet.</span></div>';
     const orphanAlbumTracks = tracks.filter(t => t.albumId && !albums.some(a => a.id === t.albumId));
     const totalMasters = tracks.filter(t => t.ownsMasters).length;
     const mastersValue = tracks.filter(t => t.ownsMasters).reduce((sum,t) => sum + (typeof getMasterValuation === 'function' ? getMasterValuation(t) : 25000),0);
-    body = \`
+    body = `
       <div class="pb-rights-summary">
         <div class="pb-rights-stat"><div class="lbl">Masters value</div><div class="val mono">${fmtMoney(masterVal)}</div></div>
         <div class="pb-rights-stat"><div class="lbl">Publishing value</div><div class="val mono" style="color:#67e8f9">${fmtMoney(pubVal)}</div></div>
@@ -314,9 +314,9 @@ function renderPublishingApp() {
         </section>
         <section class="pb-rights-panel">
           <div class="pb-rights-panel-head"><div><h3>▤ Albums</h3><div class="muted" style="font-size:.72rem;margin-top:3px">Albums grouped with their songs · ${albums.length} releases</div></div><span class="badge">${fmtMoney(tracks.filter(t=>t.albumId).reduce((sum,t)=>sum+pubGetTrackValue(t),0))}</span></div>
-          <div class="pb-rights-list">${albumsHtml}${orphanAlbumTracks.length ? \`<section class="pb-album-block"><div class="pb-album-label"><strong>Other album tracks</strong><span>${orphanAlbumTracks.length} songs</span></div>${orphanAlbumTracks.map(t=>rightsLine(t,'album')).join('')}</section>\` : ''}</div>
+          <div class="pb-rights-list">${albumsHtml}${orphanAlbumTracks.length ? `<section class="pb-album-block"><div class="pb-album-label"><strong>Other album tracks</strong><span>${orphanAlbumTracks.length} songs</span></div>${orphanAlbumTracks.map(t=>rightsLine(t,'album')).join('')}</section>` : ''}</div>
         </section>
-      </div>\`;
+      </div>`;
   } else if (PUB_UI.tab === 'splits') {
     body = `<div class="list-stack">${state.catalog.tracks.length ? state.catalog.tracks.slice(0, 14).map(t => {
       const sp = pubGetTrackSplit(t);
