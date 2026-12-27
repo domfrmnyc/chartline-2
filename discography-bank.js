@@ -165,7 +165,9 @@
     const bank=ensureBank(state);
     const loan=bank.loans.find(item=>item.id===loanId);
     if(!loan)return showToast('That loan is no longer active.');
-    const payoff=Math.ceil(Math.max(0,Number(loan.balance)||0));
+    const balance=Math.max(0,Number(loan.balance)||0);
+    const accruedPeriods=loan.dueAmount>0?Math.max(1,Number(loan.missedWeeks)||0):Math.max(0,Number(loan.missedWeeks)||0);
+    const payoff=Math.ceil(balance+balance*(Number(loan.apr)||0)/52*accruedPeriods);
     if(!payoff)return showToast('This loan is already paid off.');
     if(state.artist.cash<payoff)return showToast('You need '+money(payoff)+' available to pay this loan off early.');
     state.artist.cash-=payoff;
@@ -197,12 +199,14 @@
   function payBankInstallment(loanId) {
     const bank=ensureBank(state),loan=bank.loans.find(item=>item.id===loanId);
     if(!loan||!(Number(loan.dueAmount)>0))return showToast('There is no payment due for that loan.');
-    const due=Math.min(Math.ceil(loan.dueAmount),Math.ceil(loan.balance));
+    const balance=Math.max(0,Number(loan.balance)||0);
+    const interest=balance*(Number(loan.apr)||0)/52*Math.max(1,Number(loan.missedWeeks)||1);
+    const due=Math.min(Math.ceil(loan.dueAmount),Math.ceil(balance+interest));
     if(state.artist.cash<due)return showToast('You need '+money(due)+' available for this payment.');
     state.artist.cash-=due;
-    const interest=Math.max(0,Number(loan.balance)*(Number(loan.apr)||0)/52*Math.max(1,Number(loan.missedWeeks)||1));
-    loan.balance=Math.max(0,Math.round(Number(loan.balance)-Math.max(0,due-interest)));
-    loan.dueAmount=0;loan.missedWeeks=0;loan.weeksLeft=Math.max(0,(Number(loan.weeksLeft)||1)-1);
+    loan.balance=Math.max(0,Math.round(balance-Math.max(0,due-interest)));
+    const installments=Math.max(1,Math.ceil((Number(loan.dueAmount)||0)/Math.max(1,Number(loan.weeklyPayment)||1)));
+    loan.dueAmount=0;loan.missedWeeks=0;loan.weeksLeft=Math.max(0,(Number(loan.weeksLeft)||1)-installments);
     bank.creditScore=Math.min(850,bank.creditScore+4);
     addTxn(bank,{week:state.meta.week,date:state.meta.date,label:loan.name+' scheduled payment',amount:-due,type:'expense'});
     if(loan.balance<=0)bank.loans=bank.loans.filter(item=>item.id!==loanId);
@@ -222,10 +226,11 @@
     bank.loans=bank.loans.filter(loan=>Number(loan.balance)>0&&Number(loan.weeksLeft)>0);
     bank.loans.forEach(loan=>{
       loan.dueAmount=Number(loan.dueAmount)||0;
-      const due=Math.min((Number(loan.weeklyPayment)||0)+loan.dueAmount,Number(loan.balance)||0);
+      const balance=Math.max(0,Number(loan.balance)||0);
+      const interest=balance*(Number(loan.apr)||0)/52*Math.max(1,(Number(loan.missedWeeks)||0)+1);
+      const due=Math.min((Number(loan.weeklyPayment)||0)+loan.dueAmount,balance+interest);
       if(bank.autoPay&&s.artist.cash>=due&&due>0) {
         s.artist.cash-=due;
-        const interest=(Number(loan.balance)||0)*(Number(loan.apr)||0)/52*Math.max(1,(Number(loan.missedWeeks)||0)+1);
         loan.balance=Math.max(0,Math.round(Number(loan.balance)-Math.max(0,due-interest)));
         loan.weeksLeft=Math.max(0,(Number(loan.weeksLeft)||1)-1);
         loan.dueAmount=0;loan.missedWeeks=0;
