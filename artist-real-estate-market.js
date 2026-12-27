@@ -18,6 +18,7 @@ function ensureArtistMarketState(s) {
   estate.marketValues ||= {};
   estate.marketHistory ||= {};
   estate.transactions ||= [];
+  estate.lastMarketWeek ??= s.meta.week || 0;
   ARTIST_HOMES.forEach(home=>{
     if(!Number.isFinite(estate.marketValues[home.id])) estate.marketValues[home.id]=home.price;
     estate.marketHistory[home.id] ||= [{week:s.meta.week||0,value:estate.marketValues[home.id]}];
@@ -96,6 +97,10 @@ function artistMarketSetPurchaseMode(homeId,mode) {
   renderAll();
 }
 
+function artistLifeBuyUpgrade(homeId,upgradeId) {
+  return artistMarketSetUpgrade(homeId,upgradeId);
+}
+
 function artistMarketSetUpgrade(homeId,upgradeId) {
   const home=realEstateHome(homeId),upgrade=ARTIST_LIFE_UPGRADES.find(item=>item.id===upgradeId);
   if(!home||artistLifeCurrentHomeId()!==homeId||!upgrade)return showToast('Choose your current residence first.');
@@ -167,6 +172,7 @@ function renderArtistMarketApp() {
   let html=ARTIST_MARKET_BASE_RENDER();
   if(REAL_ESTATE_UI.selected) {
     const home=realEstateHome(REAL_ESTATE_UI.selected);
+    if(home&&REAL_ESTATE_UI.mode==='rent') html=html.replace(realEstateMoney(home.rent),realEstateMoney(artistMarketRent(home.id)));
     if(home&&REAL_ESTATE_UI.mode==='buy'&&!realEstateOwned(home.id)) {
       const oldPrice=realEstateMoney(home.price),currentPrice=realEstateMoney(artistMarketValue(home.id));
       html=html.replace(oldPrice,currentPrice);
