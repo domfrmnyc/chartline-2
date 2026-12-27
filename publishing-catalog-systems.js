@@ -198,10 +198,9 @@ function pubCatalogAcceptDeal(dealId, labelId, amount) {
   const buyer = LABELS.find(label => label.id === labelId);
   const item = pubCatalogAsset(deal.kind, deal.itemId);
   if (!item || !item.ownsMasters || !buyer) return showToast('The catalog rights changed before this offer was accepted.');
-  pubCatalogSellMaster(deal.kind, deal.itemId, labelId, finalAmount);
   deal.status = 'sold'; deal.acceptedLabelId = labelId; deal.acceptedAmount = finalAmount;
   deal.offers.forEach(entry => { entry.status = entry.labelId === labelId ? 'accepted' : 'outbid'; });
-  return;
+  pubCatalogSellMaster(deal.kind, deal.itemId, labelId, finalAmount);
 }
 
 function pubCatalogCounterDeal(dealId, labelId) {
@@ -218,6 +217,8 @@ function pubCatalogCounterDeal(dealId, labelId) {
   if (requested > max) {
     offer.amount = max;
     deal.round = (deal.round || 1) + 1;
+    deal.lastCounter = { labelId, amount: max, week: state.meta.week };
+    saveCurrentSlot(); renderAll();
     return showToast(`${offer.labelName} countered at ${fmtMoney(max)}. Other bidders are watching.`);
   }
   offer.amount = requested;
