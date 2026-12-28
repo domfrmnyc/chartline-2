@@ -800,10 +800,16 @@ function closeTrackingWeek(d, allowTourShows = true) {
   const popDelta = weekStreamsSum > 4000000 ? 3 : weekStreamsSum > 700000 ? 2 : weekStreamsSum > 75000 ? 1 : 0;
   state.artist.popularity = clamp(state.artist.popularity + popDelta, 1, 100);
   state.artist.hype = clamp(Math.round(state.artist.hype * 0.9 + 3), 10, 100);
-  const patreonPayout = state.industry.community.patreonMembers * 5;
-  state.artist.cash += patreonPayout;
-  weekAcc.salesRev += patreonPayout;
-  weekAcc.communityRev += patreonPayout;
+  const payoutMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const patreonPayout = state.industry.community.lastPatreonPayoutMonth === payoutMonth
+    ? 0
+    : Math.round((Number(state.industry.community.patreonMembers) || 0) * 5);
+  if (patreonPayout > 0) {
+    state.artist.cash += patreonPayout;
+    weekAcc.salesRev += patreonPayout;
+    weekAcc.communityRev += patreonPayout;
+  }
+  state.industry.community.lastPatreonPayoutMonth = payoutMonth;
 
   const dw = state.industry.deepWeb;
   if (dw && (dw.bots > 0 || dw.payola > 0) && dw.suspicion >= 40 && Math.random() < (dw.suspicion / 160)) {
