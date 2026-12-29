@@ -54,8 +54,8 @@
     const selected=releases.find(x=>String(x.id)===String(releaseId));
     const contracts=d.contracts.filter(c=>c.status==='active');
     const storeDrops=(state.industry?.merchStore?.drops || []).filter(x=>x.distributionContractId);
-    const totalSold=d.totalCopiesSold + storeDrops.reduce((sum,x)=>sum+(x.unitsSold||0),0);
-    const totalPayouts=d.totalPayouts + storeDrops.reduce((sum,x)=>sum+(x.distributionPayout||0),0);
+    const totalSold=storeDrops.reduce((sum,x)=>sum+(Number(x.unitsSold)||0),0);
+    const totalPayouts=storeDrops.reduce((sum,x)=>sum+(Number(x.distributionPayout)||0),0);
     const totalSpend=d.totalPressingSpend;
     const options=RETAILERS.map(x=>'<option value="'+x.id+'" '+(x.id===retailer.id?'selected':'')+'>'+safe(x.name)+'</option>').join('');
     const releaseOptions=releases.map(x=>'<option value="'+safe(x.id)+'" '+(String(x.id)===String(releaseId)?'selected':'')+'>'+safe(x.name)+' ('+x.kind+')</option>').join('');
