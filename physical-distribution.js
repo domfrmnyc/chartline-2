@@ -100,7 +100,8 @@
           </div>
           <div class="pd-section"><h2>Press & ship physicals</h2>
             <label class="pd-label">Release</label><select id="pdOrderRelease" onchange="renderAll()">${releaseOptions||'<option value="">Release a song or album first</option>'}</select>
-            <label class="pd-label">Retailer</label><select id="pdOrderRetailer">'+(orderRetailerOptions||'<option value="">Sign a deal for this release first</option>')+'</select>\n            <label class="pd-label">Format</label><select id="pdFormat" onchange="renderAll()"><option value="vinyl" ${format==='vinyl'?'selected':''}>Vinyl · suggested retail $32</option><option value="cd" ${format==='cd'?'selected':''}>CD · suggested retail $14</option></select>
+            <label class="pd-label">Retailer</label><select id="pdOrderRetailer">${orderRetailerOptions||'<option value="">Sign a deal for this release first</option>'}</select>
+            <label class="pd-label">Format</label><select id="pdFormat" onchange="renderAll()"><option value="vinyl" ${format==='vinyl'?'selected':''}>Vinyl · suggested retail $32</option><option value="cd" ${format==='cd'?'selected':''}>CD · suggested retail $14</option></select>
             <label class="pd-label">Press quantity</label><select id="pdQty" onchange="renderAll()"><option value="250" ${qty===250?'selected':''}>250 copies</option><option value="1000" ${qty===1000?'selected':''}>1,000 copies</option><option value="3000" ${qty===3000?'selected':''}>3,000 copies</option><option value="10000" ${qty===10000?'selected':''}>10,000 copies</option></select>
             <div class="pd-note">Estimated manufacturing + setup: ${money(cost)} · production takes 7 in-game days. Pressing is paid upfront; retailer share is taken from each sale.</div>
             <button class="btn pd-primary" style="margin-top:12px" onclick="pdPress()">Manufacture ${qty.toLocaleString()} ${format==='vinyl'?'vinyls':'CDs'}</button>
