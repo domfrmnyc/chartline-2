@@ -53,6 +53,11 @@
     const cost=Math.ceil(qty * COST[format] * (1-RUNS[qty]) + 1800);
     const selected=releases.find(x=>String(x.id)===String(releaseId));
     const contracts=d.contracts.filter(c=>c.status==='active');
+    const orderReleaseId=document.getElementById('pdOrderRelease')?.value || releases[0]?.id || '';
+    const orderItem=releases.find(x=>String(x.id)===String(orderReleaseId));
+    const availableOrderContracts=orderItem ? contracts.filter(c=>c.scope==='catalog'||String(c.releaseId)===String(orderItem.id)) : [];
+    const selectedOrderRetailer=document.getElementById('pdOrderRetailer')?.value || availableOrderContracts[0]?.retailerId || '';
+    const orderRetailerOptions=availableOrderContracts.map(c=>'<option value="'+safe(c.retailerId)+'" '+(String(c.retailerId)===String(selectedOrderRetailer)?'selected':'')+'>'+safe(c.retailerName)+'</option>').join('');
     const storeDrops=(state.industry?.merchStore?.drops || []).filter(x=>x.distributionContractId);
     const totalSold=storeDrops.reduce((sum,x)=>sum+(Number(x.unitsSold)||0),0);
     const totalPayouts=storeDrops.reduce((sum,x)=>sum+(Number(x.distributionPayout)||0),0);
@@ -94,8 +99,8 @@
             <button class="btn pd-primary" style="margin-top:12px" onclick="pdNegotiate()">Negotiate deal</button>
           </div>
           <div class="pd-section"><h2>Press & ship physicals</h2>
-            <label class="pd-label">Covered release</label><select id="pdOrderRelease">${releaseOptions||'<option value="">Release a song or album first</option>'}</select>
-            <label class="pd-label">Format</label><select id="pdFormat" onchange="renderAll()"><option value="vinyl" ${format==='vinyl'?'selected':''}>Vinyl · suggested retail $32</option><option value="cd" ${format==='cd'?'selected':''}>CD · suggested retail $14</option></select>
+            <label class="pd-label">Release</label><select id="pdOrderRelease" onchange="renderAll()">${releaseOptions||'<option value="">Release a song or album first</option>'}</select>
+            <label class="pd-label">Retailer</label><select id="pdOrderRetailer">'+(orderRetailerOptions||'<option value="">Sign a deal for this release first</option>')+'</select>\n            <label class="pd-label">Format</label><select id="pdFormat" onchange="renderAll()"><option value="vinyl" ${format==='vinyl'?'selected':''}>Vinyl · suggested retail $32</option><option value="cd" ${format==='cd'?'selected':''}>CD · suggested retail $14</option></select>
             <label class="pd-label">Press quantity</label><select id="pdQty" onchange="renderAll()"><option value="250" ${qty===250?'selected':''}>250 copies</option><option value="1000" ${qty===1000?'selected':''}>1,000 copies</option><option value="3000" ${qty===3000?'selected':''}>3,000 copies</option><option value="10000" ${qty===10000?'selected':''}>10,000 copies</option></select>
             <div class="pd-note">Estimated manufacturing + setup: ${money(cost)} · production takes 7 in-game days. Pressing is paid upfront; retailer share is taken from each sale.</div>
             <button class="btn pd-primary" style="margin-top:12px" onclick="pdPress()">Manufacture ${qty.toLocaleString()} ${format==='vinyl'?'vinyls':'CDs'}</button>
@@ -137,10 +142,11 @@
   window.pdPress = function () {
     const d=ensure(state), id=document.getElementById('pdOrderRelease')?.value;
     const item=releaseList().find(x=>String(x.id)===String(id));
-    const retailer=d.contracts.find(c=>c.status==='active'&&(c.scope==='catalog'||c.releaseId===id));
+    const retailerId=document.getElementById('pdOrderRetailer')?.value;
+    const retailer=d.contracts.find(c=>c.status==='active'&&String(c.retailerId)===String(retailerId)&&(c.scope==='catalog'||String(c.releaseId)===String(id)));
     const format=document.getElementById('pdFormat')?.value||'vinyl', qty=Number(document.getElementById('pdQty')?.value||1000);
     if(!item) return toast('Choose a released single or album to press.');
-    if(!retailer) return toast('Sign a retailer deal that covers this release first.');
+    if(!retailer) return toast('Choose a signed retailer that covers this release.');
     if(!Object.prototype.hasOwnProperty.call(RUNS,qty)) return toast('Choose a listed press quantity.');
     const cost=Math.ceil(qty*COST[format]*(1-RUNS[qty])+1800);
     if((Number(state.artist?.cash)||0)<cost) return toast('You need '+money(cost)+' for manufacturing and setup.');
