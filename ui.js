@@ -41,6 +41,7 @@ function renderAll() {
   else if (activeTab === 'automation') mc.innerHTML = renderAutomationHub();
   else if (activeTab === 'apps') mc.innerHTML = activeAppId ? renderSingleApp(activeAppId) : renderAppsGrid();
   else if (activeTab === 'profile') mc.innerHTML = renderProfile();
+  else if (activeTab === 'label') renderLabelOffice();
 }
 
 function renderPreSaveCampaigns() {
