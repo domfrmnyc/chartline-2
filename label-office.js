@@ -1,40 +1,83 @@
 /* Chartline label management — built as a save-backed management area. */
 (function () {
   const KEY = 'labelOffice';
-  const seedArtists = [
-    { name:'Mara Voss', genre:'Alt pop', skill:82, fans:1240000, streams:226000000, happy:84, advance:1200000, deal:3, color:'#d4a54a', signed:true },
-    { name:'The Velvet Hours', genre:'Indie rock', skill:74, fans:680000, streams:91500000, happy:76, advance:650000, deal:2, color:'#8457db', signed:true },
-    { name:'Juno Vale', genre:'R&B', skill:69, fans:410000, streams:48700000, happy:72, advance:400000, deal:3, color:'#32b6a1', signed:true },
-    { name:'Northstar Kids', genre:'Pop', skill:63, fans:205000, streams:18300000, happy:67, advance:280000, deal:2, color:'#e15f73', signed:true },
-    { name:'Rico Sol', genre:'Hip hop', skill:58, fans:132000, streams:9700000, happy:64, advance:175000, deal:3, color:'#4d91e8', signed:true },
-    { name:'Cleo June', genre:'Soul', skill:52, fans:76000, streams:4100000, happy:59, advance:90000, deal:1, color:'#e88d50', signed:true }
-  ];
-  const prospects = [
-    { name:'Ari Bloom', genre:'Dream pop', skill:77, fans:86000, advance:180000, term:3, color:'#c86dd7' },
-    { name:'Static Garden', genre:'Alternative', skill:72, fans:142000, advance:260000, term:3, color:'#47b99f' },
-    { name:'Dani Rivers', genre:'R&B', skill:69, fans:94000, advance:150000, term:2, color:'#e4a940' },
-    { name:'Milo Grey', genre:'Hip hop', skill:64, fans:61000, advance:95000, term:3, color:'#6394e6' },
-    { name:'Sunday Arcade', genre:'Indie pop', skill:61, fans:44000, advance:70000, term:2, color:'#e96a7c' }
-  ];
-  const labels = [
-    ['Apex Sound','23.0%',57],['Second Wave','14.0%',93],['Halcyon Records','13.4%',27],['Northgate Records','10.8%',18],
-    ['Crestline Records','8.7%',20],['Big Sky Music','7.5%',34],['Young Money','5.7%',14],['Ironwood Records','5.5%',17],
-    ['Pulsefield','2.7%',10],['Marea Records','2.4%',9],['Sunline Music','2.3%',5],['Orchestra Hall','0.9%',27]
-  ];
+  function sourceArtists() {
+    const catalog = Array.isArray(state.industry.aiArtists) ? state.industry.aiArtists : (typeof CEO_LABEL_ARTISTS !== 'undefined' ? CEO_LABEL_ARTISTS : []);
+    const unique = new Map();
+    catalog.forEach((a, i) => {
+      if (!a || !a.name || unique.has(a.name)) return;
+      unique.set(a.name, {
+        name:a.name, genre:a.genre || 'Pop', skill:Math.round(a.pop || a.skill || 60),
+        fans:a.fans || 0, streams:(a.listeners || a.daily || 0) * 12,
+        happy:72, advance:a.fee || a.advance || 150000, deal:a.contractYearsLeft || 3,
+        term:a.contractYearsLeft || 3, color:a.color || ['#c99d3d','#8a61dc','#2db59b','#e15f73','#4289e1'][i%5],
+        label:a.label || 'Independent', albums:a.albums || [], signed:false
+      });
+    });
+    return [...unique.values()];
+  }
+  function startingRoster() {
+    const owned = state.industry.ownedLabel;
+    if (owned && Array.isArray(owned.roster) && owned.roster.length) {
+      return owned.roster.map((a,i)=>({
+        name:a.name || a.artistName || 'Artist', genre:a.genre || 'Pop',
+        skill:a.skill || state.artist.popularity || 60, fans:a.fans || 0,
+        streams:a.streams || (a.totalStreams || 0), happy:a.happy || 70,
+        advance:a.advance || a.recoupBalance || 0, deal:a.deal || a.contractYearsLeft || 3,
+        color:a.color || ['#c99d3d','#8a61dc','#2db59b','#e15f73','#4289e1'][i%5],
+        signed:true, label:owned.name
+      }));
+    }
+    const artist = state.artist || {};
+    const streams = (state.catalog?.tracks || []).reduce((n,t)=>n+(t.totalStreams||t.streams||0),0);
+    return [{
+      name:artist.name || 'Independent artist', genre:artist.genre || 'Pop',
+      skill:artist.popularity || artist.skills?.vocals || 60, fans:artist.fans || 0,
+      streams, happy:artist.reputation || 70,
+      advance:state.industry.labelContract?.recoupBalance || 0,
+      deal:state.industry.labelContract?.years || 3,
+      color:'#c99d3d', signed:true,
+      label:state.industry.ownedLabel?.name || state.industry.labelContract?.name || 'Independent'
+    }];
+  }
+  function prospectArtists(roster) {
+    const current = new Set(roster.map(a=>a.name));
+    return sourceArtists().filter(a=>!current.has(a.name)).slice(0,12);
+  }
+  function marketLabels() {
+    const list = typeof LABELS !== 'undefined' ? LABELS : [];
+    const artists = sourceArtists();
+    const counts = new Map();
+    artists.forEach(a=>counts.set(a.label,(counts.get(a.label)||0)+1));
+    return list.map((l,i)=>[l.name, ((counts.get(l.name)||0)/Math.max(artists.length,1)*100).toFixed(1)+'%', counts.get(l.name)||0, l.tier])
+      .sort((a,b)=>b[2]-a[2] || a[0].localeCompare(b[0]));
+  }
   function data() {
     state.industry = state.industry || {};
-    if (!state.industry[KEY]) state.industry[KEY] = {
-      name:'Young Money', slogan:'Independent by design.', cash:55700000, reputation:80, view:'home', section:'overview',
-      artists:seedArtists.map(a=>({...a})), prospects:prospects.map(a=>({...a})), releases:[
-        {title:'Blue Hour',artist:'Mara Voss',type:'Album',date:'This week',streams:22600000,budget:180000},
-        {title:'Afterimage',artist:'The Velvet Hours',type:'Single',date:'Last week',streams:8400000,budget:65000},
-        {title:'Soft Landing',artist:'Juno Vale',type:'Single',date:'2 weeks ago',streams:5100000,budget:42000}
-      ],
-      news:[['Young Money signs Mara Voss','A three year deal brings the rising alt pop artist to the roster.','Today'],['Juno Vale releases “Soft Landing”','The single is picking up on independent playlists.','Yesterday']],
-      employees:[{name:'Arielle Cole',role:'Head of A&R',skill:82,salary:145000},{name:'Devon Park',role:'Artist manager',skill:74,salary:96000},{name:'Nico Reyes',role:'Marketing lead',skill:78,salary:118000}],
-      upgrades:{headquarters:3,studio:2,artistLounge:1,marketing:1}, month:3, year:2035, ledger:[], hall:[], selectedReport:'Performance', selectedMoney:'Statement', selectedEmployee:'A&R', selectedArtist:null
-    };
-    return state.industry[KEY];
+    if (!state.industry[KEY]) {
+      const artists = startingRoster();
+      const own = state.industry.ownedLabel;
+      const labelName = own?.name || state.industry.labelContract?.name || 'Independent';
+      const prospects = prospectArtists(artists);
+      state.industry[KEY] = {
+        name:labelName, slogan:'Artist first. Built for the long run.', cash:state.artist?.cash || 0, reputation:state.artist?.reputation || 55, view:'home', section:'overview',
+        artists, prospects, releases:[], news:[],
+        employees:[], upgrades:{headquarters:1,studio:1,artistLounge:1,marketing:1},
+        month:state.meta?.week || 1, year:state.meta?.year || new Date().getFullYear(),
+        ledger:[], hall:[], selectedReport:'Performance', selectedMoney:'Statement', selectedEmployee:'A&R', selectedArtist:null
+      };
+    }
+    const d = state.industry[KEY];
+    if (d.sourceVersion !== 2) {
+      d.artists = startingRoster();
+      d.prospects = prospectArtists(d.artists);
+      d.name = state.industry.ownedLabel?.name || state.industry.labelContract?.name || d.name || 'Independent';
+      d.releases = (d.releases || []).filter(r => d.artists.some(a=>a.name===r.artist));
+      d.news = (d.news || []).filter(n => d.artists.some(a=>String(n[0]||'').includes(a.name)));
+      d.hall = (d.hall || []).filter(n => d.artists.some(a=>a.name===n));
+      d.sourceVersion = 2;
+    }
+    return d;
   }
   const money = n => '$'+Math.round(n||0).toLocaleString('en-US');
   const compact = n => n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(0)+'K':String(Math.round(n||0));
@@ -62,11 +105,11 @@
   function signing(d){const view=d.selectedReport||'Find artists';if(view==='Offers')return card('Open offers','<p class="lo-muted">'+(d.offers&&d.offers.length?d.offers.map(o=>safe(o.name)+' · '+money(o.advance)+' · '+button('Accept','loAccept(\''+safe(o.name)+'\')',true)).join('<br>'):'No open offers. Replies arrive in your label mail.')+'</p>'+button('Find artists','loSub(\'Find artists\')'));
     if(view==='Talent show')return card('Find a new star','<p class="lo-muted">Five unsigned artists compete for three weeks. Choose who gets your attention and make the winning artist an offer.</p>'+d.prospects.slice(0,4).map((a,i)=>person(a,i)).join('')+button('Start talent show · $150K','loTalentShow()',true));
     return card('Find artists','<p class="lo-muted">Scout unsigned talent and make a deal that matches their potential. Advances come from label funds.</p>'+d.prospects.map((a,i)=>person(a,i)).join(''));}
-  function reports(d){const tab=d.selectedReport||'Performance';if(tab==='Other labels')return card('Market share','<div class="lo-podium">'+labels.slice(0,3).map((x,i)=>'<div class="'+(i===0?'first':'')+'"><b>'+x[1]+'</b><strong>'+x[0]+'</strong><span>'+x[2]+' artists</span><em>'+[2,1,3][i]+'</em></div>').join('')+'</div><p class="lo-muted">Monthly share of listening across the industry.</p>'+labels.map(x=>'<div class="lo-row"><b>'+x[0]+'</b><span>'+x[2]+' artists</span><strong>'+x[1]+'</strong></div>').join(''));
+  function reports(d){const tab=d.selectedReport||'Performance';if(tab==='Other labels')return card('Market share','<div class="lo-podium">'+marketLabels().slice(0,3).map((x,i)=>'<div class="'+(i===0?'first':'')+'"><b>'+x[1]+'</b><strong>'+x[0]+'</strong><span>'+x[2]+' artists</span><em>'+[2,1,3][i]+'</em></div>').join('')+'</div><p class="lo-muted">Monthly share of listening across the industry.</p>'+marketLabels().map(x=>'<div class="lo-row"><b>'+x[0]+'</b><span>'+x[2]+' artists</span><strong>'+x[1]+'</strong></div>').join(''));
     if(tab==='Year reports')return card(d.year+' · The year in numbers','<div class="lo-year-grid">'+[['Streams',compact(d.artists.reduce((n,a)=>n+a.streams,0))],['Money made',money(d.cash*.29)],['Signed artists',d.artists.length],['Reputation',d.reputation+'/100'],['Best artist',d.artists.slice().sort((a,b)=>b.streams-a.streams)[0].name],['Best release',d.releases[0].title]].map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')+'</div>');
     if(tab==='Milestones')return card('Label milestones','<div class="lo-row"><b>First artist signed</b><strong>✓</strong></div><div class="lo-row"><b>First release</b><strong>✓</strong></div><div class="lo-row"><b>10 artists on the roster</b><span>Keep scouting</span></div><div class="lo-row"><b>First profitable year</b><span>In progress</span></div><div class="lo-row"><b>1 billion streams</b><span>'+compact(d.artists.reduce((n,a)=>n+a.streams,0))+'</span></div><div class="lo-row"><b>Record label of the year</b><span>Not yet</span></div>');
     if(tab==='News'||tab==='Feuds')return card(tab==='News'?'Industry news':'Label feuds',d.news.concat([['The independent scene grows','New talent is changing the market this season.','This week']]).map(x=>'<div class="lo-news"><b>'+safe(x[0])+'</b><small>'+safe(x[1])+' · '+x[2]+'</small></div>').join('')+(tab==='Feuds'?button('Answer on Birdy','loToast(\'Your response is trending.\')',true):''));
-    if(tab==='Hall of Fame')return card('Legends','<p class="lo-muted">Add one artist each year who changed your label.</p>'+d.hall.map(x=>'<div class="lo-row"><b>'+safe(x)+'</b><span>Label legend</span></div>').join('')+(d.hall.length?'':button('Add Mara Voss','loHall()',true)));
+    if(tab==='Hall of Fame')return card('Legends','<p class="lo-muted">Add one artist each year who changed your label.</p>'+d.hall.map(x=>'<div class="lo-row"><b>'+safe(x)+'</b><span>Label legend</span></div>').join('')+(d.hall.length?'':button('Add roster leader','loHall()',true)));
     return '<div class="lo-metrics">'+metric('Streams so far',compact(d.artists.reduce((n,a)=>n+a.streams,0)))+metric('Money made',money(d.cash*.29))+metric('No. 1s','0')+metric('Label value',money(d.cash))+'</div><div class="lo-grid2">'+card('Reputation','<div class="lo-score"><strong>'+d.reputation+'</strong><div><b>Artist happiness</b><div class="lo-track"><i style="width:76%"></i></div><b>Team quality</b><div class="lo-track"><i style="width:71%"></i></div><b>A&R</b><div class="lo-track"><i style="width:64%"></i></div></div></div><p class="lo-muted">Hits, happy artists and kept promises raise it. Flops and running out of money lower it.</p>')+card('Money in and out','<div class="lo-bars">'+[90,25,50,42,8,68,33,49].map((h,i)=>'<div><i style="height:'+h+'%"></i><span>'+['Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'][i]+'</span></div>').join('')+'</div><div class="lo-legend"><span>● Money in</span><span>● Money out</span></div>')+'</div><h3 class="lo-section-title">Best artists</h3><div class="lo-artist-cards">'+d.artists.slice(0,4).map((a,i)=>'<div class="lo-artist-card" style="--av:'+a.color+'"><div class="lo-portrait">'+initials(a.name)+'</div><b>'+safe(a.name)+'</b><small>'+compact(a.streams)+' streams</small><span>'+a.happy+'% happiness</span>'+button('View artist','loSelectArtist('+i+')')+'</div>').join('')+'</div>';
   }
   function finance(d){const tab=d.selectedMoney||'Statement';if(tab==='Funding')return '<div class="lo-grid2">'+card('Your money','<p class="lo-muted">Label cash available for artists, releases and team investments.</p><h2>'+money(d.cash)+'</h2>'+button('Add $1M owner funding','loFund(1000000)',true)+' '+button('Add $5M owner funding','loFund(5000000)'))+card('Bank loans','<p class="lo-muted">No active loans.</p>'+button('Get a $2M loan · 8%','loLoan()',false))+'</div>';
@@ -94,7 +137,7 @@
   function bonus(i){const d=data(),a=d.artists[i];if(!a||d.cash<25000){toast('Not enough funds for a bonus.');return;}d.cash-=25000;a.happy=Math.min(100,a.happy+8);persist();render();toast('Bonus sent. Artist happiness increased.');}
   function talent(){const d=data();if(d.cash<150000){toast('Not enough funds to start the show.');return;}d.cash-=150000;d.prospects.sort((a,b)=>b.skill-a.skill);d.selectedReport='Talent show';d.news.unshift(['Talent show begins','Five unsigned artists compete for a label deal.','Today']);persist();render();toast('Talent show is underway.');}
   function fund(n){data().cash+=n;persist();render();toast('Owner funding added to label.');}
-  function loan(){const d=data();d.cash+=2000000;d.loan=2160000;d.news.unshift(['Young Money secures a bank loan','A $2M loan was added to the label balance.','Today']);persist();render();toast('Loan added. Repayment due: $2.16M.');}
+  function loan(){const d=data();d.cash+=2000000;d.loan=2160000;d.news.unshift([d.name+' secures a bank loan','A $2M loan was added to the label balance.','Today']);persist();render();toast('Loan added. Repayment due: $2.16M.');}
   function pay(){const d=data();if(d.cash<250000){toast('Not enough funds to pay artist royalties.');return;}d.cash-=250000;d.artists.forEach(a=>a.happy=Math.min(100,a.happy+2));persist();render();toast('Artist payments sent.');}
   function hire(i){const d=data(),arr=[{name:'Mina Okafor',role:'Artist development manager',skill:88,salary:112000},{name:'Eli Park',role:'Talent scout',skill:76,salary:78000},{name:'Reese Morgan',role:'Artist manager',skill:69,salary:85000}],e=arr[i];if(!e)return;if(d.employees.length>=40){toast('Your office is at capacity. Expand headquarters first.');return;}d.employees.push(e);d.cash-=20000;persist();render();toast(e.name+' joined the team.');}
   function upgrade(id,cost){const d=data();if(d.cash<cost){toast('Not enough label funds.');return;}if(d.upgrades[id]>=5)return;d.cash-=cost;d.upgrades[id]++;persist();render();toast('Office upgraded.');}
